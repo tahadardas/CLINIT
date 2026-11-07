@@ -315,51 +315,84 @@
     },
     {
       "id": "REQ-PAT-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/screens/patients_page.dart",
+        "lib/screens/patient_dossier_page.dart",
+        "lib/domain/models.dart"
+      ],
+      "test_evidence": [
+        "test/patients_widget_test.dart: قائمة التنقل تفتح الدليل والمالك يسجل مريضاً فيفتح ملفه"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Card covers MRN, name, birth/age, sex, phone, email, address, national-id, occupation, emergency contact and clinical fields. Optional Latin name and alias are not yet in the model/form."
     },
     {
       "id": "REQ-PAT-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/domain/models.dart",
+        "lib/screens/patients_page.dart"
+      ],
+      "test_evidence": [
+        "test/domain_rules_test.dart: Age class derives from birth and never from sex",
+        "test/patients_widget_test.dart: ملف المالك يعرض التبويبات السريرية والمالية وتنبيه الحساسية"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "ageGroup derives child/adult (<18) from birth via ageFrom; validate rejects child as a sex value; directory and dossier show age plus ageGroup.",
+      "commit": "9ec24da"
     },
     {
       "id": "REQ-PAT-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/screens/patients_page.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/domain_rules_test.dart: Arabic search normalization",
+        "test/patients_widget_test.dart: التسجيل يفحص التشابه قبل إنشاء ملف مكرر ولا يدمج الملفات"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "normalized_name stored separately from original name; patients(search:) matches name/phone/MRN/national-id; duplicateCandidates preflight before create, proceeding creates a separate file and never auto-merges.",
+      "commit": "9ec24da"
     },
     {
       "id": "REQ-PAT-004",
-      "status": "Planned",
-      "implementation_files": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/screens/patient_dossier_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
       "test_evidence": [],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "History tab manages allergies, chronic conditions, medications (add/stop) and detailed risk/surgical/family/social history with versioned save. Tri-state yes/no/unknown and explicit source-date fields are still pending."
     },
     {
       "id": "REQ-PAT-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/screens/patient_dossier_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/patients_widget_test.dart: ملف المالك يعرض التبويبات السريرية والمالية وتنبيه الحساسية"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Dossier lists multiple visits with doctor, date, complaint and sign state, and creates draft visits. Full results/exams/diagnoses/procedures/attachments editor is batch 4."
     },
     {
       "id": "REQ-PAT-006",
-      "status": "Planned",
-      "implementation_files": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/screens/patient_dossier_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
       "test_evidence": [],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Signed encounters cannot be edited directly; correction UI calls amendEncounter with a reason and preserves the original (user/reason/time). Needs a dedicated functional test before Implemented."
     },
     {
       "id": "REQ-PAT-007",
