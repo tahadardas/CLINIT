@@ -40,6 +40,7 @@ class ClinicStore extends ChangeNotifier {
   bool get syncEnabled => getSetting('sync_enabled') == '1';
   String get coordinatorDeviceId => getSetting('coordinator_device_id') ?? identity.deviceId;
   bool get isCoordinator => coordinatorDeviceId == identity.deviceId;
+  int get coordinatorEpoch => int.tryParse(getSetting('coordinator_epoch') ?? '1') ?? 1;
 
   String _currentUserId = '';
   User? _currentUser;
@@ -236,6 +237,7 @@ class ClinicStore extends ChangeNotifier {
       'origin_device_id': identity.deviceId,
       'policy_version': policyVersion,
       'schema_version': ClinicDatabase.latestSchemaVersion,
+      'coordinator_epoch': coordinatorEpoch,
       'created_at_utc': now,
       'payload': payload,
     };
@@ -305,7 +307,33 @@ class ClinicStore extends ChangeNotifier {
   bool get hasRemotePeers =>
       (database.query("SELECT COUNT(*) AS c FROM devices WHERE status='active' AND id!=?", [identity.deviceId]).first['c'] as int) > 0;
 
-  String initialCommitState() => hasRemotePeers ? 'pending' : 'committed';
+  /// Only the elected coordinator (or a lone device) may commit critical rows.
+  /// Everyone else keeps them pending until the coordinator confirms (REQ-SYN-005/011).
+  bool get isCommitAuthority => !hasRemotePeers || isCoordinator;
+
+  String initialCommitState() => isCommitAuthority ? 'committed' : 'pending';
+
+  /// Short issuing-device namespace for human readable business numbers.
+  String get deviceTag {
+    final clean = identity.deviceId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    return clean.length <= 6 ? clean : clean.substring(clean.length - 6);
+  }
+
+  // Two partitions must never mint the same MRN/invoice/receipt, so the serial is
+  // namespaced per issuing device as soon as the clinic has peers.
+  String _numberHead(String prefix) => hasRemotePeers ? '$prefix-$deviceTag-' : '$prefix-';
+
+  String documentNumber(String prefix, int serial) =>
+      '${_numberHead(prefix)}${serial.toString().padLeft(6, '0')}';
+
+  int nextDocumentSerial(String table, String column, String prefix) {
+    final head = _numberHead(prefix);
+    final rows = database.query(
+      'SELECT COALESCE(MAX(CAST(SUBSTR($column,?) AS INTEGER)),0) AS m FROM $table WHERE $column LIKE ?',
+      [head.length + 1, '$head%'],
+    );
+    return (rows.first['m'] as int) + 1;
+  }
 
   // ------------------------------------------------------------------ attachments
 
@@ -358,6 +386,14 @@ class ClinicStore extends ChangeNotifier {
 
   Future<List<int>> readAttachment(String id) async {
     require('patients', 'view');
+    final bytes = await readAttachmentBytes(id);
+    audit('attachment.read', id);
+    return bytes;
+  }
+
+  /// Decrypts and verifies an attachment without a user session. Callers must have
+  /// already authorized the device (LAN transport, backup); never expose to the UI.
+  Future<List<int>> readAttachmentBytes(String id) async {
     final rows = database.query('SELECT * FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) throw StateError('المرفق غير موجود');
     final dir = await attachmentDirectory();
@@ -375,7 +411,6 @@ class ClinicStore extends ChangeNotifier {
     if (hexEncode(digest.bytes) != rows.first['sha256']) {
       throw StateError('بصمة المرفق غير مطابقة؛ الملف تالف');
     }
-    audit('attachment.read', id);
     return bytes;
   }
 

@@ -206,7 +206,7 @@ extension ClinicStoreAdmin on ClinicStore {
       enqueueOperation(entity: 'permission_policy', entityId: userId, action: 'update', baseVersion: pv, payload: {
         'user_id': userId,
         'policy_version': pv,
-        'overrides': database.query('SELECT resource,action,allowed FROM permission_overrides WHERE user_id=?', [userId]),
+        'overrides': database.query('SELECT user_id,resource,action,allowed FROM permission_overrides'),
       });
     });
     updated();
@@ -325,11 +325,22 @@ extension ClinicStoreAdmin on ClinicStore {
     if (!isOwner) throw StateError('تعيين المنسق من صلاحية المالك فقط');
     final device = deviceById(deviceId);
     if (device == null || !device.isActive) throw StateError('الجهاز غير موثوق');
+    if (deviceId == coordinatorDeviceId) return;
+    // A new term fences the previous coordinator: its older epoch is refused everywhere.
+    final epoch = coordinatorEpoch + 1;
     database.transaction(() {
       database.execute("UPDATE settings SET v=? WHERE k='coordinator_device_id'", [deviceId]);
+      database.execute(
+        "INSERT INTO settings(k,v) VALUES('coordinator_epoch',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        [epoch.toString()],
+      );
       database.execute("UPDATE devices SET role='peer'");
       database.execute("UPDATE devices SET role='coordinator' WHERE id=?", [deviceId]);
-      audit('sync.coordinator', deviceId);
+      audit('sync.coordinator', deviceId, details: 'epoch=$epoch');
+      enqueueOperation(entity: 'coordinator', entityId: deviceId, action: 'elect', payload: {
+        'coordinator_device_id': deviceId,
+        'coordinator_epoch': epoch,
+      });
     });
     updated();
   }

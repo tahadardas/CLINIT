@@ -241,8 +241,8 @@ extension ClinicStoreFinance on ClinicStore {
     final id = newId;
     final commit = initialCommitState();
     database.transaction(() {
-      final serial = (database.query("SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) AS m FROM invoices").first['m'] as int) + 1;
-      final no = 'INV-${serial.toString().padLeft(6, '0')}';
+      final serial = nextDocumentSerial('invoices', 'no', 'INV');
+      final no = documentNumber('INV', serial);
       database.execute(
         'INSERT INTO invoices(id,no,patient_id,issued_at,subtotal_minor,discount_minor,tax_minor,total_minor,paid_minor,status,notes,created_by,version,commit_state,encounter_id,doctor_id) '
         "VALUES(?,?,?,?,?,?,?,?,0,'unpaid',?,?,1,?,?,?)",
@@ -375,8 +375,8 @@ extension ClinicStoreFinance on ClinicStore {
     final id = newId;
     final commit = initialCommitState();
     database.transaction(() {
-      final serial = (database.query("SELECT COALESCE(MAX(CAST(SUBSTR(receipt_no,5) AS INTEGER)),0) AS m FROM payments").first['m'] as int) + 1;
-      final receipt = 'RCP-${serial.toString().padLeft(6, '0')}';
+      final serial = nextDocumentSerial('payments', 'receipt_no', 'RCP');
+      final receipt = documentNumber('RCP', serial);
       database.execute(
         'INSERT INTO payments(id,invoice_id,amount_minor,method,receipt_no,idempotency_key,user_id,created_at,patient_id,status,commit_state,shift_id) '
         "VALUES(?,?,?,?,?,?,?,?,?,'posted',?,?)",

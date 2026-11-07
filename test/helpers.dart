@@ -73,9 +73,28 @@ class TestEnv {
         r.values.toList(),
       );
     }
-    _trust(other.store.database, store);
-    _trust(store.database, other.store);
     store.database.execute("UPDATE settings SET v='1' WHERE k='sync_enabled'");
+    final request = store.createPairingRequest(
+      deviceId: other.store.identity.deviceId,
+      name: other.store.identity.name,
+      platform: other.store.identity.platform,
+      publicKey: other.store.identity.publicKey,
+      xPublicKey: other.store.identity.xPublicKey,
+      fingerprint: other.store.identity.fingerprint,
+      code: '123456',
+    );
+    store.approvePairing(request['id'] as String);
+    _trust(other.store.database, store);
+    other.store.database.execute(
+      "UPDATE devices SET role='coordinator' WHERE id=?",
+      [store.identity.deviceId],
+    );
+    // The paired device also holds its own trust certificate locally.
+    other.store.registerSelfDevice();
+    other.store.database.execute(
+      "UPDATE devices SET status='active',approved_by='owner',role='peer' WHERE id=?",
+      [other.store.identity.deviceId],
+    );
   }
 
   static void _trust(ClinicDatabase target, ClinicStore source) {

@@ -78,17 +78,17 @@ extension ClinicStoreClinical on ClinicStore {
     }
     final id = newId;
     database.transaction(() {
-      final serial = (database.query("SELECT COALESCE(MAX(CAST(SUBSTR(mrn,5) AS INTEGER)),0) AS m FROM patients").first['m'] as int) + 1;
+      final mrn = documentNumber('MRN', nextDocumentSerial('patients', 'mrn', 'MRN'));
       database.execute(
         'INSERT INTO patients(id,mrn,name,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version) '
         'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)',
         [
-          id, PatientRules.mrnFor(serial), name.trim(), ArabicSearch.normalize(name), sex, birth, phone,
+          id, mrn, name.trim(), ArabicSearch.normalize(name), sex, birth, phone,
           email, address, nationalId, occupation, emergencyName, emergencyPhone,
           seesClinical ? bloodType : '', allergies, history, notes, now, now,
         ],
       );
-      audit('patient.create', id, details: 'mrn=${PatientRules.mrnFor(serial)}');
+      audit('patient.create', id, details: 'mrn=$mrn');
       enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: patientPayload(id));
     });
     updated();
@@ -122,6 +122,9 @@ extension ClinicStoreClinical on ClinicStore {
       updates[e.key] = e.value;
     }
     if (updates.isEmpty) return;
+    final existing = database.query('SELECT version FROM patients WHERE id=?', [id]);
+    if (existing.isEmpty) throw StateError('المريض غير موجود');
+    final baseVersion = existing.first['version'] as int;
     if (updates.containsKey('name')) {
       updates['normalized_name'] = ArabicSearch.normalize(updates['name'] as String);
     }
@@ -132,7 +135,7 @@ extension ClinicStoreClinical on ClinicStore {
         [...updates.values, now, id],
       );
       audit('patient.update', id, details: updates.keys.join(','));
-      enqueueOperation(entity: 'patient', entityId: id, action: 'update', payload: patientPayload(id));
+      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion, payload: patientPayload(id));
     });
     updated();
   }

@@ -28,7 +28,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 3;
+  static const latestSchemaVersion = 4;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -105,6 +105,7 @@ class ClinicDatabase {
       if (v < 1) _createV1();
       if (v < 2) _upgradeToV2();
       if (v < 3) _upgradeToV3();
+      if (v < 4) _upgradeToV4();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -322,6 +323,25 @@ class ClinicDatabase {
 
     // Transport-level clinical scope: a reception-only device never receives clinical payloads.
     db.execute('ALTER TABLE devices ADD COLUMN clinical_access INTEGER NOT NULL DEFAULT 1');
+  }
+
+  void _upgradeToV4() {
+    // REQ-SYN-007: separate cursors for "what the peer consumed of my log" and
+    // "what I consumed of the peer log", so catch-up survives a restart.
+    db.execute('ALTER TABLE sync_peer_state ADD COLUMN inbound_sequence INTEGER NOT NULL DEFAULT 0');
+
+    // REQ-SYN-007 / docs/03 §8: resumable chunked attachment transfers.
+    db.execute(
+      "CREATE TABLE sync_transfers(id TEXT PRIMARY KEY,attachment_id TEXT NOT NULL,peer_device_id TEXT NOT NULL,"
+      "direction TEXT NOT NULL,total_bytes INTEGER NOT NULL DEFAULT 0,transferred_bytes INTEGER NOT NULL DEFAULT 0,"
+      "chunk_size INTEGER NOT NULL DEFAULT 262144,state TEXT NOT NULL DEFAULT 'queued',sha256 TEXT NOT NULL DEFAULT '',"
+      "error TEXT NOT NULL DEFAULT '',meta TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL) STRICT",
+    );
+    db.execute('CREATE INDEX sync_transfers_peer ON sync_transfers(peer_device_id,state)');
+
+    // Last reachable endpoint, so a restart can reconnect without waiting for mDNS.
+    db.execute("ALTER TABLE devices ADD COLUMN last_host TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE devices ADD COLUMN last_port INTEGER NOT NULL DEFAULT 0');
   }
 
   void _backfillAuditChain() {

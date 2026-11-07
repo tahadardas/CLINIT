@@ -30,8 +30,10 @@ class DeviceIdentity {
   String get xPublicKey => base64Encode(xPublicBytes);
 
   /// Short human-verifiable fingerprint shown during pairing.
-  String get fingerprint {
-    final hashHex = digest.sha256.convert(edPublicBytes).toString().toUpperCase();
+  String get fingerprint => fingerprintFor(edPublicBytes);
+
+  static String fingerprintFor(List<int> publicKeyBytes) {
+    final hashHex = digest.sha256.convert(publicKeyBytes).toString().toUpperCase();
     return List.generate(4, (i) => hashHex.substring(i * 4, i * 4 + 4)).join(' ');
   }
 

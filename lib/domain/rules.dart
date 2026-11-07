@@ -278,8 +278,6 @@ class PatientRules {
     return age < 0 || age > 130 ? null : age;
   }
 
-  static String mrnFor(int serial) => 'MRN-${serial.toString().padLeft(6, '0')}';
-
   static String sexLabel(String code) => switch (code) {
         'male' => 'ذكر',
         'female' => 'أنثى',

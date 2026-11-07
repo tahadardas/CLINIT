@@ -1,0 +1,319 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:clinit/domain/canonical.dart';
+import 'package:clinit/storage/clinic_store.dart';
+import 'helpers.dart';
+
+void main() {
+  late TestEnv a;
+  late TestEnv b;
+  late ClinicStore primary;
+  late ClinicStore peer;
+
+  setUp(() async {
+    a = await TestEnv.create(deviceName: 'جهاز المنسق', seed: 1);
+    await a.configure();
+    b = await TestEnv.create(deviceName: 'جهاز الاستقبال', seed: 2);
+    a.linkPeer(b);
+    primary = a.store;
+    peer = b.store;
+    await peer.login('owner', TestEnv.password);
+  });
+
+  tearDown(() async {
+    await a.dispose();
+    await b.dispose();
+  });
+
+  Future<List<Map<String, Object?>>> outgoing({String type = ''}) async {
+    await primary.sealPendingOperations();
+    final all = await primary.pendingEnvelopes(peerDeviceId: peer.identity.deviceId);
+    return type.isEmpty ? all : all.where((w) => w['aggregate_type'] == type).toList();
+  }
+
+  Future<List<SyncApplyResult>> deliver(List<Map<String, Object?>> wires, {bool markSent = true}) async {
+    final results = <SyncApplyResult>[];
+    for (final w in wires) {
+      final r = await peer.receiveEnvelope(w, transportDeviceId: primary.identity.deviceId);
+      results.add(r);
+      if (markSent && r.ok) primary.markOperationSent(w['op_id'] as String);
+    }
+    return results;
+  }
+
+  Future<List<SyncApplyResult>> exchange(ClinicStore from, ClinicStore to, {String type = ''}) async {
+    await from.sealPendingOperations();
+    final all = await from.pendingEnvelopes(peerDeviceId: to.identity.deviceId);
+    final wires = type.isEmpty ? all : all.where((w) => w['aggregate_type'] == type).toList();
+    final results = <SyncApplyResult>[];
+    for (final w in wires) {
+      final r = await to.receiveEnvelope(w, transportDeviceId: from.identity.deviceId);
+      results.add(r);
+      if (r.ok) from.markOperationSent(w['op_id'] as String);
+    }
+    return results;
+  }
+
+  /// Re-signs a wire after changing fields: exactly what a malicious or deposed device sends.
+  Future<Map<String, Object?>> resigned(
+    Map<String, Object?> wire,
+    Map<String, Object?> changes, {
+    ClinicStore? signer,
+  }) async {
+    final unsigned = {...wire, ...changes}
+      ..remove('signature')
+      ..remove('_sequence');
+    final signature = await (signer ?? primary).identity.sign(utf8.encode(canonicalJson(unsigned)));
+    return {...unsigned, 'signature': signature};
+  }
+
+  test('a signed operation applies once and replays as a duplicate', () async {
+    final patient = primary.addPatient(name: 'مريض المزامنة', sex: 'male', allergies: 'بنسلين');
+    final wires = await outgoing(type: 'patient');
+    expect(wires.length, 1);
+    final results = await deliver(wires);
+    expect(results.single.outcome, SyncOutcome.applied);
+    expect(peer.patientById(patient.id)!.name, 'مريض المزامنة');
+    expect(peer.patientById(patient.id)!.allergies, 'بنسلين');
+
+    final replay = await peer.receiveEnvelope(wires.single, transportDeviceId: primary.identity.deviceId);
+    expect(replay.outcome, SyncOutcome.duplicate);
+    expect(peer.count('patients'), 1);
+    expect(peer.verifyAuditChain(), isNull);
+  });
+
+  test('a tampered payload fails signature verification', () async {
+    primary.addPatient(name: 'مريض أصلي', sex: 'male');
+    final wire = (await outgoing(type: 'patient')).single;
+    final tampered = {...wire, 'payload': {...wire['payload'] as Map<String, Object?>, 'name': 'مريض مزور'}};
+    final result = await peer.receiveEnvelope(tampered, transportDeviceId: primary.identity.deviceId);
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'signature');
+    expect(peer.count('patients'), 0);
+  });
+
+  test('a foreign clinic and a mismatched transport are rejected', () async {
+    primary.addPatient(name: 'مريض العيادة', sex: 'male');
+    final wire = (await outgoing(type: 'patient')).single;
+    final foreign = await peer.receiveEnvelope({...wire, 'clinic_id': 'other-clinic'}, transportDeviceId: primary.identity.deviceId);
+    expect(foreign.reason, 'clinic');
+    final mismatch = await peer.receiveEnvelope(wire, transportDeviceId: 'device-9999');
+    expect(mismatch.reason, 'origin');
+    expect(peer.count('patients'), 0);
+  });
+
+  test('a revoked device can no longer replicate', () async {
+    primary.addPatient(name: 'مريض قبل الإلغاء', sex: 'male');
+    final wire = (await outgoing(type: 'patient')).single;
+    peer.revokeDevice(primary.identity.deviceId, 'جهاز مفقود');
+    final result = await peer.receiveEnvelope(wire, transportDeviceId: primary.identity.deviceId);
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'untrusted');
+    expect(peer.isDeviceTrusted(primary.identity.deviceId), false);
+  });
+
+  test('unknown payload columns are ignored instead of reaching SQL', () async {
+    final patient = primary.addPatient(name: 'مريض الحقول', sex: 'male');
+    primary.enqueueOperation(entity: 'patient', entityId: patient.id, action: 'update', payload: {
+      'id': patient.id,
+      'phone': '0599999999',
+      'name); DROP TABLE patients;--': 'malicious',
+      'version': 2,
+    });
+    final results = await deliver(await outgoing(type: 'patient'));
+    expect(results.last.outcome, SyncOutcome.applied);
+    expect(peer.patientById(patient.id)!.phone, '0599999999');
+    expect(peer.count('patients'), 1);
+  });
+
+  test('clinical scope withholds encounters and redacts patient clinical fields', () async {
+    primary.setDeviceClinicalAccess(peer.identity.deviceId, false);
+    final patient = primary.addPatient(name: 'مريض مقيد', sex: 'female', allergies: 'لاتكس', history: 'سكري');
+    primary.addEncounter(patientId: patient.id, complaint: 'ألم ضرس', notes: 'فحص سريري');
+    await primary.sealPendingOperations();
+
+    final replay = await primary.replayLog(peerDeviceId: peer.identity.deviceId);
+    expect(replay.any((w) => w['aggregate_type'] == 'encounter'), false);
+    final patientWire = replay.firstWhere((w) => w['aggregate_type'] == 'patient');
+    final payload = patientWire['payload'] as Map<String, Object?>;
+    expect(payload['allergies'], '');
+    expect(payload['history'], '');
+
+    await deliver(replay, markSent: false);
+    expect(peer.patientById(patient.id)!.allergies, '');
+    expect(peer.database.query('SELECT * FROM encounters'), isEmpty);
+  });
+
+  test('overlapping bookings stay pending and queue an owner-resolvable conflict', () async {
+    final patient = primary.addPatient(name: 'مريض الحجز', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+
+    // Partition: both devices accept the same slot before they can see each other.
+    peer.addAppointment(
+      patientId: patient.id, doctorId: 'owner', chair: 'كرسي 1',
+      start: DateTime.utc(2026, 11, 7, 10), end: DateTime.utc(2026, 11, 7, 11),
+    );
+    final mine = primary.addAppointment(
+      patientId: patient.id, doctorId: 'owner', chair: 'كرسي 1',
+      start: DateTime.utc(2026, 11, 7, 10, 30), end: DateTime.utc(2026, 11, 7, 11, 30),
+    );
+    final results = await deliver(await outgoing(type: 'appointment'));
+    expect(results.single.outcome, SyncOutcome.conflict);
+    expect(results.single.reason, 'booking_overlap');
+    expect(peer.database.query('SELECT commit_state FROM appointments WHERE id=?', [mine.id]).first['commit_state'], 'pending');
+
+    final conflicts = peer.syncConflicts();
+    expect(conflicts.length, 1);
+    expect(conflicts.single.conflictType, 'booking_overlap');
+    expect(peer.conflictDetail(conflicts.single.id), isNotNull);
+    peer.resolveConflict(conflicts.single.id, keepLocal: false, note: 'اعتماد حجز المنسق');
+    expect(peer.syncConflicts(), isEmpty);
+    expect(peer.database.query('SELECT commit_state FROM appointments WHERE id=?', [mine.id]).first['commit_state'], 'committed');
+    expect(peer.verifyAuditChain(), isNull);
+  });
+
+  test('concurrent collections beyond the invoice total stay pending', () async {
+    final patient = primary.addPatient(name: 'مريض الدفع', sex: 'male');
+    final invoice = primary.createInvoice(patientId: patient.id, lines: const [
+      InvoiceLineInput(description: 'معالجة عصب', quantity: 1, unitMinor: 10000),
+    ]);
+    primary.collectPayment(invoiceId: invoice.id, amountMinor: 8000, method: 'cash', idempotencyKey: 'a-pay');
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'invoice'));
+    expect(peer.invoiceById(invoice.id)!.remainingMinor, 10000);
+
+    peer.collectPayment(invoiceId: invoice.id, amountMinor: 8000, method: 'cash', idempotencyKey: 'b-pay');
+    final results = await deliver(await outgoing(type: 'payment'));
+    expect(results.single.outcome, SyncOutcome.conflict);
+    expect(results.single.reason, 'payment_overrun');
+    expect(peer.syncConflicts().single.conflictType, 'payment_overrun');
+    final pending = peer.database.query(
+      "SELECT commit_state FROM payments WHERE idempotency_key='a-pay'",
+    ).first['commit_state'];
+    expect(pending, 'pending');
+  });
+
+  test('a stale update queues a version conflict instead of overwriting', () async {
+    final patient = primary.addPatient(name: 'مريض الإصدار', sex: 'male', phone: '0500000000');
+    await deliver(await outgoing(type: 'patient'));
+    peer.updatePatient(patient.id, {'phone': '0511111111'});
+    primary.updatePatient(patient.id, {'phone': '0522222222'});
+    final results = await deliver(await outgoing(type: 'patient'));
+    expect(results.single.outcome, SyncOutcome.conflict);
+    expect(results.single.reason, 'version');
+    expect(peer.patientById(patient.id)!.phone, '0511111111');
+    expect(peer.syncConflicts().single.conflictType, 'stale_version');
+  });
+
+  test('keeping the local side re-publishes it to the log', () async {
+    final patient = primary.addPatient(name: 'مريض التعارض', sex: 'male', phone: '0500000000');
+    await deliver(await outgoing(type: 'patient'));
+    peer.updatePatient(patient.id, {'phone': '0511111111'});
+    primary.updatePatient(patient.id, {'phone': '0522222222'});
+    await deliver(await outgoing(type: 'patient'));
+    final conflict = peer.syncConflicts().single;
+    final before = peer.pendingOperationCount;
+    peer.resolveConflict(conflict.id, keepLocal: true, note: 'الاستقبال أدق');
+    expect(peer.pendingOperationCount, before + 1);
+    expect(peer.patientById(patient.id)!.phone, '0511111111');
+    expect(peer.syncConflicts(), isEmpty);
+  });
+
+  test('permission policy replicates with its version and is access checked', () async {
+    final reception = await primary.createUser(name: 'موظف استقبال', role: 'receptionist', password: TestEnv.password);
+    await deliver(await outgoing(type: 'user'));
+    expect(peer.userById(reception.id), isNotNull);
+    expect(peer.can('profits', 'view', userId: reception.id), false);
+
+    primary.overridePermission(reception.id, 'profits', 'view', true);
+    final results = await deliver(await outgoing(type: 'permission_policy'));
+    expect(results.single.outcome, SyncOutcome.applied);
+    expect(peer.policyVersion, primary.policyVersion);
+    expect(peer.can('profits', 'view', userId: reception.id), true);
+
+    final replay = await outgoing(type: 'permission_policy');
+    expect(replay, isEmpty);
+  });
+
+  test('the commit log replays in order and advances the peer cursor', () async {
+    primary.addPatient(name: 'مريض أول', sex: 'male');
+    primary.addPatient(name: 'مريض ثانٍ', sex: 'female');
+    await primary.sealPendingOperations();
+    final head = primary.logHeadSequence;
+    expect(head, greaterThanOrEqualTo(2));
+    final replay = await primary.replayLog(peerDeviceId: peer.identity.deviceId);
+    expect(replay.length, head);
+    await deliver(replay, markSent: false);
+    primary.acknowledgePeer(peer.identity.deviceId, head);
+    expect(primary.peerAckSequence(peer.identity.deviceId), head);
+    expect(await primary.replayLog(peerDeviceId: peer.identity.deviceId), isEmpty);
+    expect(peer.count('patients'), 2);
+  });
+
+  test('a non-coordinator keeps bookings pending until the coordinator confirms', () async {
+    final patient = primary.addPatient(name: 'مريض الاعتماد', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+
+    final booking = peer.addAppointment(
+      patientId: patient.id, doctorId: 'owner', chair: 'كرسي 1',
+      start: DateTime.utc(2026, 11, 8, 9), end: DateTime.utc(2026, 11, 8, 10),
+    );
+    expect(peer.isCommitAuthority, false);
+    expect(peer.database.query('SELECT commit_state FROM appointments WHERE id=?', [booking.id]).first['commit_state'], 'pending');
+
+    final applied = await exchange(peer, primary, type: 'appointment');
+    expect(applied.single.outcome, SyncOutcome.applied);
+    expect(primary.isCommitAuthority, true);
+    expect(primary.database.query('SELECT commit_state FROM appointments WHERE id=?', [booking.id]).first['commit_state'], 'committed');
+
+    final confirmations = await exchange(primary, peer, type: 'commit');
+    expect(confirmations.single.outcome, SyncOutcome.applied);
+    expect(peer.database.query('SELECT commit_state FROM appointments WHERE id=?', [booking.id]).first['commit_state'], 'committed');
+    expect(peer.verifyAuditChain(), isNull);
+  });
+
+  test('a commit confirmation from a non-coordinator is refused', () async {
+    final patient = primary.addPatient(name: 'مريض التأكيد', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+    final booking = peer.addAppointment(
+      patientId: patient.id, doctorId: 'owner', chair: 'كرسي 2',
+      start: DateTime.utc(2026, 11, 8, 12), end: DateTime.utc(2026, 11, 8, 13),
+    );
+    await exchange(peer, primary, type: 'appointment');
+    final confirmation = (await outgoing(type: 'commit')).single;
+    final forged = await resigned(confirmation, {'origin_device_id': peer.identity.deviceId}, signer: peer);
+    final result = await peer.receiveEnvelope(forged, transportDeviceId: peer.identity.deviceId);
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'authority');
+    expect(peer.database.query('SELECT commit_state FROM appointments WHERE id=?', [booking.id]).first['commit_state'], 'pending');
+  });
+
+  test('an owner-signed election fences the previous coordinator epoch', () async {
+    primary.setCoordinator(peer.identity.deviceId);
+    expect(primary.coordinatorEpoch, 2);
+    final elections = await exchange(primary, peer, type: 'coordinator');
+    expect(elections.single.outcome, SyncOutcome.applied);
+    expect(peer.coordinatorDeviceId, peer.identity.deviceId);
+    expect(peer.coordinatorEpoch, 2);
+    expect(peer.isCommitAuthority, true);
+
+    primary.addPatient(name: 'مريض الحقبة', sex: 'male');
+    final wire = (await outgoing(type: 'patient')).single;
+    final stale = await resigned(wire, {'coordinator_epoch': 1});
+    final result = await peer.receiveEnvelope(stale, transportDeviceId: primary.identity.deviceId);
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'epoch');
+    expect(peer.count('patients'), 0);
+  });
+
+  test('an election without an owner signature is refused', () async {
+    primary.setCoordinator(peer.identity.deviceId);
+    final wire = (await outgoing(type: 'coordinator')).single;
+    final forged = await resigned(wire, {'actor_user_id': 'ghost'});
+    final result = await peer.receiveEnvelope(forged, transportDeviceId: primary.identity.deviceId);
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'policy_forbidden');
+    expect(peer.coordinatorDeviceId, primary.identity.deviceId);
+    expect(peer.coordinatorEpoch, 1);
+  });
+}

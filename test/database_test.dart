@@ -68,7 +68,7 @@ void main() {
     raw.close();
 
     final db = ClinicDatabase.openAt(path, key);
-    expect(db.currentVersion, 3);
+    expect(db.currentVersion, 4);
     expect(db.query("SELECT v FROM settings WHERE k='clinic_name'").first['v'], 'عيادة الاختبار');
     expect(db.query('SELECT * FROM patients').length, 1);
     final invoice = db.query('SELECT * FROM invoices').first;
@@ -86,6 +86,8 @@ void main() {
     expect(db.query('SELECT * FROM cash_shifts'), isEmpty);
     expect(db.query('SELECT * FROM service_price_history'), isEmpty);
     expect(db.query('PRAGMA table_info(devices)').map((r) => r['name']), contains('clinical_access'));
+    expect(db.query('PRAGMA table_info(sync_peer_state)').map((r) => r['name']), contains('inbound_sequence'));
+    expect(db.query('SELECT * FROM sync_transfers'), isEmpty);
     expect(db.integrityProblems(), isEmpty);
     db.close();
   });
