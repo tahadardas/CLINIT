@@ -12,11 +12,19 @@
     },
     {
       "id": "REQ-PLAT-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "pubspec.yaml",
+        "lib/app.dart",
+        "lib/main.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: جهاز غير مهيأ يعرض معالج الإعداد الأول بالعربية ومن اليمين",
+        "Windows release build clinit.exe"
+      ],
       "assigned_phase": "P0-P2",
-      "notes": ""
+      "notes": "No Node.js, no mandatory server: boot opens the local encrypted DB and the clinic works offline.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-PLAT-003",
@@ -36,11 +44,18 @@
     },
     {
       "id": "REQ-PLAT-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/database.dart",
+        "lib/platform/flutter_gateway.dart"
+      ],
+      "test_evidence": [
+        "test/database_test.dart: encrypted engine is active and plaintext is refused",
+        "test/database_test.dart: wrong key cannot open an existing database"
+      ],
       "assigned_phase": "P0-P2",
-      "notes": ""
+      "notes": "sqlite3mc (SQLCipher) verified alternative to Drift; fail-closed PRAGMA cipher; key in OS secret store.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-PLAT-006",
@@ -60,11 +75,19 @@
     },
     {
       "id": "REQ-PLAT-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/ui/sync_status.dart",
+        "lib/app.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart: a stale checkpoint catches up after the service restarts",
+        "test/sync_service_test.dart: an unreachable peer is reported without throwing and backs off"
+      ],
       "assigned_phase": "P0-P2",
-      "notes": ""
+      "notes": "Auto resume on boot/login; SyncStatus chip + panel expose state, last error and per-peer last success.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-PLAT-009",
@@ -84,35 +107,61 @@
     },
     {
       "id": "REQ-SET-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/screens/startup_pages.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: إنشاء العيادة يفعّل التشفير ويدخل المالك إلى لوحة المعلومات"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Create/join, clinic, owner, currency, address, password policy done. Language/timezone/backup-policy/recovery-kit/license steps of the wizard still missing.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-SET-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_admin.dart",
+        "lib/services/device_identity.dart"
+      ],
+      "test_evidence": [
+        "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain",
+        "test/store_sync_test.dart: a foreign clinic and a mismatched transport are rejected"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "clinic_id generated once at configure and never regenerated on update.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-SET-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/lan_discovery.dart",
+        "lib/screens/startup_pages.dart"
+      ],
+      "test_evidence": [
+        "test/lan_discovery_test.dart: an announcement reassembles into one reachable peer",
+        "test/widget_test.dart: التبديل إلى الانضمام يخفي نموذج إنشاء العيادة"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "mDNS/DNS-SD announce+browse with manual host fallback and a 6-digit pairing code; unconfigured devices browse without advertising.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-SET-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/storage/store_admin.dart",
+        "lib/screens/startup_pages.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart: an unknown device cannot pull data until the owner approves pairing"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Owner approval, key exchange and TOFU fingerprint confirmation implemented and shown in the join wizard. Binding the device to a license seat is not yet enforced.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-SET-005",
@@ -172,11 +221,19 @@
     },
     {
       "id": "REQ-AUTH-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/storage/clinic_store.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/domain_rules_test.dart: Role security denies defaults",
+        "test/widget_test.dart: سحب الصلاحية يخفي الصفحة من الهيكل فعلياً"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Deny-by-default evaluated in DAO require(); route registry re-checks the same keys so hiding UI is never the only gate.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-AUTH-005",
@@ -196,11 +253,18 @@
     },
     {
       "id": "REQ-AUTH-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/clinic_store.dart",
+        "lib/storage/database.dart"
+      ],
+      "test_evidence": [
+        "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain",
+        "test/store_finance_test.dart: audit chain stays intact across financial operations"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Hash-chained audit with who/when/device/action/reason; no silent delete.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-AUTH-008",
@@ -212,19 +276,34 @@
     },
     {
       "id": "REQ-AUTH-009",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_sync.dart",
+        "lib/services/sync_service.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart: clinical scope withholds encounters and redacts patient clinical fields",
+        "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Filtering happens before transport and before storage, not at render time.",
+      "commit": "3928b29"
     },
     {
       "id": "REQ-AUTH-010",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_sync.dart",
+        "lib/services/sync_service.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart: a commit confirmation from a non-coordinator is refused",
+        "test/store_sync_test.dart: an election without an owner signature is refused",
+        "test/sync_service_test.dart: an unknown device cannot pull data until the owner approves pairing"
+      ],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Coordinator is a technical epoch role, never an owner privilege; unpaired devices cannot authenticate.",
+      "commit": "3928b29"
     },
     {
       "id": "REQ-AUTH-011",
@@ -668,11 +747,18 @@
     },
     {
       "id": "REQ-SYN-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_sync.dart",
+        "lib/storage/clinic_store.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart: a non-coordinator keeps bookings pending until the coordinator confirms",
+        "test/store_sync_test.dart: concurrent collections beyond the invoice total stay pending"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Pending rows are never reported as committed; dashboard banner counts them.",
+      "commit": "3928b29"
     },
     {
       "id": "REQ-SYN-006",
@@ -708,19 +794,31 @@
     },
     {
       "id": "REQ-SYN-010",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/ui/sync_status.dart",
+        "lib/screens/dashboard_page.dart",
+        "lib/ui/widgets.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: الدخول الصحيح يفتح الهيكل ولوحة المعلومات"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Online/Offline/Pending/Conflict visible per row (StatusChip.commit) and per device (SyncStatus), independent of colour alone.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-SYN-011",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart: an owner-signed election fences the previous coordinator epoch"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Epoch fencing prevents split-brain commit authority.",
+      "commit": "3928b29"
     },
     {
       "id": "REQ-SYN-012",
@@ -804,11 +902,16 @@
     },
     {
       "id": "REQ-BKP-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart: archive is encrypted, chunked and verifiable end to end"
+      ],
       "assigned_phase": "P4",
-      "notes": ""
+      "notes": ".clinicbak versioned archive, compressed then encrypted before any local/cloud write.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-BKP-002",
@@ -820,11 +923,17 @@
     },
     {
       "id": "REQ-BKP-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart: flipping one ciphertext byte fails authentication",
+        "test/backup_service_test.dart: a truncated archive is detected"
+      ],
       "assigned_phase": "P4",
-      "notes": ""
+      "notes": "Documented zlib streaming compression (SRS-permitted alternative to Zstd) then AES-256-GCM per chunk with unique nonces and a hash manifest.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-BKP-004",
@@ -836,11 +945,15 @@
     },
     {
       "id": "REQ-BKP-005",
-      "status": "Planned",
-      "implementation_files": [],
+      "status": "Deferred",
+      "implementation_files": [
+        "lib/services/backup_service.dart"
+      ],
       "test_evidence": [],
       "assigned_phase": "P4",
-      "notes": ""
+      "notes": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target.",
+      "commit": "e15a72f",
+      "reason": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target."
     },
     {
       "id": "REQ-BKP-006",
@@ -860,11 +973,17 @@
     },
     {
       "id": "REQ-BKP-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy",
+        "test/backup_service_test.dart: a wrong passphrase is refused without touching the live database"
+      ],
       "assigned_phase": "P4",
-      "notes": ""
+      "notes": "Restore verifies in place before swapping and keeps an encrypted safety copy; consent required.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-BKP-009",
@@ -884,19 +1003,31 @@
     },
     {
       "id": "REQ-UX-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/ui/theme.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: جهاز غير مهيأ يعرض معالج الإعداد الأول بالعربية ومن اليمين",
+        "build/smoke_firstrun.png (Windows release)"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": "Medical Premium tokens: petrol #164E63 sidebar, teal #0F766E primary, canvas #F5F8FA, white cards, ink #1E293B.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-UX-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/app.dart",
+        "lib/ui/widgets.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: جهاز غير مهيأ يعرض معالج الإعداد الأول بالعربية ومن اليمين"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": "Full RTL with Arabic Material localizations; LtrText/MoneyText keep phones, dates and amounts LTR; Arabic-Indic input digits normalized to 0-9.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-UX-003",
@@ -908,19 +1039,33 @@
     },
     {
       "id": "REQ-UX-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/home_shell.dart",
+        "lib/ui/widgets.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": ">=1024 permanent sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-UX-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/ui/routes.dart",
+        "lib/screens/home_shell.dart",
+        "lib/ui/widgets.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart: كل مسار مرئي مسموح به فعلاً في طبقة التخزين",
+        "test/widget_test.dart: منع صريح يسحب المسار رغم أن الدور يمنحه افتراضياً"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell.",
+      "commit": "e15a72f"
     },
     {
       "id": "REQ-UX-006",
@@ -1068,11 +1213,17 @@
     },
     {
       "id": "REQ-NFR-009",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/database.dart"
+      ],
+      "test_evidence": [
+        "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain",
+        "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy"
+      ],
       "assigned_phase": "P0-P6",
-      "notes": ""
+      "notes": "Numbered user_version migrations v1..v4 with data preservation test and encrypted recovery path; no DROP/reset.",
+      "commit": "5bc6a78"
     },
     {
       "id": "REQ-NFR-010",

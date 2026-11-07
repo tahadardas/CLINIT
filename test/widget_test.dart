@@ -67,6 +67,7 @@ void main() {
     testWidgets('إنشاء العيادة يفعّل التشفير ويدخل المالك إلى لوحة المعلومات', (tester) async {
       await boot(tester);
 
+      expect(find.text('دولار أمريكي (USD)'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'اسم العيادة *'), 'عيادة الاختبار');
       await tester.enterText(find.widgetWithText(TextField, 'اسم الطبيب المالك *'), 'طبيب الاختبار');
       await tester.enterText(find.widgetWithText(TextField, 'كلمة مرور المالك *'), TestEnv.password);
