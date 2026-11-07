@@ -1,0 +1,2101 @@
+{
+  "baseline_version": "1.0.0",
+  "baseline_date": "2026-11-07",
+  "requirements": [
+    {
+      "id": "REQ-PLAT-001",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "التطبيق Flutter/Dart من قاعدة كود مشتركة على Windows وAndroid، مع Native bridges محدودة وموثقة عند الحاجة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-002",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "**ممنوع** افتراض Node.js أو خدمة API خارجية أو إنترنت إلزامي لتشغيل العيادة محلياً.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-003",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "إنشاء عيادة محلية من جهاز المالك، واكتشافها والانضمام إليها عبر LAN دون إدخال IP في المسار العادي.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-004",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "يعمل جهاز منفرد دون Wi-Fi؛ وتعمل الأجهزة الموثوقة معاً عبر LAN حتى في غياب الإنترنت.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-005",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "قاعدة بيانات مستقلة **مشفرة لكل جهاز/عيادة** عبر Drift + SQLite3MultipleCiphers أو بديل تم التحقق منه، ولا تُشارك ملفات SQLite عبر SMB أو NAS.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-006",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "واجهات وصلاحيات وبيانات منفصلة على أساس `clinic_id` و`device_id` و`user_id`؛ لا تسرب بين العيادات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-007",
+      "priority": "P1",
+      "area": "PLAT",
+      "description": "Windows 10/11 x64 والأجهزة اللوحية Android وفق مصفوفة دعم يثبتها الفريق؛ تحقق خاص من الأجهزة الفعلية.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-008",
+      "priority": "P1",
+      "area": "PLAT",
+      "description": "تمكين إعادة اتصال تلقائي ومزامنة مستأنفة، وحالة مزامنة ظاهرة للمستخدم.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-009",
+      "priority": "P2",
+      "area": "PLAT",
+      "description": "تهيئة بروتوكولات sync قابلة لإضافة VPS كـpeer/coordinator أو بوابة معزولة لاحقاً.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PLAT-010",
+      "priority": "P0",
+      "area": "PLAT",
+      "description": "يجب الإفصاح صراحة في الواجهة عن قيود Android على الخدمة في الخلفية، وقيد إلغاء الصلاحية على الأجهزة غير المتصلة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P0-P2",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-024"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-001",
+      "priority": "P0",
+      "area": "SET",
+      "description": "First-Run Wizard: لغة، إنشاء/الانضمام، اسم العيادة، اختصاص، مالك، عملة، منطقة زمنية، سياسة نسخ، طريقة استعادة، رخصة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-002",
+      "priority": "P0",
+      "area": "SET",
+      "description": "إنشاء معرف `clinic_id` عشوائي دائم ومفاتيح هوية العيادة؛ لا يعاد توليده عند تحديث التطبيق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-003",
+      "priority": "P0",
+      "area": "SET",
+      "description": "إعلان خدمة LAN باكتشاف mDNS/DNS-SD، مع بديل QR أو رمز اقتران في الشبكات التي تمنع multicast.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-004",
+      "priority": "P0",
+      "area": "SET",
+      "description": "طلب انضمام الجهاز يتطلب موافقة مالك مخوّل، تبادل مفاتيح وتحقيق بصمة قناة، وتسجيل الجهاز وربطه بمقعد الترخيص.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-005",
+      "priority": "P0",
+      "area": "SET",
+      "description": "كل جهاز يرى فقط البيانات المصرح بها؛ النسخ المحلي غير المصرح من السجلات الطبية **ممنوع**.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-006",
+      "priority": "P1",
+      "area": "SET",
+      "description": "إدارة عيادات/أفرع وغرف وكراسي عمل ومناوبات العاملين، مع نطاقات محكمة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-007",
+      "priority": "P0",
+      "area": "SET",
+      "description": "إجراء استعادة هوية المالك ونقل جهازه بعد فقدان الجهاز، دون إعطاء الدعم الفني مفاتيح بيانات المرضى.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SET-008",
+      "priority": "P1",
+      "area": "SET",
+      "description": "إدارة انتقال موظف بين جهازين، إنهاء جلسة، إيقاف مستخدم، وإلغاء ثقة جهاز مع سجل تدقيق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/01_ARCHITECTURE_AND_TOPOLOGY.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-001",
+        "ACC-002",
+        "ACC-026"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-001",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "RBAC للأدوار + ABAC لنطاق بيانات العيادة/الفرع/الطبيب/المريض + Device Bound Policy.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-002",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "صلاحية منفصلة لكل `module.resource.action.scope`؛ الإجراءات `view/create/update/delete/cancel/approve/print/export/assign`.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-003",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "مالك العيادة يفعّل/يعطل للمستخدم جهازاً وشاشة وحقلاً وعملاً ونطاق مرضى من جهازه.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-004",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "نموذج منع افتراضي Deny-by-default، وتقييم صلاحية وقت العملية وليس بمجرد إخفاء زر.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-005",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "نشر سياسة موقعة ذات `policy_version` على جميع الأجهزة؛ لا يجوز لإصدار أقدم توسيع الصلاحيات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-006",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "عند إلغاء صلاحية جهاز متصل: إغلاق المشاهدات المحمية، إبطال الرموز المؤقتة، تنظيف أي كاش محمي؛ الجهاز المنفصل يلتزم بصلاحيات Offline TTL أو يُمنع.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-007",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "سجلات `who/when/device/action/before-after-reference/reason` لكل تغيير صلاحيات ووصول حساس.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-008",
+      "priority": "P1",
+      "area": "AUTH",
+      "description": "أدوار جاهزة: Owner, Doctor, Assistant, Receptionist, Accountant, ClinicManager, Support (مقيد بموافقة).",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-009",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "يجب ألا يتلقى جهاز الاستقبال تفاصيل الأمراض/الأدوية/الأشعة في مزامنته ما لم تتطلب الصلاحية ذلك؛ حظر الإفراط في نسخ البيانات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-010",
+      "priority": "P0",
+      "area": "AUTH",
+      "description": "لا تخوّل شخصية Coordinator امتيازات Owner؛ ولا تتيح كلمة مرور مستخدم الدخول من جهاز غير موثوق بلا إجراء اقتران.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-AUTH-011",
+      "priority": "P1",
+      "area": "AUTH",
+      "description": "تغيير كلمات المرور وإغلاق الجلسات وخيارات قفل تلقائي مع إعادة مصادقة على الإجراءات الحساسة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P1-P3",
+      "acceptance_reference_examples": [
+        "ACC-003",
+        "ACC-004",
+        "ACC-023"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-001",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "بطاقة مريض: رقم ملف، الاسم العربي/اللاتيني اختيارياً، الاسم المستعار، الميلاد/عمر تقديري، الجنس، الهواتف، عنوان، جهات اتصال.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-002",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "فصل الجنس عن تصنيف العمر (طفل/بالغ)؛ حساب العمر من الميلاد دون استخدام «طفل» كقيمة جنس.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-003",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "بحث بالعربية بعد التطبيع مع الحفاظ على القيمة الأصلية، بحث هاتف/ملف، وكشف تكرارات قبل التسجيل.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-004",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "التاريخ الطبي: حساسية، أمراض مزمنة، أدوية، عمليات، تنبيهات، مع نعم/لا/غير معروف، وتاريخ المصدر.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-005",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "ملف متعدد الزيارات مع طبيب وتاريخ وسبب زيارة ونتائج وفحوص وتشخيصات وإجراءات ومرفقات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-006",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "منع الحذف الصامت للسجل المعتمد؛ يسمح بالتصحيح المرتبط بالأصل مع المستخدم والسبب والوقت.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-007",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "دمج ملفين مكررين بمراجعة واعتماد، مع الاحتفاظ بالمعرّفات القديمة والروابط وسجل التدقيق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-008",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "المواعيد Appointment منفصلة عن Encounter الفعلي، مع حالات الحجز/الوصول/الانتظار/الدخول/الإنهاء/الإلغاء/عدم الحضور.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-009",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "تقويم يومي/أسبوعي/شهري لكل طبيب وكرسي وغرفة؛ كشف تعارض الموارد على المنسق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-010",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "قائمة انتظار/أولوية/مناوبة واستراحة وأجازات الطبيب، ومواعيد متكررة/متابعة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-011",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "تسجيل موافقة المريض على إجراء أو علاج وإصدار وثيقة ذات إصدار وتوقيع وتاريخ ونطاق واضح.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-012",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "وصفات وتقارير وإحالات يراجعها الطبيب ويعتمدها؛ لا تشخيص أو وصف آلي دون اعتماد.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-PAT-013",
+      "priority": "P1",
+      "area": "PAT",
+      "description": "مسودات الزيارات تحفظ تلقائياً وتبقى غير معتمدة حتى توقيع/اعتماد الطبيب.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-008",
+        "ACC-013",
+        "ACC-022"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-001",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "Odontogram رسومي تفاعلي يدعم الأسنان الدائمة 32 واللبنية 20، ومرحلة الأسنان المختلطة وترقيم FDI.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-002",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "منطقة قابلة للنقر لكل سن ولكل سطح طبي مناسب (M/D/B أو F/L أو P/O/I حسب نوع السن)، مع توضيح وتعليمات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-003",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "حالة السن مشتقة من Findings/Procedures/ToothEvents المؤرخة، لا تُخزن فقط كألوان.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-004",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "حالات تسوس، حشوة، تاج، جسر، معالجة جذور، قلع، مفقود، زرع، سن غير بازغ، وغيرها عبر قاموس حالات قابل للتوسيع.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-005",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "اختيار سن أو عدة أسنان وأسـطح وربط الإجراءات بالزيارة والطبيب والتكلفة والملفات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-006",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "فصل خطة العلاج الموصى بها عن تنفيذها، وتوثيق الحالة (planned/in-progress/completed/cancelled).",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-007",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "سجل سن زمني مع صور أشعة وملاحظات ومعالجات، وإظهار حالة المخطط في تاريخ معين.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-008",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "دعم لمس/قلم/فأرة وتكبير وسحب، ومفاتيح اختيار، وأداء بلا تهنيج عند التغيير.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-009",
+      "priority": "P2",
+      "area": "DEN",
+      "description": "Periodontal chart بقياسات الموقع واللثة والنزف وفق تعريف طبي معتمد من مراجعي الاختصاص.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-010",
+      "priority": "P2",
+      "area": "DEN",
+      "description": "وحدات تقويم وزرعات ومخابر أسنان وطلبات التيجان وإشعارات الاستلام.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DEN-011",
+      "priority": "P1",
+      "area": "DEN",
+      "description": "وسيلة إيضاح موحدة للحالات، مع رموز بالإضافة إلى الألوان، واعتماد اصطلاحات مع طبيب أسنان قبل البيع.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P5",
+      "acceptance_reference_examples": [
+        "ACC-009",
+        "ACC-010",
+        "DEN-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-001",
+      "priority": "P1",
+      "area": "INP",
+      "description": "جميع حقول الخيارات تدعم نمطاً مناسباً: radio/segmented/select/search/multi-select/date/time/number/yes-no-unknown.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-002",
+      "priority": "P1",
+      "area": "INP",
+      "description": "Autocomplete محلي سريع ضمن سياق الحقل، مرتب بالتكرار والحداثة وتفضيلات المستخدم والاختصاص.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-003",
+      "priority": "P1",
+      "area": "INP",
+      "description": "لكل مستخدم تاريخ اقتراحات خاص، ولا تنتقل اقتراحات خاصة أو حساسة بين صلاحيات مختلفة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-004",
+      "priority": "P1",
+      "area": "INP",
+      "description": "دعم قوالب فحوص وعبارات جاهزة ومتغيرات، مع عدم اعتماد نتيجة سريرية لم يُثبتها الطبيب.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-005",
+      "priority": "P1",
+      "area": "INP",
+      "description": "Form Engine شرطي ذو أنواع ونسخ وقواعد تحقق، مع سجل إصدار للنماذج المستخدمة في زيارة سابقة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-006",
+      "priority": "P1",
+      "area": "INP",
+      "description": "تطبيع عربي للبحث (الألف، التشكيل...) لا يغير النص الأصلي الطبي؛ فهرسة SQLite FTS عند الحاجة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-007",
+      "priority": "P1",
+      "area": "INP",
+      "description": "Windows: Tab/Shift+Tab، Enter للاختيار، أسهم للقوائم، Esc للإغلاق، Ctrl+S للحفظ، Ctrl+F للبحث، اختصارات موثقة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-008",
+      "priority": "P1",
+      "area": "INP",
+      "description": "Android: عناصر لمس كبيرة، لوحة رقمية للحقول الرقمية، إدخال دون تبديل غير ضروري بين اللوحات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-009",
+      "priority": "P1",
+      "area": "INP",
+      "description": "حفظ مسودات تلقائي، منع الحفظ المكرر، تحذير عند فقد التغييرات، وحالات انتظار/نجاح/فشل مفهومة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-INP-010",
+      "priority": "P1",
+      "area": "INP",
+      "description": "خيارات القواميس القياسية منفصلة عن قيم المستخدم التعليمية؛ لا تصبح الأخطاء المصطلحية تشخيصات معتمدة تلقائياً.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3",
+      "acceptance_reference_examples": [
+        "ACC-007",
+        "ACC-016",
+        "ACC-027"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-001",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "تسعير إجراءات وخطط علاج حسب العيادة/الطبيب/العملة، مع تاريخ سعر وموافقة على الخصم.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-002",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "فاتورة خدمات وسطور متعددة، حسومات، ضرائب قابلة للتكوين بحسب السوق، دفع جزئي، دفعات، رصيد ومديونية.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-003",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "سجل قبض وإلغاء/رد وتصحيح لا يزيل القيود الأصلية؛ منع عمليات الدفع المزدوجة بأرقام idempotency.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-004",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "فصل الصلاحيات: استقبال يمكنه التحصيل دون معرفة أرباح العيادة؛ المحاسب يرى حسب التفويض.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-005",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "تقارير يومية عن الفواتير والتحصيلات والأرصدة والمواعيد ومرضى جدد والعمليات حسب الطبيب.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-006",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "قيم مالية دقيقة Decimal أو مبالغ بوحدات صغرى محددة لكل عملة؛ **ممنوع** Float/Double للحسابات المالية.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-007",
+      "priority": "P2",
+      "area": "FIN",
+      "description": "جلسات صندوق، تسويات، عمولات الأطباء، تكلفة المستهلكات، حساب الربحية التقديرية، العملات المتعددة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-008",
+      "priority": "P2",
+      "area": "FIN",
+      "description": "مخزون المواد الطبية والأدوية وعمليات الإدخال/الإخراج، حد إعادة الطلب، دفعات وانتهاء صلاحية.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-FIN-009",
+      "priority": "P1",
+      "area": "FIN",
+      "description": "الطبيب يستطيع إضافة محاسب أو مقعد مستخدم دون أي حذف/إعادة إنشاء لقاعدة بيانات العيادة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/02_DATA_MODEL_AND_RULES.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-012"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-001",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "رفع/عرض صور الأسنان والأشعة العادية وPDF، وربطها بمريض وزيارة وسن ونسخة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-002",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "تخزين ملفات أصيلة غير معدلة، وتوليد thumbnails منفصلة، مع Hash وسجل من رفع/فتح/تصدير.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-003",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "تنزيل/فتح الملفات وفق الصلاحيات فقط، وحظر ملفات مسار مطلق غير آمن أو مسارات traversal.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-004",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "طباعة PDF عربية RTL بترويسة عيادة وشعار وطبيب وتاريخ، وجداول وخطوط ومجاميع وتذييل واضح.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-005",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "طباعات: بطاقة مريض، موعد، وصفة، موافقة، خطة علاج، فاتورة، سند قبض، تقرير، صورة مع شرح.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-006",
+      "priority": "P1",
+      "area": "DOC",
+      "description": "تصدير CSV/Excel للأقسام المسموحة وفق الصلاحية وسياسة الخصوصية، مع سجل عملية التصدير.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-DOC-007",
+      "priority": "P2",
+      "area": "DOC",
+      "description": "محرك DICOM عند تحديد الأجهزة والصيغ والتراخيص واختبار أمان المحتوى؛ FHIR compatibility mapping مستقبلاً.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P3-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-021",
+        "ACC-029"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-001",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "اكتشاف آمن عبر mDNS/DNS-SD وFallback QR/manual host؛ لا يُعتبر اسم الخدمة دليلاً للثقة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-002",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "Pairing آمن بموافقة المالك وتبادل مفاتيح وتوثيق طرفين وتشفير نقل؛ لا تشارك العيادة بياناتها لجهاز غير موثوق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-003",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "تغيير ذري محلي: تحديث البيانات + تدوين Outbox داخل نفس Transaction؛ الاستقبال idempotent.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-004",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "كل رسالة تحتوي `op_id`, `clinic_id`, `actor_id`, `device_id`, `aggregate_id`, `schema_version`, `policy_version`, `timestamp`, `signature`, `payload`.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-005",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "تسلسل/اعتماد مركزي **منطقي** لعمليات المواعيد الحساسة والدفعات والتغييرات الإدارية دون خادم منفصل؛ عند غياب المنسق تحفظ كمسودة Pending ولا تُعتبر Committed.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-006",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "المحررات الطبية تحفظ تصحيحات مؤرخة ذات إصدارات؛ لا تعتمد قاعدة آخر كتابة يفوز على جميع الملفات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-007",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "معالجة انقطاع وإعادة إرسال/إقرار/checkpoints/backpressure ونقل ملفات تدريجي واستعادة نقل عند انقطاع.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-008",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "لا يُسمح بتزامن ما لا يحق للمستقبل معرفته؛ الترشيح قبل النقل والتخزين وليس عند العرض فقط.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-009",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "كشف تعارض تعديل السجل نفسه وإيقاف التغييرات غير القابلة للدمج وإظهار تسوية للمخوّل مع سجل تدقيق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-010",
+      "priority": "P1",
+      "area": "SYN",
+      "description": "رؤية حالة Online/Offline/Pending/Conflict لكل عملية حساسة وسجل آخر مزامنة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-011",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "منع انقسام السلطة (Split Brain) بمنسق له Epoch/Lease/Term؛ لا يقبل جهازان تعيين نفسيهما مالكين لاعتماد العمليات المالية ذاتها.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-SYN-012",
+      "priority": "P0",
+      "area": "SYN",
+      "description": "تحقق توافق بروتوكول/سكيما بين الإصدارات؛ جهاز قديم غير متوافق يصبح Read-only أو يُمنع حتى التحديث، دون تلف بيانات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/03_SYNC_PROTOCOL.md",
+      "planned_phase": "P2",
+      "acceptance_reference_examples": [
+        "ACC-011",
+        "ACC-012",
+        "ACC-017",
+        "ACC-025"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-001",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "رخصة منشأة موقعة رقمياً تحدد `max_active_users`, `max_registered_devices`, `max_doctors`, `enabled_modules`, `expiry`, `license_revision`.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-002",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "ربط كل جهاز بهوية مفتاح عام/خاص محمي بنظام التشغيل بقدر الإمكان؛ **لا** اعتماد IMEI/MAC وحدهما.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-003",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "تفعيل Offline عبر طلب QR وتوقيع من أداة License Issuer منفصلة بمفتاح خاص لا يُضمن في تطبيق العميل.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-004",
+      "priority": "P1",
+      "area": "LIC",
+      "description": "دعم التفعيل Online الاختياري مستقبلاً؛ لا اتصال إلزامي بالخادم أثناء العمل المحلي.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-005",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "إضافة محاسب/طبيب/جهاز/موديول عبر رخصة ترقية signed revision دون مساس ببيانات المرضى أو إعادة تثبيت التطبيق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-006",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "منع تطبيق رخصة من عيادة أخرى، أو نسخة أقدم تُرجع الاستحقاقات، أو نسخ ملفات ترخيص غير صالحة لجهاز جديد.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-007",
+      "priority": "P1",
+      "area": "LIC",
+      "description": "نقل الترخيص عند ضياع جهاز وفق إجراء استعادة معتمد، وإيقاف الجهاز القديم عند اتصال شبكة موثوقة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-008",
+      "priority": "P0",
+      "area": "LIC",
+      "description": "بقاء آلية آمنة لقراءة/تصدير البيانات الطبية عند انتهاء الرخصة وفق سياسة وواجبات قانونية؛ لا ابتزاز بيانات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-LIC-009",
+      "priority": "P1",
+      "area": "LIC",
+      "description": "شاشة استحقاقات وتراخيص: مستخدمون نشطون، أجهزة، أطباء، موديلات، تاريخ انتهاء، سجل ترقيات.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/04_SECURITY_PERMISSIONS_LICENSING.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-005",
+        "ACC-006",
+        "ACC-020"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-001",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "كل نسخة احتياطية يدوية/آلية **تُضغط وتُشفّر** قبل التخزين المحلي أو السحابي، بصيغة `.clinicbak` ذات إصدار.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-002",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "Snapshot متسق من SQLite عبر Online Backup API أو مكافئ مثبت، مع manifest للمرفقات ووضع التزامن.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-003",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "ضغط Streaming Zstd أو بديل موثق، ثم تشفير AEAD مثل AES-256-GCM على أجزاء فريدة Nonce، مع Integrity وHash manifest.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-004",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "مفتاح نسخ عشوائي خاص بالعيادة وحماية عبر عبارة استرداد/مفتاح ملفوف بآلية اشتقاق قوية؛ لا يوضع مفتاح المستخدم الصريح داخل الأرشيف.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-005",
+      "priority": "P1",
+      "area": "BKP",
+      "description": "نسخ محلي/Google Drive عبر OAuth 2.0 بحد وصول محدود مثل `drive.file`، وإرسال resumable مع إعادة محاولة واستكمال.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-006",
+      "priority": "P1",
+      "area": "BKP",
+      "description": "جدولة يومية افتراضية وتحديد احتفاظ وأشعة/مرفقات وحجم وطاقة وWi-Fi؛ مع تنبيه عند عدم تحقق النسخة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-007",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "اختبار سلامة بعد الإنشاء وبعد الرفع، وتجربة استعادة دورية، وأرشفة نسخ متعددة (لا الاستبدال الصامت لآخر نسخة صالحة).",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-008",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "الاستعادة في بيئة مؤقتة وفحص قاعدة البيانات والمرفقات/الإصدارات، ثم نقل آمن؛ لا تُبدَّل بيانات نشطة دون موافقة وتعافٍ منسق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-009",
+      "priority": "P0",
+      "area": "BKP",
+      "description": "استعادة بيانات العيادة مستقلة عن نقل رخصة الجهاز أو مفاتيح هوية جهاز سابق.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-BKP-010",
+      "priority": "P1",
+      "area": "BKP",
+      "description": "التدرج مستقبلاً إلى نسخ تزايدية مشفرة مع snapshots كاملة دورية واختبار قابلية الاستعادة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/05_BACKUP_DRIVE_RECOVERY.md",
+      "planned_phase": "P4",
+      "acceptance_reference_examples": [
+        "ACC-014",
+        "ACC-015",
+        "ACC-019"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-001",
+      "priority": "P0",
+      "area": "UX",
+      "description": "هوية **Medical Premium**: Sidebar بترولي `#164E63`، زر أساسي تركوازي `#0F766E`، خلفية `#F5F8FA`، أسطح `#FFFFFF`، نص `#1E293B`، حدود `#DCE5E9`.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-002",
+      "priority": "P0",
+      "area": "UX",
+      "description": "واجهة RTL عربية كاملة، أرقام إنكليزية 0-9، اتجاه أرقام الهواتف والتواريخ محفوظ.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-003",
+      "priority": "P1",
+      "area": "UX",
+      "description": "خط عربي واضح مثل IBM Plex Sans Arabic ضمن شروط ترخيصه، أحجام مريحة ونسبة تباين لا تقل عن WCAG AA عند الإمكان.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-004",
+      "priority": "P1",
+      "area": "UX",
+      "description": "تخطيط متكيف: Windows قوائم وجداول غنية؛ Tablet عناصر لمس ومخطط واسع؛ عدم مجرد تصغير الواجهة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-005",
+      "priority": "P1",
+      "area": "UX",
+      "description": "القائمة الرئيسية تظهر وفق صلاحيات المستخدم، وأزرار مهمة ثابتة وواضحة، وحالات empty/error/loading/success متسقة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-006",
+      "priority": "P1",
+      "area": "UX",
+      "description": "شاشات أساس: First-run، الدخول، dashboard حسب الدور، المرضى، مريض، المواعيد، الزيارة، odontogram، مالية، المستخدمون والصلاحيات، الترخيص، النسخ، حالة المزامنة، التقارير.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-007",
+      "priority": "P1",
+      "area": "UX",
+      "description": "Light الافتراضي مع Dark اختياري دون تغير ألوان المعاني الطبية، وتخصيص الكثافة/الخط ضمن حدود التصميم.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-008",
+      "priority": "P1",
+      "area": "UX",
+      "description": "قائمة جانبية قابلة للطي على Windows، وواجهة تابلت متجاوبة، ودعم تكبير النص والملاحة بلوحة المفاتيح وقارئ الشاشة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-UX-009",
+      "priority": "P1",
+      "area": "UX",
+      "description": "ألوان رسم الأسنان تمثل معاني موحدة بأيقونات/رموز إلى جانب اللون وليس بالألوان وحدها.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/07_DESIGN_SYSTEM_AND_SCREENS.md",
+      "planned_phase": "P0-P5",
+      "acceptance_reference_examples": [
+        "ACC-016",
+        "ACC-028"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-001",
+      "priority": "P0",
+      "area": "MOD",
+      "description": "نواة محايدة تخصصياً: Patient/Encounter/Appointment/Provider/Forms/Docs/Billing/Permissions/Sync.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-002",
+      "priority": "P0",
+      "area": "MOD",
+      "description": "واجهة `SpecialtyModule` توضح ID/version/dependencies/permissions/forms/reports/migrations/license flags.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-003",
+      "priority": "P1",
+      "area": "MOD",
+      "description": "وحدة الأسنان أول وحدة، يجب ألا تضع حقولها حصراً داخل جدول المريض العام.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-004",
+      "priority": "P1",
+      "area": "MOD",
+      "description": "محرك نماذج الاختصاص قابل للتعريف بالبيانات مع Validation/Visibility/Versioning، لا يعتمد على JSON واحد لكل البيانات المنظمة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-005",
+      "priority": "P2",
+      "area": "MOD",
+      "description": "اختصاصات مستقبلية: قلب، عيون، نسائية، جلدية، أطفال، عظمية، باطنية وطب عام، لكل منها Forms/Resources/Reports.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-MOD-006",
+      "priority": "P0",
+      "area": "MOD",
+      "description": "الترخيص يفعّل وحدات مجمعة بصورة آمنة؛ **لا تحميل أو تنفيذ كود Dart غير موقع داخل التطبيق المنشور**.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/06_DENTAL_AND_SPECIALTIES.md",
+      "planned_phase": "P0-P7",
+      "acceptance_reference_examples": [
+        "ACC-030"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-001",
+      "priority": "P0",
+      "area": "NFR",
+      "description": "صفر فقد صامت للبيانات في اختبارات انقطاع الشبكة والقتل المفاجئ وإعادة التشغيل.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-002",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "واجهة اختيار سن/سطح تتفاعل في الإطار التالي عملياً عند 60fps مستهدف على عتاد مرجعي؛ لا إعادة بناء شاشة كاملة لكل نقرة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-003",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "فتح مريض مخزن محلياً P95 ≤ 150ms، واقتراحات حقل P95 ≤ 120ms، بعد warm-up في سيناريو 20 ألف مريض.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-004",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "ظهور حدث مُعتمد على نظير متصل عبر LAN P95 ≤ 500ms بحمل طبيعي وشبكة اختبار محددة؛ لا يشمل رفع الأشعة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-005",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "عدم حجب UI أثناء النسخ والضغط والمزامنة، ومعالجة جداول بصفحات وvirtualization وفهرسة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-006",
+      "priority": "P0",
+      "area": "NFR",
+      "description": "تخزين/اتصال مشفر، أسرار في مخزن آمن، تطبيق OWASP MASVS وضوابط ASVS المناسبة للمنافذ المحلية.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-007",
+      "priority": "P0",
+      "area": "NFR",
+      "description": "تحكم خصوصية صارم وسجل تدقيق طبي ومالي وإداري دون حذف صامت.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-008",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "تحقق الترجمة RTL، ودعم خط واضح، تباين WCAG AA للنص العادي حيث تنطبق المعايير.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-009",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "عمليات Migration مرقمة/قابلة للاختبار مع نسخ سابق وخطة rollback أو recovery مثبتة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-010",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "حزمة Android APK/AAB موقعة وWindows MSIX/مثبت مناسب وموقع، مع Release Notes ونسخة سكيما/بروتوكول.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-011",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "فحوص CI: format/analyze/test/schema-lint/secret-scan/dependency-license-check وRelease smoke tests.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-012",
+      "priority": "P0",
+      "area": "NFR",
+      "description": "لا سطور كود تحتوي secrets فعلية ولا إدراج بيانات مرضى حقيقية في telemetry أو logs.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-013",
+      "priority": "P0",
+      "area": "NFR",
+      "description": "جميع النسخ والملفات والاتصالات تُقيَّد على أساس السياسة/السياق؛ مصدر الحقيقة ليس الـUI وحدها.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-014",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "استخدام معايير توثيق سريري ومراجعة أطباء قبل تسويق القوالب الطبية كإجراءات معتمدة.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    },
+    {
+      "id": "REQ-NFR-015",
+      "priority": "P1",
+      "area": "NFR",
+      "description": "تحديثات موقعة، توافق protocol/schema، منع downgrade خطر، واستعادة تلقائية عند فشل الترحيل.",
+      "master_source": "docs/00_MASTER_SRS.md",
+      "detail_source": "docs/10_TEST_STRATEGY.md",
+      "planned_phase": "P0-P6",
+      "acceptance_reference_examples": [
+        "PERF-001",
+        "ACC-025",
+        "SEC-001"
+      ],
+      "is_in_baseline": true
+    }
+  ]
+}

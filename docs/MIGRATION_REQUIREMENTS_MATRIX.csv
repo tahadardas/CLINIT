@@ -1,0 +1,141 @@
+﻿requirement_id,status,evidence_or_gap,description
+REQ-PLAT-001,PARTIAL_UNVERIFIED,Flutter source and scripts created; build not verified,التطبيق Flutter/Dart من قاعدة كود مشتركة على Windows وAndroid، مع Native bridges محدودة وموثقة عند الحاجة.
+REQ-PLAT-002,PARTIAL_UNVERIFIED,"No Node.js, React, TypeScript dependency in target runtime",**ممنوع** افتراض Node.js أو خدمة API خارجية أو إنترنت إلزامي لتشغيل العيادة محلياً.
+REQ-PLAT-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إنشاء عيادة محلية من جهاز المالك، واكتشافها والانضمام إليها عبر LAN دون إدخال IP في المسار العادي.
+REQ-PLAT-004,PARTIAL_UNVERIFIED,Single-device offline functionality exists; LAN not implemented,يعمل جهاز منفرد دون Wi-Fi؛ وتعمل الأجهزة الموثوقة معاً عبر LAN حتى في غياب الإنترنت.
+REQ-PLAT-005,PARTIAL_UNVERIFIED,sqlite3mc SQLCipher storage with fail-closed check; physical-device test pending,قاعدة بيانات مستقلة **مشفرة لكل جهاز/عيادة** عبر Drift + SQLite3MultipleCiphers أو بديل تم التحقق منه، ولا تُشارك ملفات SQLite عبر SMB أو NAS.
+REQ-PLAT-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,واجهات وصلاحيات وبيانات منفصلة على أساس `clinic_id` و`device_id` و`user_id`؛ لا تسرب بين العيادات.
+REQ-PLAT-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Windows 10/11 x64 والأجهزة اللوحية Android وفق مصفوفة دعم يثبتها الفريق؛ تحقق خاص من الأجهزة الفعلية.
+REQ-PLAT-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تمكين إعادة اتصال تلقائي ومزامنة مستأنفة، وحالة مزامنة ظاهرة للمستخدم.
+REQ-PLAT-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تهيئة بروتوكولات sync قابلة لإضافة VPS كـpeer/coordinator أو بوابة معزولة لاحقاً.
+REQ-PLAT-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,يجب الإفصاح صراحة في الواجهة عن قيود Android على الخدمة في الخلفية، وقيد إلغاء الصلاحية على الأجهزة غير المتصلة.
+REQ-SET-001,PARTIAL_UNVERIFIED,Clinic name and owner created; full wizard is incomplete,First-Run Wizard: لغة، إنشاء/الانضمام، اسم العيادة، اختصاص، مالك، عملة، منطقة زمنية، سياسة نسخ، طريقة استعادة، رخصة.
+REQ-SET-002,PARTIAL_UNVERIFIED,Persisted random clinic_id; owner device key identity incomplete,إنشاء معرف `clinic_id` عشوائي دائم ومفاتيح هوية العيادة؛ لا يعاد توليده عند تحديث التطبيق.
+REQ-SET-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إعلان خدمة LAN باكتشاف mDNS/DNS-SD، مع بديل QR أو رمز اقتران في الشبكات التي تمنع multicast.
+REQ-SET-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,طلب انضمام الجهاز يتطلب موافقة مالك مخوّل، تبادل مفاتيح وتحقيق بصمة قناة، وتسجيل الجهاز وربطه بمقعد الترخيص.
+REQ-SET-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,كل جهاز يرى فقط البيانات المصرح بها؛ النسخ المحلي غير المصرح من السجلات الطبية **ممنوع**.
+REQ-SET-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إدارة عيادات/أفرع وغرف وكراسي عمل ومناوبات العاملين، مع نطاقات محكمة.
+REQ-SET-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إجراء استعادة هوية المالك ونقل جهازه بعد فقدان الجهاز، دون إعطاء الدعم الفني مفاتيح بيانات المرضى.
+REQ-SET-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إدارة انتقال موظف بين جهازين، إنهاء جلسة، إيقاف مستخدم، وإلغاء ثقة جهاز مع سجل تدقيق.
+REQ-AUTH-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,RBAC للأدوار + ABAC لنطاق بيانات العيادة/الفرع/الطبيب/المريض + Device Bound Policy.
+REQ-AUTH-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,صلاحية منفصلة لكل `module.resource.action.scope`؛ الإجراءات `view/create/update/delete/cancel/approve/print/export/assign`.
+REQ-AUTH-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,مالك العيادة يفعّل/يعطل للمستخدم جهازاً وشاشة وحقلاً وعملاً ونطاق مرضى من جهازه.
+REQ-AUTH-004,PARTIAL_UNVERIFIED,Local deny-by-default action checks; remote enforcement absent,نموذج منع افتراضي Deny-by-default، وتقييم صلاحية وقت العملية وليس بمجرد إخفاء زر.
+REQ-AUTH-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,نشر سياسة موقعة ذات `policy_version` على جميع الأجهزة؛ لا يجوز لإصدار أقدم توسيع الصلاحيات.
+REQ-AUTH-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,عند إلغاء صلاحية جهاز متصل: إغلاق المشاهدات المحمية، إبطال الرموز المؤقتة، تنظيف أي كاش محمي؛ الجهاز المنفصل يلتزم بصلاحيات Offline TTL أو يُمنع.
+REQ-AUTH-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,سجلات `who/when/device/action/before-after-reference/reason` لكل تغيير صلاحيات ووصول حساس.
+REQ-AUTH-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,"أدوار جاهزة: Owner, Doctor, Assistant, Receptionist, Accountant, ClinicManager, Support (مقيد بموافقة)."
+REQ-AUTH-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,يجب ألا يتلقى جهاز الاستقبال تفاصيل الأمراض/الأدوية/الأشعة في مزامنته ما لم تتطلب الصلاحية ذلك؛ حظر الإفراط في نسخ البيانات.
+REQ-AUTH-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,لا تخوّل شخصية Coordinator امتيازات Owner؛ ولا تتيح كلمة مرور مستخدم الدخول من جهاز غير موثوق بلا إجراء اقتران.
+REQ-AUTH-011,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تغيير كلمات المرور وإغلاق الجلسات وخيارات قفل تلقائي مع إعادة مصادقة على الإجراءات الحساسة.
+REQ-PAT-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,بطاقة مريض: رقم ملف، الاسم العربي/اللاتيني اختيارياً، الاسم المستعار، الميلاد/عمر تقديري، الجنس، الهواتف، عنوان، جهات اتصال.
+REQ-PAT-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فصل الجنس عن تصنيف العمر (طفل/بالغ)؛ حساب العمر من الميلاد دون استخدام «طفل» كقيمة جنس.
+REQ-PAT-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,بحث بالعربية بعد التطبيع مع الحفاظ على القيمة الأصلية، بحث هاتف/ملف، وكشف تكرارات قبل التسجيل.
+REQ-PAT-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,التاريخ الطبي: حساسية، أمراض مزمنة، أدوية، عمليات، تنبيهات، مع نعم/لا/غير معروف، وتاريخ المصدر.
+REQ-PAT-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,ملف متعدد الزيارات مع طبيب وتاريخ وسبب زيارة ونتائج وفحوص وتشخيصات وإجراءات ومرفقات.
+REQ-PAT-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,منع الحذف الصامت للسجل المعتمد؛ يسمح بالتصحيح المرتبط بالأصل مع المستخدم والسبب والوقت.
+REQ-PAT-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,دمج ملفين مكررين بمراجعة واعتماد، مع الاحتفاظ بالمعرّفات القديمة والروابط وسجل التدقيق.
+REQ-PAT-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,المواعيد Appointment منفصلة عن Encounter الفعلي، مع حالات الحجز/الوصول/الانتظار/الدخول/الإنهاء/الإلغاء/عدم الحضور.
+REQ-PAT-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تقويم يومي/أسبوعي/شهري لكل طبيب وكرسي وغرفة؛ كشف تعارض الموارد على المنسق.
+REQ-PAT-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,قائمة انتظار/أولوية/مناوبة واستراحة وأجازات الطبيب، ومواعيد متكررة/متابعة.
+REQ-PAT-011,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تسجيل موافقة المريض على إجراء أو علاج وإصدار وثيقة ذات إصدار وتوقيع وتاريخ ونطاق واضح.
+REQ-PAT-012,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,وصفات وتقارير وإحالات يراجعها الطبيب ويعتمدها؛ لا تشخيص أو وصف آلي دون اعتماد.
+REQ-PAT-013,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,مسودات الزيارات تحفظ تلقائياً وتبقى غير معتمدة حتى توقيع/اعتماد الطبيب.
+REQ-DEN-001,PARTIAL_UNVERIFIED,32 permanent and 20 primary teeth ported,Odontogram رسومي تفاعلي يدعم الأسنان الدائمة 32 واللبنية 20، ومرحلة الأسنان المختلطة وترقيم FDI.
+REQ-DEN-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,منطقة قابلة للنقر لكل سن ولكل سطح طبي مناسب (M/D/B أو F/L أو P/O/I حسب نوع السن)، مع توضيح وتعليمات.
+REQ-DEN-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,حالة السن مشتقة من Findings/Procedures/ToothEvents المؤرخة، لا تُخزن فقط كألوان.
+REQ-DEN-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,حالات تسوس، حشوة، تاج، جسر، معالجة جذور، قلع، مفقود، زرع، سن غير بازغ، وغيرها عبر قاموس حالات قابل للتوسيع.
+REQ-DEN-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,اختيار سن أو عدة أسنان وأسـطح وربط الإجراءات بالزيارة والطبيب والتكلفة والملفات.
+REQ-DEN-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فصل خطة العلاج الموصى بها عن تنفيذها، وتوثيق الحالة (planned/in-progress/completed/cancelled).
+REQ-DEN-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,سجل سن زمني مع صور أشعة وملاحظات ومعالجات، وإظهار حالة المخطط في تاريخ معين.
+REQ-DEN-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,دعم لمس/قلم/فأرة وتكبير وسحب، ومفاتيح اختيار، وأداء بلا تهنيج عند التغيير.
+REQ-DEN-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Periodontal chart بقياسات الموقع واللثة والنزف وفق تعريف طبي معتمد من مراجعي الاختصاص.
+REQ-DEN-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,وحدات تقويم وزرعات ومخابر أسنان وطلبات التيجان وإشعارات الاستلام.
+REQ-DEN-011,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,وسيلة إيضاح موحدة للحالات، مع رموز بالإضافة إلى الألوان، واعتماد اصطلاحات مع طبيب أسنان قبل البيع.
+REQ-INP-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,جميع حقول الخيارات تدعم نمطاً مناسباً: radio/segmented/select/search/multi-select/date/time/number/yes-no-unknown.
+REQ-INP-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Autocomplete محلي سريع ضمن سياق الحقل، مرتب بالتكرار والحداثة وتفضيلات المستخدم والاختصاص.
+REQ-INP-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,لكل مستخدم تاريخ اقتراحات خاص، ولا تنتقل اقتراحات خاصة أو حساسة بين صلاحيات مختلفة.
+REQ-INP-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,دعم قوالب فحوص وعبارات جاهزة ومتغيرات، مع عدم اعتماد نتيجة سريرية لم يُثبتها الطبيب.
+REQ-INP-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Form Engine شرطي ذو أنواع ونسخ وقواعد تحقق، مع سجل إصدار للنماذج المستخدمة في زيارة سابقة.
+REQ-INP-006,PARTIAL_UNVERIFIED,Arabic text normalization and local search ported,تطبيع عربي للبحث (الألف، التشكيل...) لا يغير النص الأصلي الطبي؛ فهرسة SQLite FTS عند الحاجة.
+REQ-INP-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Windows: Tab/Shift+Tab، Enter للاختيار، أسهم للقوائم، Esc للإغلاق، Ctrl+S للحفظ، Ctrl+F للبحث، اختصارات موثقة.
+REQ-INP-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Android: عناصر لمس كبيرة، لوحة رقمية للحقول الرقمية، إدخال دون تبديل غير ضروري بين اللوحات.
+REQ-INP-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,حفظ مسودات تلقائي، منع الحفظ المكرر، تحذير عند فقد التغييرات، وحالات انتظار/نجاح/فشل مفهومة.
+REQ-INP-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,خيارات القواميس القياسية منفصلة عن قيم المستخدم التعليمية؛ لا تصبح الأخطاء المصطلحية تشخيصات معتمدة تلقائياً.
+REQ-FIN-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تسعير إجراءات وخطط علاج حسب العيادة/الطبيب/العملة، مع تاريخ سعر وموافقة على الخصم.
+REQ-FIN-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فاتورة خدمات وسطور متعددة، حسومات، ضرائب قابلة للتكوين بحسب السوق، دفع جزئي، دفعات، رصيد ومديونية.
+REQ-FIN-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,سجل قبض وإلغاء/رد وتصحيح لا يزيل القيود الأصلية؛ منع عمليات الدفع المزدوجة بأرقام idempotency.
+REQ-FIN-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فصل الصلاحيات: استقبال يمكنه التحصيل دون معرفة أرباح العيادة؛ المحاسب يرى حسب التفويض.
+REQ-FIN-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تقارير يومية عن الفواتير والتحصيلات والأرصدة والمواعيد ومرضى جدد والعمليات حسب الطبيب.
+REQ-FIN-006,PARTIAL_UNVERIFIED,Integer minor units and tax arithmetic ported with tests,قيم مالية دقيقة Decimal أو مبالغ بوحدات صغرى محددة لكل عملة؛ **ممنوع** Float/Double للحسابات المالية.
+REQ-FIN-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,جلسات صندوق، تسويات، عمولات الأطباء، تكلفة المستهلكات، حساب الربحية التقديرية، العملات المتعددة.
+REQ-FIN-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,مخزون المواد الطبية والأدوية وعمليات الإدخال/الإخراج، حد إعادة الطلب، دفعات وانتهاء صلاحية.
+REQ-FIN-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,الطبيب يستطيع إضافة محاسب أو مقعد مستخدم دون أي حذف/إعادة إنشاء لقاعدة بيانات العيادة.
+REQ-DOC-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,رفع/عرض صور الأسنان والأشعة العادية وPDF، وربطها بمريض وزيارة وسن ونسخة.
+REQ-DOC-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تخزين ملفات أصيلة غير معدلة، وتوليد thumbnails منفصلة، مع Hash وسجل من رفع/فتح/تصدير.
+REQ-DOC-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تنزيل/فتح الملفات وفق الصلاحيات فقط، وحظر ملفات مسار مطلق غير آمن أو مسارات traversal.
+REQ-DOC-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,طباعة PDF عربية RTL بترويسة عيادة وشعار وطبيب وتاريخ، وجداول وخطوط ومجاميع وتذييل واضح.
+REQ-DOC-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,طباعات: بطاقة مريض، موعد، وصفة، موافقة، خطة علاج، فاتورة، سند قبض، تقرير، صورة مع شرح.
+REQ-DOC-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تصدير CSV/Excel للأقسام المسموحة وفق الصلاحية وسياسة الخصوصية، مع سجل عملية التصدير.
+REQ-DOC-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,محرك DICOM عند تحديد الأجهزة والصيغ والتراخيص واختبار أمان المحتوى؛ FHIR compatibility mapping مستقبلاً.
+REQ-SYN-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,اكتشاف آمن عبر mDNS/DNS-SD وFallback QR/manual host؛ لا يُعتبر اسم الخدمة دليلاً للثقة.
+REQ-SYN-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Pairing آمن بموافقة المالك وتبادل مفاتيح وتوثيق طرفين وتشفير نقل؛ لا تشارك العيادة بياناتها لجهاز غير موثوق.
+REQ-SYN-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تغيير ذري محلي: تحديث البيانات + تدوين Outbox داخل نفس Transaction؛ الاستقبال idempotent.
+REQ-SYN-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,"كل رسالة تحتوي `op_id`, `clinic_id`, `actor_id`, `device_id`, `aggregate_id`, `schema_version`, `policy_version`, `timestamp`, `signature`, `payload`."
+REQ-SYN-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تسلسل/اعتماد مركزي **منطقي** لعمليات المواعيد الحساسة والدفعات والتغييرات الإدارية دون خادم منفصل؛ عند غياب المنسق تحفظ كمسودة Pending ولا تُعتبر Committed.
+REQ-SYN-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,المحررات الطبية تحفظ تصحيحات مؤرخة ذات إصدارات؛ لا تعتمد قاعدة آخر كتابة يفوز على جميع الملفات.
+REQ-SYN-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,معالجة انقطاع وإعادة إرسال/إقرار/checkpoints/backpressure ونقل ملفات تدريجي واستعادة نقل عند انقطاع.
+REQ-SYN-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,لا يُسمح بتزامن ما لا يحق للمستقبل معرفته؛ الترشيح قبل النقل والتخزين وليس عند العرض فقط.
+REQ-SYN-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,كشف تعارض تعديل السجل نفسه وإيقاف التغييرات غير القابلة للدمج وإظهار تسوية للمخوّل مع سجل تدقيق.
+REQ-SYN-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,رؤية حالة Online/Offline/Pending/Conflict لكل عملية حساسة وسجل آخر مزامنة.
+REQ-SYN-011,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,منع انقسام السلطة (Split Brain) بمنسق له Epoch/Lease/Term؛ لا يقبل جهازان تعيين نفسيهما مالكين لاعتماد العمليات المالية ذاتها.
+REQ-SYN-012,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تحقق توافق بروتوكول/سكيما بين الإصدارات؛ جهاز قديم غير متوافق يصبح Read-only أو يُمنع حتى التحديث، دون تلف بيانات.
+REQ-LIC-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,"رخصة منشأة موقعة رقمياً تحدد `max_active_users`, `max_registered_devices`, `max_doctors`, `enabled_modules`, `expiry`, `license_revision`."
+REQ-LIC-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,ربط كل جهاز بهوية مفتاح عام/خاص محمي بنظام التشغيل بقدر الإمكان؛ **لا** اعتماد IMEI/MAC وحدهما.
+REQ-LIC-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تفعيل Offline عبر طلب QR وتوقيع من أداة License Issuer منفصلة بمفتاح خاص لا يُضمن في تطبيق العميل.
+REQ-LIC-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,دعم التفعيل Online الاختياري مستقبلاً؛ لا اتصال إلزامي بالخادم أثناء العمل المحلي.
+REQ-LIC-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,إضافة محاسب/طبيب/جهاز/موديول عبر رخصة ترقية signed revision دون مساس ببيانات المرضى أو إعادة تثبيت التطبيق.
+REQ-LIC-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,منع تطبيق رخصة من عيادة أخرى، أو نسخة أقدم تُرجع الاستحقاقات، أو نسخ ملفات ترخيص غير صالحة لجهاز جديد.
+REQ-LIC-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,نقل الترخيص عند ضياع جهاز وفق إجراء استعادة معتمد، وإيقاف الجهاز القديم عند اتصال شبكة موثوقة.
+REQ-LIC-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,بقاء آلية آمنة لقراءة/تصدير البيانات الطبية عند انتهاء الرخصة وفق سياسة وواجبات قانونية؛ لا ابتزاز بيانات.
+REQ-LIC-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,شاشة استحقاقات وتراخيص: مستخدمون نشطون، أجهزة، أطباء، موديلات، تاريخ انتهاء، سجل ترقيات.
+REQ-BKP-001,PARTIAL_UNVERIFIED,Experimental encrypted local snapshot; recovery unfinished,كل نسخة احتياطية يدوية/آلية **تُضغط وتُشفّر** قبل التخزين المحلي أو السحابي، بصيغة `.clinicbak` ذات إصدار.
+REQ-BKP-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Snapshot متسق من SQLite عبر Online Backup API أو مكافئ مثبت، مع manifest للمرفقات ووضع التزامن.
+REQ-BKP-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,ضغط Streaming Zstd أو بديل موثق، ثم تشفير AEAD مثل AES-256-GCM على أجزاء فريدة Nonce، مع Integrity وHash manifest.
+REQ-BKP-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,مفتاح نسخ عشوائي خاص بالعيادة وحماية عبر عبارة استرداد/مفتاح ملفوف بآلية اشتقاق قوية؛ لا يوضع مفتاح المستخدم الصريح داخل الأرشيف.
+REQ-BKP-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,نسخ محلي/Google Drive عبر OAuth 2.0 بحد وصول محدود مثل `drive.file`، وإرسال resumable مع إعادة محاولة واستكمال.
+REQ-BKP-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,جدولة يومية افتراضية وتحديد احتفاظ وأشعة/مرفقات وحجم وطاقة وWi-Fi؛ مع تنبيه عند عدم تحقق النسخة.
+REQ-BKP-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,اختبار سلامة بعد الإنشاء وبعد الرفع، وتجربة استعادة دورية، وأرشفة نسخ متعددة (لا الاستبدال الصامت لآخر نسخة صالحة).
+REQ-BKP-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,الاستعادة في بيئة مؤقتة وفحص قاعدة البيانات والمرفقات/الإصدارات، ثم نقل آمن؛ لا تُبدَّل بيانات نشطة دون موافقة وتعافٍ منسق.
+REQ-BKP-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,استعادة بيانات العيادة مستقلة عن نقل رخصة الجهاز أو مفاتيح هوية جهاز سابق.
+REQ-BKP-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,التدرج مستقبلاً إلى نسخ تزايدية مشفرة مع snapshots كاملة دورية واختبار قابلية الاستعادة.
+REQ-UX-001,PARTIAL_UNVERIFIED,Petrol/teal Medical Premium theme,هوية **Medical Premium**: Sidebar بترولي `#164E63`، زر أساسي تركوازي `#0F766E`، خلفية `#F5F8FA`، أسطح `#FFFFFF`، نص `#1E293B`، حدود `#DCE5E9`.
+REQ-UX-002,PARTIAL_UNVERIFIED,"RTL UI, English numeric values",واجهة RTL عربية كاملة، أرقام إنكليزية 0-9، اتجاه أرقام الهواتف والتواريخ محفوظ.
+REQ-UX-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,خط عربي واضح مثل IBM Plex Sans Arabic ضمن شروط ترخيصه، أحجام مريحة ونسبة تباين لا تقل عن WCAG AA عند الإمكان.
+REQ-UX-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تخطيط متكيف: Windows قوائم وجداول غنية؛ Tablet عناصر لمس ومخطط واسع؛ عدم مجرد تصغير الواجهة.
+REQ-UX-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,القائمة الرئيسية تظهر وفق صلاحيات المستخدم، وأزرار مهمة ثابتة وواضحة، وحالات empty/error/loading/success متسقة.
+REQ-UX-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,شاشات أساس: First-run، الدخول، dashboard حسب الدور، المرضى، مريض، المواعيد، الزيارة، odontogram، مالية، المستخدمون والصلاحيات، الترخيص، النسخ، حالة المزامنة، التقارير.
+REQ-UX-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,Light الافتراضي مع Dark اختياري دون تغير ألوان المعاني الطبية، وتخصيص الكثافة/الخط ضمن حدود التصميم.
+REQ-UX-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,قائمة جانبية قابلة للطي على Windows، وواجهة تابلت متجاوبة، ودعم تكبير النص والملاحة بلوحة المفاتيح وقارئ الشاشة.
+REQ-UX-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,ألوان رسم الأسنان تمثل معاني موحدة بأيقونات/رموز إلى جانب اللون وليس بالألوان وحدها.
+REQ-MOD-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,نواة محايدة تخصصياً: Patient/Encounter/Appointment/Provider/Forms/Docs/Billing/Permissions/Sync.
+REQ-MOD-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,واجهة `SpecialtyModule` توضح ID/version/dependencies/permissions/forms/reports/migrations/license flags.
+REQ-MOD-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,وحدة الأسنان أول وحدة، يجب ألا تضع حقولها حصراً داخل جدول المريض العام.
+REQ-MOD-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,محرك نماذج الاختصاص قابل للتعريف بالبيانات مع Validation/Visibility/Versioning، لا يعتمد على JSON واحد لكل البيانات المنظمة.
+REQ-MOD-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,اختصاصات مستقبلية: قلب، عيون، نسائية، جلدية، أطفال، عظمية، باطنية وطب عام، لكل منها Forms/Resources/Reports.
+REQ-MOD-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,الترخيص يفعّل وحدات مجمعة بصورة آمنة؛ **لا تحميل أو تنفيذ كود Dart غير موقع داخل التطبيق المنشور**.
+REQ-NFR-001,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,صفر فقد صامت للبيانات في اختبارات انقطاع الشبكة والقتل المفاجئ وإعادة التشغيل.
+REQ-NFR-002,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,واجهة اختيار سن/سطح تتفاعل في الإطار التالي عملياً عند 60fps مستهدف على عتاد مرجعي؛ لا إعادة بناء شاشة كاملة لكل نقرة.
+REQ-NFR-003,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فتح مريض مخزن محلياً P95 ≤ 150ms، واقتراحات حقل P95 ≤ 120ms، بعد warm-up في سيناريو 20 ألف مريض.
+REQ-NFR-004,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,ظهور حدث مُعتمد على نظير متصل عبر LAN P95 ≤ 500ms بحمل طبيعي وشبكة اختبار محددة؛ لا يشمل رفع الأشعة.
+REQ-NFR-005,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,عدم حجب UI أثناء النسخ والضغط والمزامنة، ومعالجة جداول بصفحات وvirtualization وفهرسة.
+REQ-NFR-006,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تخزين/اتصال مشفر، أسرار في مخزن آمن، تطبيق OWASP MASVS وضوابط ASVS المناسبة للمنافذ المحلية.
+REQ-NFR-007,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تحكم خصوصية صارم وسجل تدقيق طبي ومالي وإداري دون حذف صامت.
+REQ-NFR-008,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تحقق الترجمة RTL، ودعم خط واضح، تباين WCAG AA للنص العادي حيث تنطبق المعايير.
+REQ-NFR-009,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,عمليات Migration مرقمة/قابلة للاختبار مع نسخ سابق وخطة rollback أو recovery مثبتة.
+REQ-NFR-010,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,حزمة Android APK/AAB موقعة وWindows MSIX/مثبت مناسب وموقع، مع Release Notes ونسخة سكيما/بروتوكول.
+REQ-NFR-011,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,فحوص CI: format/analyze/test/schema-lint/secret-scan/dependency-license-check وRelease smoke tests.
+REQ-NFR-012,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,لا سطور كود تحتوي secrets فعلية ولا إدراج بيانات مرضى حقيقية في telemetry أو logs.
+REQ-NFR-013,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,جميع النسخ والملفات والاتصالات تُقيَّد على أساس السياسة/السياق؛ مصدر الحقيقة ليس الـUI وحدها.
+REQ-NFR-014,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,استخدام معايير توثيق سريري ومراجعة أطباء قبل تسويق القوالب الطبية كإجراءات معتمدة.
+REQ-NFR-015,NOT_IMPLEMENTED_OR_UNVERIFIED,Full SRS acceptance evidence not yet present,تحديثات موقعة، توافق protocol/schema، منع downgrade خطر، واستعادة تلقائية عند فشل الترحيل.

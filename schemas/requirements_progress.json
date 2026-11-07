@@ -1,0 +1,1126 @@
+{
+  "baseline_version": "1.0.0",
+  "updated_at": "2026-11-07",
+  "requirements": [
+    {
+      "id": "REQ-PLAT-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PLAT-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SET-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-AUTH-011",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P1-P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-011",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-012",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-PAT-013",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DEN-011",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-INP-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-FIN-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-DOC-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P3-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-011",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-SYN-012",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P2",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-LIC-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-BKP-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P4",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-UX-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P5",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-MOD-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P7",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-001",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-002",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-003",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-004",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-005",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-006",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-007",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-008",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-009",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-010",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-011",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-012",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-013",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-014",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    },
+    {
+      "id": "REQ-NFR-015",
+      "status": "Planned",
+      "implementation_files": [],
+      "test_evidence": [],
+      "assigned_phase": "P0-P6",
+      "notes": ""
+    }
+  ]
+}
