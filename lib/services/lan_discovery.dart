@@ -393,13 +393,24 @@ Future<InternetAddress> primaryLanAddress() async {
 /// Advertises this device and browses for others. Broadcast is used alongside multicast
 /// because Android blocks multicast reception without a Wi-Fi multicast lock.
 class LanDiscovery {
-  LanDiscovery({required this.deviceId, required this.alias, required this.fingerprint, required this.protocolVersion, required this.port});
+  LanDiscovery({
+    required this.deviceId,
+    required this.alias,
+    required this.fingerprint,
+    required this.protocolVersion,
+    required this.port,
+    this.announceSelf = true,
+  });
 
   final String deviceId;
   final String alias;
   final String fingerprint;
   final int protocolVersion;
   final int port;
+
+  /// A device that has not joined a clinic yet browses without advertising: an
+  /// empty database must never look like a clinic peers can bootstrap from.
+  final bool announceSelf;
 
   RawDatagramSocket? _socket;
   Timer? _announceTimer;
@@ -427,8 +438,10 @@ class LanDiscovery {
     socket.listen(_onEvent, onError: (Object _) {}, cancelOnError: false);
     _socket = socket;
     _running = true;
-    _announce();
-    _announceTimer = Timer.periodic(const Duration(seconds: 30), (_) => _announce());
+    if (announceSelf) {
+      _announce();
+      _announceTimer = Timer.periodic(const Duration(seconds: 30), (_) => _announce());
+    }
     _browseTimer = Timer.periodic(const Duration(seconds: 10), (_) => browse());
     await browse();
   }
@@ -444,7 +457,7 @@ class LanDiscovery {
         _assembler.add(packet);
         final after = _assembler.ready();
         if (after.length != before || after.isNotEmpty) _controller.add(after);
-      } else if (packet.questions.any((q) => q == kServiceType)) {
+      } else if (announceSelf && packet.questions.any((q) => q == kServiceType)) {
         _announce(unicastTo: datagram.address, port: datagram.port);
       }
     } on FormatException {
@@ -505,21 +518,23 @@ class LanDiscovery {
     final socket = _socket;
     _socket = null;
     if (socket != null) {
-      try {
-        socket.send(
-          buildAnnouncement(
-            deviceId: deviceId,
-            alias: alias,
-            fingerprint: fingerprint,
-            protocolVersion: protocolVersion,
-            port: port,
-            address: _address ?? InternetAddress.loopbackIPv4,
-            ttl: 0,
-          ),
-          InternetAddress(kMdnsGroup),
-          kMdnsPort,
-        );
-      } catch (_) {}
+      if (announceSelf) {
+        try {
+          socket.send(
+            buildAnnouncement(
+              deviceId: deviceId,
+              alias: alias,
+              fingerprint: fingerprint,
+              protocolVersion: protocolVersion,
+              port: port,
+              address: _address ?? InternetAddress.loopbackIPv4,
+              ttl: 0,
+            ),
+            InternetAddress(kMdnsGroup),
+            kMdnsPort,
+          );
+        } catch (_) {}
+      }
       socket.close();
     }
     await _controller.close();

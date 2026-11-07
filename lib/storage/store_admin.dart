@@ -14,6 +14,9 @@ extension ClinicStoreAdmin on ClinicStore {
     if (configured) throw StateError('العيادة معدة مسبقاً');
     if (clinicName.trim().length < 3) throw ArgumentError('اسم العيادة قصير');
     if (ownerName.trim().length < 3) throw ArgumentError('اسم الطبيب المالك قصير');
+    if (!MoneyRules.currencies.containsKey(currency)) {
+      throw ArgumentError('عملة غير مدعومة؛ يقبل النظام العملات ذات المنزلتين العشريتين فقط');
+    }
     final weakness = PasswordService.validateStrength(password);
     if (weakness != null) throw ArgumentError(weakness);
     final salt = PasswordService.randomSalt();
@@ -61,6 +64,9 @@ extension ClinicStoreAdmin on ClinicStore {
 
   void updateClinicInfo({String? name, String? currency, String? timezone, String? phone, String? address}) {
     require('settings', 'edit');
+    if (currency != null && !MoneyRules.currencies.containsKey(currency)) {
+      throw ArgumentError('عملة غير مدعومة؛ يقبل النظام العملات ذات المنزلتين العشريتين فقط');
+    }
     database.transaction(() {
       if (name != null && name.trim().length >= 3) {
         database.execute("UPDATE settings SET v=? WHERE k='clinic_name'", [name.trim()]);

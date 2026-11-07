@@ -17,3 +17,7 @@ android/*.keystore
 *.sqlite-wal
 *.sqlite-shm
 *.clinicbak
+*.db
+*.db-wal
+*.db-shm
+flutter_*.log

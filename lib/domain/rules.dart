@@ -161,6 +161,32 @@ class ArabicSearch {
 class MoneyRules {
   MoneyRules._();
 
+  /// Every ledger amount is an integer number of hundredths, so only currencies
+  /// whose minor unit is 1/100 may be selected. KWD/BHD/OMR/JOD use 1/1000 and
+  /// would silently misstate every invoice; they need a scale column first.
+  static const currencies = <String, String>{
+    'USD': 'دولار أمريكي',
+    'EUR': 'يورو',
+    'GBP': 'جنيه إسترليني',
+    'SAR': 'ريال سعودي',
+    'AED': 'درهم إماراتي',
+    'QAR': 'ريال قطري',
+    'EGP': 'جنيه مصري',
+    'TRY': 'ليرة تركية',
+    'MAD': 'درهم مغربي',
+    'TND': 'دينار تونسي',
+    'DZD': 'دينار جزائري',
+    'LYD': 'دينار ليبي',
+    'IQD': 'دينار عراقي',
+    'LBP': 'ليرة لبنانية',
+    'SYP': 'ليرة سورية',
+    'YER': 'ريال يمني',
+    'SDG': 'جنيه سوداني',
+    'MRU': 'أوقية موريتانية',
+  };
+
+  static String currencyLabel(String code) => currencies[code] ?? code;
+
   static int parseMinor(String input) {
     final t = input.trim().replaceAll(',', '').replaceAll(' ', '').replaceAll('٬', '');
     final m = RegExp(r'^(-?)(\d+)(?:[.](\d{1,2}))?$').firstMatch(t);

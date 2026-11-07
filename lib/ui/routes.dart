@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+
+import '../app.dart';
+import '../screens/dashboard_page.dart';
+import '../storage/clinic_store.dart';
+
+typedef ClinicPageBuilder = Widget Function(BuildContext context);
+
+/// A navigable destination. [resource]/[action] are the same keys the DAO layer
+/// enforces, so hiding a menu entry can never be the only permission check.
+class ClinicRoute {
+  const ClinicRoute({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.resource,
+    required this.group,
+    required this.builder,
+    this.action = 'view',
+    this.badge,
+  });
+
+  final String id;
+  final String title;
+  final IconData icon;
+  final String resource;
+  final String action;
+  final String group;
+  final ClinicPageBuilder builder;
+  final int Function(AppController controller)? badge;
+
+  bool visibleTo(AppController controller) => controller.store.can(resource, action);
+}
+
+const routeGroups = <String>['الرئيسية', 'العيادة', 'المالية', 'الإدارة'];
+
+final clinicRoutes = <ClinicRoute>[
+  ClinicRoute(
+    id: '/dashboard',
+    title: 'لوحة المعلومات',
+    icon: Icons.space_dashboard_outlined,
+    resource: 'dashboard',
+    group: 'الرئيسية',
+    builder: (_) => const DashboardPage(),
+    badge: (c) => c.store.dashboardStats().waiting,
+  ),
+];
+
+List<ClinicRoute> visibleRoutes(AppController controller) =>
+    clinicRoutes.where((r) => r.visibleTo(controller)).toList();
+
+ClinicRoute? findRoute(String id) {
+  for (final route in clinicRoutes) {
+    if (route.id == id) return route;
+  }
+  return null;
+}

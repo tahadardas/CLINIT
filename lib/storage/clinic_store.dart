@@ -280,6 +280,17 @@ class ClinicStore extends ChangeNotifier {
   int get pendingOperationCount =>
       (database.query("SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')").first['c'] as int);
 
+  /// Critical rows a partition left unconfirmed. The UI must never report these as
+  /// committed until the coordinator's confirmation operation arrives.
+  int get pendingCommitCount {
+    require('dashboard', 'view');
+    var total = 0;
+    for (final table in const ['appointments', 'invoices', 'payments', 'refunds']) {
+      total += (database.query("SELECT COUNT(*) AS c FROM $table WHERE commit_state='pending'").first['c'] as int);
+    }
+    return total;
+  }
+
   Map<String, Object?>? operationById(String opId) {
     final rows = database.query('SELECT * FROM outbox WHERE id=?', [opId]);
     return rows.isEmpty ? null : rows.first;

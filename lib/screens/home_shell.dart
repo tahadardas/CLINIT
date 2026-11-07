@@ -1,78 +1,527 @@
 import 'package:flutter/material.dart';
-import '../storage/clinic_store.dart';
-import '../main.dart';
-import 'clinic_pages.dart';
 
+import '../app.dart';
+import '../services/auth_service.dart';
+import '../storage/clinic_store.dart';
+import '../ui/routes.dart';
+import '../ui/sync_status.dart';
+import '../ui/theme.dart';
+import '../ui/widgets.dart';
+
+/// Medical Premium shell: petrol navigation on the right, canvas content, and a
+/// persistent replication/commit banner. Menu visibility is derived from the same
+/// permission keys the DAO enforces.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key,required this.store});
-  final ClinicStore store;
-  @override State<HomeShell> createState()=>_HomeShellState();
+  const HomeShell({super.key});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
 }
+
 class _HomeShellState extends State<HomeShell> {
-  int selected=0;
-  final menu=<({String key,String label,IconData icon})>[
-    (key:'dashboard',label:'لوحة المعلومات',icon:Icons.dashboard_outlined),
-    (key:'patients',label:'المرضى',icon:Icons.people_outline),
-    (key:'appointments',label:'المواعيد',icon:Icons.event_note_outlined),
-    (key:'dental',label:'مخطط الأسنان',icon:Icons.health_and_safety_outlined),
-    (key:'encounters',label:'الزيارات الطبية',icon:Icons.medical_information_outlined),
-    (key:'billing',label:'الفواتير والتحصيل',icon:Icons.receipt_long_outlined),
-    (key:'users',label:'المستخدمون والصلاحيات',icon:Icons.admin_panel_settings_outlined),
-    (key:'licensing',label:'التراخيص والأجهزة',icon:Icons.vpn_key_outlined),
-    (key:'backup',label:'النسخ والاستعادة',icon:Icons.backup_outlined),
-  ];
-  @override void initState(){super.initState();widget.store.addListener(_refresh);}
-  @override void dispose(){widget.store.removeListener(_refresh);super.dispose();}
-  void _refresh(){if(mounted)setState((){});}
-  @override Widget build(BuildContext context){
-    final s=widget.store;
-    final visible=menu.where((m)=>s.can(m.key,'view')||(m.key=='dashboard'&&s.can('dashboard','view'))).toList();
-    if(visible.isEmpty)return const Scaffold(body:Center(child:Text('لا توجد شاشات مرخصة لهذا المستخدم')));
-    final index=selected.clamp(0,visible.length-1).toInt();
-    final page=visible[index];
-    final width=MediaQuery.sizeOf(context).width;
-    final wide=width>=850;
-    final nav=ListView(children:[
-      const SizedBox(height:18),const Icon(Icons.local_hospital,color:Colors.white,size:35),
-      Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:12),child:Text(s.clinicName,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:17))),
-      const Divider(color:Colors.white24),
-      ...visible.asMap().entries.map((e)=>ListTile(
-        leading:Icon(e.value.icon,color:e.key==index?const Color(0xFF8CE5D8):Colors.white70),
-        title:Text(e.value.label,style:TextStyle(color:e.key==index?const Color(0xFF8CE5D8):Colors.white,fontWeight:e.key==index?FontWeight.bold:FontWeight.normal,fontSize:14)),
-        selected:e.key==index,selectedTileColor:Colors.white12,
-        onTap:(){setState(()=>selected=e.key);if(!wide)Navigator.pop(context);},
-      )),
-      const Divider(color:Colors.white24),
-      ListTile(leading:const Icon(Icons.logout,color:Colors.white70),title:const Text('تسجيل الخروج',style:TextStyle(color:Colors.white)),onTap:(){s.logout();Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>LoginPage(store:s)),(r)=>false);}),
-    ]);
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  void _go(String id) {
+    AppScope.read(context).openRoute(id);
+    if (_scaffoldKey.currentState?.isDrawerOpen ?? false) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final routes = visibleRoutes(controller);
+    if (routes.isEmpty) {
+      return Scaffold(
+        body: ErrorView(
+          title: 'لا توجد شاشات مصرح بها',
+          message: 'حسابك لا يملك صلاحية عرض أي قسم. راجع مالك العيادة لضبط الصلاحيات.',
+        ),
+      );
+    }
+    final active = routes.firstWhere((r) => r.id == controller.routeId, orElse: () => routes.first);
+    final wide = context.isWide;
+    final rail = !wide && context.isTablet;
+
+    final sidebar = _Sidebar(
+      routes: routes,
+      activeId: active.id,
+      onSelect: _go,
+      compact: rail,
+    );
+
     return Scaffold(
-      drawer:wide?null:Drawer(backgroundColor:ClinicColors.petrol,child:nav),
-      appBar:AppBar(
-        backgroundColor:Colors.white,surfaceTintColor:Colors.white,
-        title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(page.label,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),Text(s.users.firstWhere((e)=>e['id']==s.currentUserId)['name'] as String,style:const TextStyle(fontSize:11,color:Colors.blueGrey))]),
-        actions:[
-          const Tooltip(message:'المزامنة غير مفعلة بعد — لا تُدخل بيانات مرضى حقيقية',child:Padding(padding:EdgeInsets.symmetric(horizontal:8),child:Icon(Icons.wifi_off,color:Colors.orange))),
-          const SizedBox(width:12),
+      key: _scaffoldKey,
+      drawer: wide || rail ? null : Drawer(width: 272, child: sidebar),
+      body: SafeArea(
+        child: Row(
+          children: [
+            if (wide) SizedBox(width: 264, child: sidebar),
+            if (rail) SizedBox(width: 78, child: sidebar),
+            Expanded(
+              child: Column(
+                children: [
+                  _TopBar(
+                    title: active.title,
+                    showMenu: !wide && !rail,
+                    onMenu: () => _scaffoldKey.currentState?.openDrawer(),
+                  ),
+                  const _AlertBanners(),
+                  Expanded(
+                    child: ColoredBox(
+                      color: context.tokens.canvas,
+                      child: KeyedSubtree(key: ValueKey(active.id), child: active.builder(context)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.routes, required this.activeId, required this.onSelect, this.compact = false});
+
+  final List<ClinicRoute> routes;
+  final String activeId;
+  final ValueChanged<String> onSelect;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final t = context.tokens;
+    final store = controller.store;
+    return ColoredBox(
+      color: t.sidebar,
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(compact ? 10 : 18, 18, compact ? 10 : 18, 14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: t.sidebarSelected, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(Icons.local_hospital_outlined, color: t.sidebarInk, size: 22),
+                ),
+                if (!compact) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('CLINIT', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: t.sidebarInk)),
+                        Text(
+                          store.clinicName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.sidebarMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Divider(height: 1, color: t.sidebarInk.withValues(alpha: 0.12)),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              children: [
+                for (final group in routeGroups)
+                  if (routes.any((r) => r.group == group)) ...[
+                    if (!compact)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 12, 10, 6),
+                        child: Text(
+                          group,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: t.sidebarMuted, letterSpacing: 0.4),
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 10),
+                    for (final route in routes.where((r) => r.group == group))
+                      _SidebarItem(
+                        route: route,
+                        selected: route.id == activeId,
+                        compact: compact,
+                        badge: route.badge?.call(controller) ?? 0,
+                        onTap: () => onSelect(route.id),
+                      ),
+                  ],
+              ],
+            ),
+          ),
+          Divider(height: 1, color: t.sidebarInk.withValues(alpha: 0.12)),
+          Padding(
+            padding: EdgeInsets.all(compact ? 8 : 14),
+            child: compact
+                ? Tooltip(
+                    message: '${store.currentUser?.name ?? ''} — ${store.currentUser?.roleLabel ?? ''}',
+                    child: Icon(Icons.account_circle_outlined, color: t.sidebarMuted, size: 26),
+                  )
+                : Row(
+                    children: [
+                      Icon(Icons.account_circle_outlined, color: t.sidebarMuted, size: 28),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              store.currentUser?.name ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.sidebarInk),
+                            ),
+                            Text(
+                              store.currentUser?.roleLabel ?? '',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: t.sidebarMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ],
       ),
-      body:Row(children:[
-        if(wide)SizedBox(width:225,child:ColoredBox(color:ClinicColors.petrol,child:nav)),
-        Expanded(child:Container(color:ClinicColors.canvas,child:Column(children:[
-          MaterialBanner(backgroundColor:const Color(0xFFFFF3E0),content:const Text('نسخة Flutter للتطوير والتحويل. المزامنة والترخيص السحابي غير جاهزين — الاستخدام التجريبي فقط.',style:TextStyle(fontSize:12)),actions:[TextButton(onPressed:(){},child:const Text('CLINIT 0.1'))]),
-          Expanded(child:Padding(padding:EdgeInsets.all(wide?20:8),child:KeyedSubtree(key:ValueKey(page.key),child:switch(page.key){
-            'dashboard'=>DashboardPage(store:s),
-            'patients'=>PatientsPage(store:s),
-            'appointments'=>AppointmentsPage(store:s),
-            'dental'=>DentalPage(store:s),
-            'encounters'=>EncountersPage(store:s),
-            'billing'=>BillingPage(store:s),
-            'users'=>PermissionsPage(store:s),
-            'licensing'=>const LicensingPage(),
-            'backup'=>BackupPage(store:s),
-            _=>const Center(child:Text('الشاشة قيد التطوير')),
-          }))),
-        ]))),
-      ]),
+    );
+  }
+}
+
+class _SidebarItem extends StatelessWidget {
+  const _SidebarItem({
+    required this.route,
+    required this.selected,
+    required this.compact,
+    required this.badge,
+    required this.onTap,
+  });
+
+  final ClinicRoute route;
+  final bool selected;
+  final bool compact;
+  final int badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final ink = selected ? t.sidebarInk : t.sidebarMuted;
+    final item = Material(
+      color: selected ? t.sidebarSelected : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+          alignment: compact ? Alignment.center : Alignment.centerRight,
+          child: compact
+              ? Icon(route.icon, size: 22, color: ink)
+              : Row(
+                  children: [
+                    Icon(route.icon, size: 20, color: ink),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
+                        route.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: ink,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                      ),
+                    ),
+                    if (badge > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: t.primary, borderRadius: BorderRadius.circular(20)),
+                        child: Text(
+                          '$badge',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: t.onPrimary),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+    if (!compact) return Padding(padding: const EdgeInsets.only(bottom: 2), child: item);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Tooltip(message: route.title, child: item),
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.title, required this.showMenu, required this.onMenu});
+
+  final String title;
+  final bool showMenu;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final t = context.tokens;
+    final user = controller.store.currentUser;
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: t.card,
+        border: Border(bottom: BorderSide(color: t.border)),
+      ),
+      child: Row(
+        children: [
+          if (showMenu)
+            IconButton(onPressed: onMenu, icon: const Icon(Icons.menu), tooltip: 'القائمة'),
+          if (showMenu) const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  '${controller.store.clinicName} · ${user?.roleLabel ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: t.inkMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const SyncStatus(compact: true),
+          const SizedBox(width: 4),
+          IconButton(
+            onPressed: () => controller.setThemeMode(
+              controller.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+            ),
+            icon: Icon(controller.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            tooltip: controller.themeMode == ThemeMode.dark ? 'الوضع الفاتح' : 'الوضع الداكن',
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'الحساب',
+            icon: Icon(Icons.account_circle_outlined, color: t.primary),
+            onSelected: (value) => _onSelected(context, value),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                enabled: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(user?.name ?? '', style: Theme.of(context).textTheme.bodyMedium),
+                    Text(user?.roleLabel ?? '', style: Theme.of(context).textTheme.labelSmall),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'password', child: Text('تغيير كلمة المرور')),
+              const PopupMenuItem(value: 'theme_system', child: Text('مظهر النظام')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'logout', child: Text('تسجيل الخروج')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _onSelected(BuildContext context, String value) async {
+    final controller = AppScope.read(context);
+    switch (value) {
+      case 'password':
+        await showDialog<void>(context: context, builder: (_) => const _ChangePasswordDialog());
+      case 'theme_system':
+        controller.setThemeMode(ThemeMode.system);
+      case 'logout':
+        final confirmed = await confirmAction(
+          context,
+          title: 'تسجيل الخروج',
+          message: 'سيتم إنهاء الجلسة على هذا الجهاز. تبقى البيانات مشفرة ومحفوظة محلياً.',
+          confirmLabel: 'خروج',
+        );
+        if (confirmed) controller.signOut();
+    }
+  }
+}
+
+class _AlertBanners extends StatelessWidget {
+  const _AlertBanners();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = AppScope.of(context);
+    final store = controller.store;
+    final banners = <Widget>[];
+
+    if (!store.isCommitAuthority && store.pendingCommitCount > 0) {
+      banners.add(_banner(
+        context,
+        tone: StatusTone.warning,
+        icon: Icons.hourglass_top_outlined,
+        message: '${store.pendingCommitCount} عملية مالية أو حجز بانتظار اعتماد المنسق. لا تعتبر معتمدة حتى يصل التأكيد.',
+      ));
+    }
+    if (controller.sync.conflictCount > 0) {
+      banners.add(_banner(
+        context,
+        tone: StatusTone.error,
+        icon: Icons.call_split_outlined,
+        message: '${controller.sync.conflictCount} تعارض مزامنة مفتوح يحتاج قراراً من المالك.',
+        action: TextButton(onPressed: () => showSyncPanel(context), child: const Text('مراجعة')),
+      ));
+    }
+    final device = store.deviceById(store.identity.deviceId);
+    if (store.configured && device != null && !device.isActive) {
+      banners.add(_banner(
+        context,
+        tone: StatusTone.warning,
+        icon: Icons.gpp_maybe_outlined,
+        message: 'هذا الجهاز ${device.statusLabel}؛ المزامنة مقيدة حتى يعتمده المالك.',
+      ));
+    }
+    final evaluation = store.licenseEvaluation;
+    if (evaluation != null && !evaluation.isValid) {
+      banners.add(_banner(
+        context,
+        tone: StatusTone.warning,
+        icon: Icons.workspace_premium_outlined,
+        message: 'الترخيص ${evaluation.stateLabel}. راجع شاشة الترخيص قبل إضافة مستخدمين أو أجهزة.',
+      ));
+    }
+    if (banners.isEmpty) return const SizedBox.shrink();
+    return Column(children: [for (final b in banners) b]);
+  }
+
+  Widget _banner(
+    BuildContext context, {
+    required StatusTone tone,
+    required IconData icon,
+    required String message,
+    Widget? action,
+  }) {
+    final t = context.tokens;
+    final color = switch (tone) {
+      StatusTone.error => t.error,
+      StatusTone.warning => t.warning,
+      _ => t.info,
+    };
+    final background = switch (tone) {
+      StatusTone.error => t.errorSoft,
+      StatusTone.warning => t.warningSoft,
+      _ => t.infoSoft,
+    };
+    return Container(
+      width: double.infinity,
+      color: background,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 9),
+          Expanded(child: Text(message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.ink))),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final weakness = PasswordService.validateStrength(_next.text);
+    if (weakness != null) {
+      setState(() => _error = weakness);
+      return;
+    }
+    if (_next.text != _confirm.text) {
+      setState(() => _error = 'تأكيد كلمة المرور غير مطابق');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppScope.read(context).store.changeOwnPassword(_current.text, _next.text);
+      if (!mounted) return;
+      showSnack(context, 'تم تغيير كلمة المرور');
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) setState(() => _error = describeError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تغيير كلمة المرور'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartTextField(label: 'كلمة المرور الحالية', controller: _current, kind: FieldKind.password, required: true, enabled: !_busy),
+              const SizedBox(height: 12),
+              SmartTextField(label: 'كلمة المرور الجديدة', controller: _next, kind: FieldKind.password, required: true, enabled: !_busy),
+              const SizedBox(height: 12),
+              SmartTextField(
+                label: 'تأكيد كلمة المرور',
+                controller: _confirm,
+                kind: FieldKind.password,
+                required: true,
+                enabled: !_busy,
+                onSubmitted: (_) => _submit(),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'جارٍ الحفظ…' : 'حفظ')),
+      ],
     );
   }
 }
