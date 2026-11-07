@@ -1,0 +1,788 @@
+import 'rules.dart';
+
+DateTime? _dt(Object? v) {
+  if (v == null || v == '') return null;
+  return DateTime.tryParse(v.toString())?.toLocal();
+}
+
+DateTime _dtReq(Object? v) => _dt(v) ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+String _str(Object? v) => v?.toString() ?? '';
+
+class User {
+  const User({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.active,
+    required this.failedAttempts,
+    required this.lockedUntil,
+    required this.specialty,
+    required this.createdAt,
+    required this.lastLoginAt,
+  });
+
+  final String id;
+  final String name;
+  final String role;
+  final bool active;
+  final int failedAttempts;
+  final DateTime? lockedUntil;
+  final String specialty;
+  final DateTime createdAt;
+  final DateTime? lastLoginAt;
+
+  bool get isLocked => lockedUntil != null && lockedUntil!.isAfter(DateTime.now());
+  String get roleLabel => roleLabels[role] ?? role;
+
+  factory User.fromRow(Map<String, Object?> r) => User(
+        id: _str(r['id']),
+        name: _str(r['name']),
+        role: _str(r['role']),
+        active: _int(r['active']) == 1,
+        failedAttempts: _int(r['failed_attempts']),
+        lockedUntil: _dt(r['locked_until']),
+        specialty: _str(r['specialty']),
+        createdAt: _dtReq(r['created_at']),
+        lastLoginAt: _dt(r['last_login_at']),
+      );
+}
+
+class Patient {
+  const Patient({
+    required this.id,
+    required this.mrn,
+    required this.name,
+    required this.sex,
+    required this.birth,
+    required this.phone,
+    required this.email,
+    required this.address,
+    required this.nationalId,
+    required this.occupation,
+    required this.emergencyName,
+    required this.emergencyPhone,
+    required this.bloodType,
+    required this.allergies,
+    required this.history,
+    required this.notes,
+    required this.active,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.version,
+  });
+
+  final String id;
+  final String mrn;
+  final String name;
+  final String sex;
+  final String birth;
+  final String phone;
+  final String email;
+  final String address;
+  final String nationalId;
+  final String occupation;
+  final String emergencyName;
+  final String emergencyPhone;
+  final String bloodType;
+  final String allergies;
+  final String history;
+  final String notes;
+  final bool active;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final int version;
+
+  int? get age => PatientRules.ageFrom(birth);
+  String get sexLabel => PatientRules.sexLabel(sex);
+  String get initial => name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
+
+  factory Patient.fromRow(Map<String, Object?> r) => Patient(
+        id: _str(r['id']),
+        mrn: _str(r['mrn']),
+        name: _str(r['name']),
+        sex: _str(r['sex']),
+        birth: _str(r['birth']),
+        phone: _str(r['phone']),
+        email: _str(r['email']),
+        address: _str(r['address']),
+        nationalId: _str(r['national_id']),
+        occupation: _str(r['occupation']),
+        emergencyName: _str(r['emergency_name']),
+        emergencyPhone: _str(r['emergency_phone']),
+        bloodType: _str(r['blood_type']),
+        allergies: _str(r['allergies']),
+        history: _str(r['history']),
+        notes: _str(r['notes']),
+        active: _int(r['active']) == 1,
+        createdAt: _dtReq(r['created_at']),
+        updatedAt: _dtReq(r['updated_at']),
+        version: _int(r['version']),
+      );
+}
+
+class Appointment {
+  const Appointment({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.patientPhone,
+    required this.doctorId,
+    required this.doctorName,
+    required this.chair,
+    required this.start,
+    required this.end,
+    required this.status,
+    required this.commitState,
+    required this.reason,
+    required this.notes,
+    required this.version,
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String patientPhone;
+  final String doctorId;
+  final String doctorName;
+  final String chair;
+  final DateTime start;
+  final DateTime end;
+  final String status;
+  final String commitState;
+  final String reason;
+  final String notes;
+  final int version;
+
+  String get statusLabel => AppointmentRules.statuses[status] ?? status;
+  bool get isPendingCommit => commitState != 'committed';
+  bool get isActive => AppointmentRules.blocksSlot(status);
+  Duration get duration => end.difference(start);
+
+  factory Appointment.fromRow(Map<String, Object?> r) => Appointment(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        patientName: _str(r['patient_name']),
+        patientPhone: _str(r['patient_phone']),
+        doctorId: _str(r['doctor_id']),
+        doctorName: _str(r['doctor_name']),
+        chair: _str(r['chair']),
+        start: _dtReq(r['start_at']),
+        end: _dtReq(r['end_at']),
+        status: _str(r['status']),
+        commitState: _str(r['commit_state']).isEmpty ? 'committed' : _str(r['commit_state']),
+        reason: _str(r['reason']),
+        notes: _str(r['notes']),
+        version: _int(r['version']),
+      );
+}
+
+class Encounter {
+  const Encounter({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.doctorId,
+    required this.doctorName,
+    required this.visitAt,
+    required this.complaint,
+    required this.notes,
+    required this.examination,
+    required this.diagnosis,
+    required this.plan,
+    required this.isSigned,
+    required this.signedAt,
+    required this.version,
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String doctorId;
+  final String doctorName;
+  final DateTime visitAt;
+  final String complaint;
+  final String notes;
+  final String examination;
+  final String diagnosis;
+  final String plan;
+  final bool isSigned;
+  final DateTime? signedAt;
+  final int version;
+
+  factory Encounter.fromRow(Map<String, Object?> r) => Encounter(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        patientName: _str(r['patient_name']),
+        doctorId: _str(r['doctor_id']),
+        doctorName: _str(r['doctor_name']),
+        visitAt: _dtReq(r['visit_at']),
+        complaint: _str(r['complaint']),
+        notes: _str(r['notes']),
+        examination: _str(r['examination']),
+        diagnosis: _str(r['diagnosis']),
+        plan: _str(r['plan']),
+        isSigned: _int(r['is_signed']) == 1,
+        signedAt: _dt(r['signed_at']),
+        version: _int(r['version']),
+      );
+}
+
+class DentalFinding implements DentalFindingLike {
+  const DentalFinding({
+    required this.id,
+    required this.patientId,
+    required this.tooth,
+    required this.surface,
+    required this.condition,
+    required this.severity,
+    required this.notes,
+    required this.doctorId,
+    required this.createdAt,
+    required this.status,
+  });
+
+  final String id;
+  final String patientId;
+  @override
+  final int tooth;
+  @override
+  final String surface;
+  @override
+  final String condition;
+  final String severity;
+  final String notes;
+  final String doctorId;
+  @override
+  final DateTime createdAt;
+  final String status;
+
+  String get conditionLabel => DentalRules.conditionLabel(condition);
+  String get surfaceLabel => DentalRules.surfaceLabel(surface);
+
+  factory DentalFinding.fromRow(Map<String, Object?> r) => DentalFinding(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        tooth: _int(r['tooth']),
+        surface: _str(r['surface']),
+        condition: _str(r['condition']),
+        severity: _str(r['severity']),
+        notes: _str(r['notes']),
+        doctorId: _str(r['doctor_id']),
+        createdAt: _dtReq(r['created_at']),
+        status: _str(r['status']).isEmpty ? 'active' : _str(r['status']),
+      );
+}
+
+class DentalProcedure {
+  const DentalProcedure({
+    required this.id,
+    required this.patientId,
+    required this.tooth,
+    required this.surface,
+    required this.procedureName,
+    required this.status,
+    required this.priceMinor,
+    required this.doctorId,
+    required this.plannedAt,
+    required this.completedAt,
+    required this.notes,
+  });
+
+  final String id;
+  final String patientId;
+  final int tooth;
+  final String surface;
+  final String procedureName;
+  final String status;
+  final int priceMinor;
+  final String doctorId;
+  final DateTime plannedAt;
+  final DateTime? completedAt;
+  final String notes;
+
+  String get statusLabel => switch (status) {
+        'planned' => 'مخطط',
+        'in_progress' => 'قيد التنفيذ',
+        'completed' => 'مكتمل',
+        'cancelled' => 'ملغي',
+        _ => status,
+      };
+
+  factory DentalProcedure.fromRow(Map<String, Object?> r) => DentalProcedure(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        tooth: _int(r['tooth']),
+        surface: _str(r['surface']),
+        procedureName: _str(r['procedure_name']),
+        status: _str(r['status']),
+        priceMinor: _int(r['price_minor']),
+        doctorId: _str(r['doctor_id']),
+        plannedAt: _dtReq(r['planned_at'] ?? r['created_at']),
+        completedAt: _dt(r['completed_at']),
+        notes: _str(r['notes']),
+      );
+}
+
+class Invoice {
+  const Invoice({
+    required this.id,
+    required this.no,
+    required this.patientId,
+    required this.patientName,
+    required this.issuedAt,
+    required this.subtotalMinor,
+    required this.discountMinor,
+    required this.taxMinor,
+    required this.totalMinor,
+    required this.paidMinor,
+    required this.status,
+    required this.notes,
+    required this.version,
+    required this.commitState,
+  });
+
+  final String id;
+  final String no;
+  final String patientId;
+  final String patientName;
+  final DateTime issuedAt;
+  final int subtotalMinor;
+  final int discountMinor;
+  final int taxMinor;
+  final int totalMinor;
+  final int paidMinor;
+  final String status;
+  final String notes;
+  final int version;
+  final String commitState;
+
+  int get remainingMinor => (totalMinor - paidMinor).clamp(0, totalMinor).toInt();
+  bool get isPaid => remainingMinor == 0;
+  bool get isVoid => status == 'void';
+  bool get isPendingCommit => commitState != 'committed';
+  String get statusLabel => switch (status) {
+        'unpaid' => 'غير مدفوعة',
+        'partially_paid' => 'مدفوعة جزئياً',
+        'paid' => 'مدفوعة',
+        'void' => 'ملغاة',
+        _ => status,
+      };
+
+  factory Invoice.fromRow(Map<String, Object?> r) => Invoice(
+        id: _str(r['id']),
+        no: _str(r['no']),
+        patientId: _str(r['patient_id']),
+        patientName: _str(r['patient_name']),
+        issuedAt: _dtReq(r['issued_at']),
+        subtotalMinor: _int(r['subtotal_minor']),
+        discountMinor: _int(r['discount_minor']),
+        taxMinor: _int(r['tax_minor']),
+        totalMinor: _int(r['total_minor']),
+        paidMinor: _int(r['paid_minor']),
+        status: _str(r['status']),
+        notes: _str(r['notes']),
+        version: _int(r['version']),
+        commitState: _str(r['commit_state']).isEmpty ? 'committed' : _str(r['commit_state']),
+      );
+}
+
+class InvoiceLine {
+  const InvoiceLine({
+    required this.id,
+    required this.invoiceId,
+    required this.serviceId,
+    required this.description,
+    required this.quantity,
+    required this.unitMinor,
+    required this.discountMinor,
+    required this.taxBp,
+    required this.lineTotalMinor,
+  });
+
+  final String id;
+  final String invoiceId;
+  final String serviceId;
+  final String description;
+  final int quantity;
+  final int unitMinor;
+  final int discountMinor;
+  final int taxBp;
+  final int lineTotalMinor;
+
+  factory InvoiceLine.fromRow(Map<String, Object?> r) => InvoiceLine(
+        id: _str(r['id']),
+        invoiceId: _str(r['invoice_id']),
+        serviceId: _str(r['service_id']),
+        description: _str(r['description']),
+        quantity: _int(r['qty']),
+        unitMinor: _int(r['unit_minor'] ?? r['price_minor']),
+        discountMinor: _int(r['discount_minor']),
+        taxBp: _int(r['tax_bp']),
+        lineTotalMinor: _int(r['line_total_minor']),
+      );
+}
+
+class Payment {
+  const Payment({
+    required this.id,
+    required this.invoiceId,
+    required this.invoiceNo,
+    required this.patientName,
+    required this.amountMinor,
+    required this.method,
+    required this.receiptNo,
+    required this.createdAt,
+    required this.userName,
+    required this.voidedAt,
+    required this.voidReason,
+    required this.commitState,
+  });
+
+  final String id;
+  final String invoiceId;
+  final String invoiceNo;
+  final String patientName;
+  final int amountMinor;
+  final String method;
+  final String receiptNo;
+  final DateTime createdAt;
+  final String userName;
+  final DateTime? voidedAt;
+  final String voidReason;
+  final String commitState;
+
+  bool get isVoid => voidedAt != null;
+  bool get isPendingCommit => commitState != 'committed';
+  String get methodLabel => switch (method) {
+        'cash' => 'نقدي',
+        'card' => 'بطاقة',
+        'bank' => 'تحويل بنكي',
+        'insurance' => 'تأمين',
+        _ => method,
+      };
+
+  factory Payment.fromRow(Map<String, Object?> r) => Payment(
+        id: _str(r['id']),
+        invoiceId: _str(r['invoice_id']),
+        invoiceNo: _str(r['invoice_no']),
+        patientName: _str(r['patient_name']),
+        amountMinor: _int(r['amount_minor']),
+        method: _str(r['method']),
+        receiptNo: _str(r['receipt_no']),
+        createdAt: _dtReq(r['created_at']),
+        userName: _str(r['user_name']),
+        voidedAt: _dt(r['voided_at']),
+        voidReason: _str(r['void_reason']),
+        commitState: _str(r['commit_state']).isEmpty ? 'committed' : _str(r['commit_state']),
+      );
+}
+
+class ServiceItem {
+  const ServiceItem({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.specialty,
+    required this.defaultPriceMinor,
+    required this.active,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String specialty;
+  final int defaultPriceMinor;
+  final bool active;
+
+  factory ServiceItem.fromRow(Map<String, Object?> r) => ServiceItem(
+        id: _str(r['id']),
+        code: _str(r['code']),
+        name: _str(r['name']),
+        specialty: _str(r['specialty']),
+        defaultPriceMinor: _int(r['default_price_minor']),
+        active: _int(r['active']) == 1,
+      );
+}
+
+class Device {
+  const Device({
+    required this.id,
+    required this.name,
+    required this.platform,
+    required this.publicKey,
+    required this.fingerprint,
+    required this.status,
+    required this.joinedAt,
+    required this.approvedBy,
+    required this.lastSeen,
+    required this.role,
+    required this.isSelf,
+  });
+
+  final String id;
+  final String name;
+  final String platform;
+  final String publicKey;
+  final String fingerprint;
+  final String status;
+  final DateTime? joinedAt;
+  final String approvedBy;
+  final DateTime? lastSeen;
+  final String role;
+  final bool isSelf;
+
+  bool get isActive => status == 'active';
+  String get statusLabel => switch (status) {
+        'active' => 'موثوق',
+        'pending' => 'بانتظار الموافقة',
+        'revoked' => 'ملغى',
+        _ => status,
+      };
+
+  factory Device.fromRow(Map<String, Object?> r, {String selfId = ''}) => Device(
+        id: _str(r['id']),
+        name: _str(r['name']),
+        platform: _str(r['platform']),
+        publicKey: _str(r['public_key']),
+        fingerprint: _str(r['fingerprint']),
+        status: _str(r['status']),
+        joinedAt: _dt(r['joined_at']),
+        approvedBy: _str(r['approved_by']),
+        lastSeen: _dt(r['last_seen']),
+        role: _str(r['role']),
+        isSelf: _str(r['id']) == selfId,
+      );
+}
+
+class AuditEvent {
+  const AuditEvent({
+    required this.id,
+    required this.actorId,
+    required this.actorName,
+    required this.event,
+    required this.targetId,
+    required this.createdAt,
+    required this.details,
+    required this.prevHash,
+    required this.hash,
+  });
+
+  final String id;
+  final String actorId;
+  final String actorName;
+  final String event;
+  final String targetId;
+  final DateTime createdAt;
+  final String details;
+  final String prevHash;
+  final String hash;
+
+  factory AuditEvent.fromRow(Map<String, Object?> r) => AuditEvent(
+        id: _str(r['id']),
+        actorId: _str(r['actor_id']),
+        actorName: _str(r['actor_name']),
+        event: _str(r['event']),
+        targetId: _str(r['target_id']),
+        createdAt: _dtReq(r['created_at']),
+        details: _str(r['details']),
+        prevHash: _str(r['prev_hash']),
+        hash: _str(r['hash']),
+      );
+}
+
+class SyncConflict {
+  const SyncConflict({
+    required this.id,
+    required this.entity,
+    required this.entityId,
+    required this.conflictType,
+    required this.status,
+    required this.createdAt,
+    required this.detail,
+  });
+
+  final String id;
+  final String entity;
+  final String entityId;
+  final String conflictType;
+  final String status;
+  final DateTime createdAt;
+  final String detail;
+
+  factory SyncConflict.fromRow(Map<String, Object?> r) => SyncConflict(
+        id: _str(r['id']),
+        entity: _str(r['entity']),
+        entityId: _str(r['entity_id']),
+        conflictType: _str(r['conflict_type']),
+        status: _str(r['status']),
+        createdAt: _dtReq(r['created_at']),
+        detail: _str(r['detail']),
+      );
+}
+
+class BackupRun {
+  const BackupRun({
+    required this.id,
+    required this.trigger,
+    required this.fileRef,
+    required this.status,
+    required this.sizeBytes,
+    required this.verifiedAt,
+    required this.createdAt,
+    required this.error,
+  });
+
+  final String id;
+  final String trigger;
+  final String fileRef;
+  final String status;
+  final int sizeBytes;
+  final DateTime? verifiedAt;
+  final DateTime createdAt;
+  final String error;
+
+  factory BackupRun.fromRow(Map<String, Object?> r) => BackupRun(
+        id: _str(r['id']),
+        trigger: _str(r['trigger']),
+        fileRef: _str(r['file_ref']),
+        status: _str(r['status']),
+        sizeBytes: _int(r['size_bytes']),
+        verifiedAt: _dt(r['verified_at']),
+        createdAt: _dtReq(r['created_at']),
+        error: _str(r['error']),
+      );
+}
+
+class DashboardStats {
+  const DashboardStats({
+    required this.patients,
+    required this.todayAppointments,
+    required this.waiting,
+    required this.outstandingMinor,
+    required this.collectedTodayMinor,
+    required this.pendingOps,
+    required this.conflicts,
+    required this.dentalFindings,
+  });
+
+  final int patients;
+  final int todayAppointments;
+  final int waiting;
+  final int outstandingMinor;
+  final int collectedTodayMinor;
+  final int pendingOps;
+  final int conflicts;
+  final int dentalFindings;
+}
+
+class Refund {
+  const Refund({
+    required this.id,
+    required this.invoiceId,
+    required this.invoiceNo,
+    required this.amountMinor,
+    required this.reason,
+    required this.approvedBy,
+    required this.approverName,
+    required this.createdAt,
+    required this.commitState,
+  });
+
+  final String id;
+  final String invoiceId;
+  final String invoiceNo;
+  final int amountMinor;
+  final String reason;
+  final String approvedBy;
+  final String approverName;
+  final DateTime createdAt;
+  final String commitState;
+
+  bool get isPendingCommit => commitState != 'committed';
+
+  factory Refund.fromRow(Map<String, Object?> r) => Refund(
+        id: _str(r['id']),
+        invoiceId: _str(r['invoice_id']),
+        invoiceNo: _str(r['invoice_no']),
+        amountMinor: _int(r['amount_minor']),
+        reason: _str(r['reason']),
+        approvedBy: _str(r['approved_by']),
+        approverName: _str(r['approver_name']),
+        createdAt: _dtReq(r['created_at']),
+        commitState: _str(r['commit_state']).isEmpty ? 'committed' : _str(r['commit_state']),
+      );
+}
+
+class Expense {
+  const Expense({
+    required this.id,
+    required this.category,
+    required this.description,
+    required this.amountMinor,
+    required this.incurredAt,
+    required this.userName,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String category;
+  final String description;
+  final int amountMinor;
+  final DateTime incurredAt;
+  final String userName;
+  final DateTime createdAt;
+
+  factory Expense.fromRow(Map<String, Object?> r) => Expense(
+        id: _str(r['id']),
+        category: _str(r['category']),
+        description: _str(r['description']),
+        amountMinor: _int(r['amount_minor']),
+        incurredAt: _dtReq(r['incurred_at']),
+        userName: _str(r['user_name']),
+        createdAt: _dtReq(r['created_at']),
+      );
+}
+
+class CashShift {
+  const CashShift({
+    required this.id,
+    required this.openedBy,
+    required this.openerName,
+    required this.openedAt,
+    required this.closedAt,
+    required this.openingMinor,
+    required this.expectedMinor,
+    required this.countedMinor,
+    required this.note,
+    required this.status,
+  });
+
+  final String id;
+  final String openedBy;
+  final String openerName;
+  final DateTime openedAt;
+  final DateTime? closedAt;
+  final int openingMinor;
+  final int expectedMinor;
+  final int? countedMinor;
+  final String note;
+  final String status;
+
+  bool get isOpen => status == 'open';
+  int? get varianceMinor => countedMinor == null ? null : countedMinor! - expectedMinor;
+
+  factory CashShift.fromRow(Map<String, Object?> r) => CashShift(
+        id: _str(r['id']),
+        openedBy: _str(r['opened_by']),
+        openerName: _str(r['opener_name']),
+        openedAt: _dtReq(r['opened_at']),
+        closedAt: _dt(r['closed_at']),
+        openingMinor: _int(r['opening_minor']),
+        expectedMinor: _int(r['expected_minor']),
+        countedMinor: r['counted_minor'] == null ? null : _int(r['counted_minor']),
+        note: _str(r['note']),
+        status: _str(r['status']),
+      );
+}

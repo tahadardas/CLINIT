@@ -1,0 +1,393 @@
+import 'dart:io';
+import 'dart:math';
+import 'package:sqlite3/sqlite3.dart';
+import '../domain/audit.dart';
+import '../domain/canonical.dart';
+
+/// Platform adapter so the storage layer stays testable without Flutter plugins.
+abstract class DatabaseGateway {
+  Future<String> supportDirectory();
+  Future<String?> readSecret(String key);
+  Future<void> writeSecret(String key, String value);
+}
+
+class DatabaseKeys {
+  DatabaseKeys._();
+  static const dbKey = 'clinit_db_key_v2';
+  static const deviceSeed = 'clinit_device_ed25519_seed_v1';
+  static const deviceXSeed = 'clinit_device_x25519_seed_v1';
+  static const driveToken = 'clinit_drive_token_v1';
+}
+
+/// Encrypted local database. Fails closed when the cipher engine is unavailable.
+class ClinicDatabase {
+  ClinicDatabase._(this.db, this.path, this.keyHex, this.schemaVersion);
+
+  final Database db;
+  final String path;
+  final String keyHex;
+  final int schemaVersion;
+
+  static const latestSchemaVersion = 3;
+
+  static String generateKeyHex() {
+    final rng = Random.secure();
+    return hexEncode(List<int>.generate(32, (_) => rng.nextInt(256)));
+  }
+
+  static Future<ClinicDatabase> open(DatabaseGateway gateway) async {
+    final dir = Directory(await gateway.supportDirectory());
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final path = '${dir.path}${Platform.pathSeparator}clinit.db';
+    final exists = await File(path).exists();
+    var key = await gateway.readSecret(DatabaseKeys.dbKey);
+    if (exists && (key == null || key.isEmpty)) {
+      throw StateError(
+        'توجد قاعدة بيانات لكن مفتاح تشفيرها غير متاح. لا يجوز توليد مفتاح بديل؛ استخدم الاستعادة الآمنة.',
+      );
+    }
+    if (key == null || key.isEmpty) {
+      key = generateKeyHex();
+      await gateway.writeSecret(DatabaseKeys.dbKey, key);
+    }
+    return openAt(path, key);
+  }
+
+  static ClinicDatabase openAt(String path, String keyHex) {
+    final db = sqlite3.open(path);
+    try {
+      db.execute("PRAGMA cipher = 'sqlcipher'");
+      db.execute('PRAGMA key = "x\'$keyHex\'"');
+      final cipher = db.select('PRAGMA cipher');
+      final engine = cipher.isEmpty ? '' : cipher.first.values.first.toString().toLowerCase();
+      if (engine != 'sqlcipher') {
+        throw StateError('محرك التشفير SQLite3MultipleCiphers غير مفعل (تم اكتشاف: $engine)');
+      }
+      db.select('SELECT count(*) FROM sqlite_master');
+      db.execute('PRAGMA foreign_keys=ON');
+      db.execute('PRAGMA journal_mode=WAL');
+      db.execute('PRAGMA busy_timeout=5000');
+      final version = db.select('PRAGMA user_version').first.columnAt(0) as int;
+      if (version > latestSchemaVersion) {
+        throw StateError('نسخة قاعدة البيانات ($version) أحدث من هذا البرنامج؛ يمنع الفتح لتجنب ضياع البيانات');
+      }
+      final result = ClinicDatabase._(db, path, keyHex, version);
+      result.migrate();
+      return result;
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
+  }
+
+  void transaction(void Function() task) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      task();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  List<Map<String, Object?>> query(String sql, [List<Object?> params = const []]) =>
+      db.select(sql, params).map((r) => Map<String, Object?>.from(r)).toList();
+
+  void execute(String sql, [List<Object?> params = const []]) => db.execute(sql, params);
+
+  int get currentVersion => db.select('PRAGMA user_version').first.columnAt(0) as int;
+
+  void migrate() {
+    final v = currentVersion;
+    if (v == latestSchemaVersion) return;
+    transaction(() {
+      if (v < 1) _createV1();
+      if (v < 2) _upgradeToV2();
+      if (v < 3) _upgradeToV3();
+      db.execute('PRAGMA user_version=$latestSchemaVersion');
+      db.execute(
+        'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
+        [latestSchemaVersion, _migrationChecksum(), DateTime.now().toUtc().toIso8601String(), 'ok'],
+      );
+    });
+    final problems = integrityProblems();
+    if (problems.isNotEmpty) {
+      throw StateError('فشل التحقق بعد الترحيل: ${problems.join('، ')}');
+    }
+  }
+
+  String _migrationChecksum() => canonicalJson({'to': latestSchemaVersion, 'engine': 'sqlite3mc'});
+
+  List<String> integrityProblems() {
+    final out = <String>[];
+    final integrity = query('PRAGMA integrity_check');
+    if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+      out.add('فحص سلامة SQLite فشل');
+    }
+    final fk = query('PRAGMA foreign_key_check');
+    if (fk.isNotEmpty) out.add('وجدت ${fk.length} مخالفة مفاتيح خارجية');
+    return out;
+  }
+
+  /// Consistent snapshot using SQLite's own backup mechanism (never a file copy of a live DB).
+  void snapshotTo(String targetPath) {
+    final escaped = targetPath.replaceAll("'", "''");
+    db.execute("VACUUM INTO '$escaped'");
+  }
+
+  void close() => db.close();
+
+  // ---------------------------------------------------------------- v1 (legacy)
+
+  void _createV1() {
+    db.execute('CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT NOT NULL) STRICT');
+    db.execute('CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT NOT NULL,role TEXT NOT NULL,pass_hash TEXT NOT NULL,pass_salt TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL) STRICT');
+    db.execute('CREATE TABLE permission_overrides(user_id TEXT NOT NULL,resource TEXT NOT NULL,action TEXT NOT NULL,allowed INTEGER NOT NULL,policy_version INTEGER NOT NULL,PRIMARY KEY(user_id,resource,action),FOREIGN KEY(user_id) REFERENCES users(id)) STRICT');
+    db.execute("CREATE TABLE patients(id TEXT PRIMARY KEY,mrn TEXT NOT NULL UNIQUE,name TEXT NOT NULL,normalized_name TEXT NOT NULL,sex TEXT NOT NULL,birth TEXT NOT NULL DEFAULT '',phone TEXT NOT NULL DEFAULT '',allergies TEXT NOT NULL DEFAULT '',history TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 1) STRICT");
+    db.execute('CREATE INDEX patients_search ON patients(normalized_name)');
+    db.execute('CREATE INDEX patients_phone ON patients(phone)');
+    db.execute("CREATE TABLE appointments(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,doctor_id TEXT NOT NULL,chair TEXT NOT NULL,start_at TEXT NOT NULL,end_at TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('scheduled','arrived','in_progress','completed','cancelled','no_show')),commit_state TEXT NOT NULL DEFAULT 'committed',version INTEGER NOT NULL DEFAULT 1,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute('CREATE INDEX appt_time ON appointments(start_at,end_at,doctor_id,chair)');
+    db.execute('CREATE TABLE dental_findings(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,tooth INTEGER NOT NULL,surface TEXT NOT NULL,condition TEXT NOT NULL,notes TEXT NOT NULL DEFAULT \'\',doctor_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT');
+    db.execute('CREATE INDEX finding_tooth ON dental_findings(patient_id,tooth,created_at)');
+    db.execute("CREATE TABLE dental_procedures(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,tooth INTEGER NOT NULL,surface TEXT NOT NULL,procedure_name TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('planned','in_progress','completed','cancelled')),price_minor INTEGER NOT NULL DEFAULT 0,doctor_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute("CREATE TABLE encounters(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,doctor_id TEXT NOT NULL,visit_at TEXT NOT NULL,complaint TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',diagnosis TEXT NOT NULL DEFAULT '',is_signed INTEGER NOT NULL DEFAULT 0,signed_at TEXT,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute('CREATE TABLE encounter_amendments(id TEXT PRIMARY KEY,encounter_id TEXT NOT NULL,reason TEXT NOT NULL,old_notes TEXT NOT NULL,new_notes TEXT NOT NULL,doctor_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(encounter_id) REFERENCES encounters(id)) STRICT');
+    db.execute("CREATE TABLE invoices(id TEXT PRIMARY KEY,no TEXT NOT NULL UNIQUE,patient_id TEXT NOT NULL,issued_at TEXT NOT NULL,total_minor INTEGER NOT NULL CHECK(total_minor>=0),paid_minor INTEGER NOT NULL DEFAULT 0 CHECK(paid_minor>=0),status TEXT NOT NULL DEFAULT 'unpaid',FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute('CREATE TABLE invoice_lines(id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL,description TEXT NOT NULL,qty INTEGER NOT NULL CHECK(qty>0),price_minor INTEGER NOT NULL CHECK(price_minor>=0),discount_minor INTEGER NOT NULL DEFAULT 0 CHECK(discount_minor>=0),FOREIGN KEY(invoice_id) REFERENCES invoices(id)) STRICT');
+    db.execute('CREATE TABLE payments(id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL,amount_minor INTEGER NOT NULL CHECK(amount_minor>0),method TEXT NOT NULL,receipt_no TEXT NOT NULL UNIQUE,idempotency_key TEXT NOT NULL UNIQUE,user_id TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(invoice_id) REFERENCES invoices(id)) STRICT');
+    db.execute("CREATE TABLE audit_events(id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,event TEXT NOT NULL,target_id TEXT NOT NULL,created_at TEXT NOT NULL,details TEXT NOT NULL DEFAULT '') STRICT");
+    db.execute("CREATE TABLE outbox(id TEXT PRIMARY KEY,entity TEXT NOT NULL,entity_id TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL,delivery_state TEXT NOT NULL DEFAULT 'pending') STRICT");
+    db.execute('PRAGMA user_version=1');
+  }
+
+  // ---------------------------------------------------------------- v2 (production core)
+
+  void _upgradeToV2() {
+    // Platform / access
+    db.execute("ALTER TABLE users ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0");
+    db.execute('ALTER TABLE users ADD COLUMN locked_until TEXT');
+    db.execute("ALTER TABLE users ADD COLUMN specialty TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE users ADD COLUMN last_login_at TEXT');
+    db.execute('ALTER TABLE users ADD COLUMN pass_iterations INTEGER NOT NULL DEFAULT 210000');
+    db.execute("ALTER TABLE permission_overrides ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE permission_overrides ADD COLUMN updated_by TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE TABLE branches(id TEXT PRIMARY KEY,name TEXT NOT NULL,address TEXT NOT NULL DEFAULT \'\',phone TEXT NOT NULL DEFAULT \'\',active INTEGER NOT NULL DEFAULT 1) STRICT');
+    db.execute('CREATE TABLE clinic_resources(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL DEFAULT \'chair\',branch_id TEXT NOT NULL DEFAULT \'\',active INTEGER NOT NULL DEFAULT 1) STRICT');
+    db.execute('CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL,result TEXT NOT NULL) STRICT');
+
+    // Patients: full demographic dossier + structured clinical history
+    for (final col in [
+      "email TEXT NOT NULL DEFAULT ''",
+      "address TEXT NOT NULL DEFAULT ''",
+      "national_id TEXT NOT NULL DEFAULT ''",
+      "occupation TEXT NOT NULL DEFAULT ''",
+      "emergency_name TEXT NOT NULL DEFAULT ''",
+      "emergency_phone TEXT NOT NULL DEFAULT ''",
+      "blood_type TEXT NOT NULL DEFAULT ''",
+      "notes TEXT NOT NULL DEFAULT ''",
+      'active INTEGER NOT NULL DEFAULT 1',
+      "updated_at TEXT NOT NULL DEFAULT ''",
+    ]) {
+      db.execute('ALTER TABLE patients ADD COLUMN $col');
+    }
+    db.execute('UPDATE patients SET updated_at=created_at WHERE updated_at=\'\'');
+    db.execute("CREATE TABLE patient_allergies(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,substance TEXT NOT NULL,reaction TEXT NOT NULL DEFAULT '',severity TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'yes',recorded_by TEXT NOT NULL,created_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute("CREATE TABLE patient_conditions(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active',onset TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',recorded_by TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute("CREATE TABLE patient_medications(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,drug TEXT NOT NULL,dose TEXT NOT NULL DEFAULT '',frequency TEXT NOT NULL DEFAULT '',start_date TEXT NOT NULL DEFAULT '',end_date TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',recorded_by TEXT NOT NULL,created_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute("CREATE TABLE patient_history(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL UNIQUE,risk_note TEXT NOT NULL DEFAULT '',surgical_history TEXT NOT NULL DEFAULT '',family_history TEXT NOT NULL DEFAULT '',social_history TEXT NOT NULL DEFAULT '',version INTEGER NOT NULL DEFAULT 1,recorded_by TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute('CREATE INDEX patient_children ON patient_allergies(patient_id)');
+
+    // Appointments / queue
+    for (final col in [
+      "reason TEXT NOT NULL DEFAULT ''",
+      "notes TEXT NOT NULL DEFAULT ''",
+      "created_by TEXT NOT NULL DEFAULT ''",
+      "created_at TEXT NOT NULL DEFAULT ''",
+      "updated_at TEXT NOT NULL DEFAULT ''",
+    ]) {
+      db.execute('ALTER TABLE appointments ADD COLUMN $col');
+    }
+    db.execute("CREATE TABLE waiting_queue(id TEXT PRIMARY KEY,appointment_id TEXT NOT NULL UNIQUE,arrived_at TEXT NOT NULL,urgency TEXT NOT NULL DEFAULT 'normal',status TEXT NOT NULL DEFAULT 'waiting',called_at TEXT,entered_at TEXT,FOREIGN KEY(appointment_id) REFERENCES appointments(id)) STRICT");
+
+    // Encounters / prescriptions
+    for (final col in [
+      "examination TEXT NOT NULL DEFAULT ''",
+      "plan TEXT NOT NULL DEFAULT ''",
+      "signed_by TEXT NOT NULL DEFAULT ''",
+      'version INTEGER NOT NULL DEFAULT 1',
+      "created_at TEXT NOT NULL DEFAULT ''",
+      "updated_at TEXT NOT NULL DEFAULT ''",
+      "appointment_id TEXT NOT NULL DEFAULT ''",
+    ]) {
+      db.execute('ALTER TABLE encounters ADD COLUMN $col');
+    }
+    db.execute("CREATE TABLE prescriptions(id TEXT PRIMARY KEY,encounter_id TEXT NOT NULL DEFAULT '',patient_id TEXT NOT NULL,issued_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft',notes TEXT NOT NULL DEFAULT '',doctor_id TEXT NOT NULL,signed_at TEXT,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+    db.execute("CREATE TABLE prescription_items(id TEXT PRIMARY KEY,prescription_id TEXT NOT NULL,medication TEXT NOT NULL,strength TEXT NOT NULL DEFAULT '',dose TEXT NOT NULL DEFAULT '',route TEXT NOT NULL DEFAULT '',frequency TEXT NOT NULL DEFAULT '',duration TEXT NOT NULL DEFAULT '',instructions TEXT NOT NULL DEFAULT '',FOREIGN KEY(prescription_id) REFERENCES prescriptions(id)) STRICT");
+
+    // Dental
+    db.execute("ALTER TABLE dental_findings ADD COLUMN severity TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE dental_findings ADD COLUMN encounter_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE dental_findings ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN planned_at TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE dental_procedures ADD COLUMN completed_at TEXT');
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+    db.execute('UPDATE dental_procedures SET planned_at=created_at WHERE planned_at=\'\'');
+
+    // Finance
+    db.execute('ALTER TABLE invoices ADD COLUMN subtotal_minor INTEGER NOT NULL DEFAULT 0');
+    db.execute('ALTER TABLE invoices ADD COLUMN discount_minor INTEGER NOT NULL DEFAULT 0');
+    db.execute('ALTER TABLE invoices ADD COLUMN tax_minor INTEGER NOT NULL DEFAULT 0');
+    db.execute("ALTER TABLE invoices ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE invoices ADD COLUMN created_by TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE invoices ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+    db.execute('UPDATE invoices SET subtotal_minor=total_minor');
+    db.execute('ALTER TABLE invoice_lines RENAME COLUMN price_minor TO unit_minor');
+    db.execute("ALTER TABLE invoice_lines ADD COLUMN service_id TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE invoice_lines ADD COLUMN tax_bp INTEGER NOT NULL DEFAULT 0');
+    db.execute('ALTER TABLE invoice_lines ADD COLUMN line_total_minor INTEGER NOT NULL DEFAULT 0');
+    db.execute('UPDATE invoice_lines SET line_total_minor=MAX(0, unit_minor*qty-discount_minor)');
+    db.execute("ALTER TABLE payments ADD COLUMN patient_id TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE payments ADD COLUMN voided_at TEXT');
+    db.execute("ALTER TABLE payments ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE payments ADD COLUMN status TEXT NOT NULL DEFAULT 'posted'");
+    db.execute("UPDATE payments SET patient_id=(SELECT patient_id FROM invoices WHERE invoices.id=payments.invoice_id)");
+    db.execute("CREATE TABLE refunds(id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL,payment_id TEXT NOT NULL DEFAULT '',amount_minor INTEGER NOT NULL CHECK(amount_minor>0),reason TEXT NOT NULL,approved_by TEXT NOT NULL,created_at TEXT NOT NULL,idempotency_key TEXT NOT NULL UNIQUE,FOREIGN KEY(invoice_id) REFERENCES invoices(id)) STRICT");
+    db.execute("CREATE TABLE service_catalog(id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,name TEXT NOT NULL,specialty TEXT NOT NULL DEFAULT 'dental',default_price_minor INTEGER NOT NULL DEFAULT 0 CHECK(default_price_minor>=0),active INTEGER NOT NULL DEFAULT 1) STRICT");
+    db.execute("CREATE TABLE expenses(id TEXT PRIMARY KEY,category TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',amount_minor INTEGER NOT NULL CHECK(amount_minor>=0),incurred_at TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL) STRICT");
+    db.execute('CREATE INDEX invoice_lines_invoice ON invoice_lines(invoice_id)');
+    db.execute('CREATE INDEX payments_invoice ON payments(invoice_id)');
+
+    // Audit chain + sync
+    db.execute("ALTER TABLE audit_events ADD COLUMN device_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE audit_events ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE audit_events ADD COLUMN hash TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE INDEX audit_target ON audit_events(target_id,created_at)');
+    db.execute("ALTER TABLE outbox ADD COLUMN payload TEXT NOT NULL DEFAULT '{}'");
+    db.execute("ALTER TABLE outbox ADD COLUMN signature TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE outbox ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
+    db.execute("ALTER TABLE outbox ADD COLUMN last_error TEXT NOT NULL DEFAULT ''");
+    db.execute('ALTER TABLE outbox ADD COLUMN sent_at TEXT');
+    db.execute('ALTER TABLE outbox ADD COLUMN actor_id TEXT NOT NULL DEFAULT \'\'');
+    db.execute('ALTER TABLE outbox ADD COLUMN device_id TEXT NOT NULL DEFAULT \'\'');
+    db.execute('ALTER TABLE outbox ADD COLUMN policy_version INTEGER NOT NULL DEFAULT 1');
+    db.execute('ALTER TABLE outbox ADD COLUMN base_version INTEGER NOT NULL DEFAULT 0');
+    db.execute('CREATE INDEX outbox_state ON outbox(delivery_state,created_at)');
+    db.execute("CREATE TABLE inbox_operations(op_id TEXT PRIMARY KEY,device_id TEXT NOT NULL,received_at TEXT NOT NULL,applied_at TEXT,result TEXT NOT NULL,rejection_reason TEXT NOT NULL DEFAULT '') STRICT");
+    db.execute('CREATE TABLE sync_log(sequence INTEGER PRIMARY KEY AUTOINCREMENT,op_id TEXT NOT NULL UNIQUE,envelope TEXT NOT NULL,committed_at TEXT NOT NULL,committed_by TEXT NOT NULL) STRICT');
+    db.execute("CREATE TABLE sync_peer_state(device_id TEXT PRIMARY KEY,last_ack_sequence INTEGER NOT NULL DEFAULT 0,epoch INTEGER NOT NULL DEFAULT 1,policy_version INTEGER NOT NULL DEFAULT 1,schema_version INTEGER NOT NULL DEFAULT 2,last_seen TEXT,last_checkpoint TEXT) STRICT");
+    db.execute("CREATE TABLE sync_conflicts(id TEXT PRIMARY KEY,entity TEXT NOT NULL,entity_id TEXT NOT NULL,local_op_id TEXT NOT NULL DEFAULT '',remote_op_id TEXT NOT NULL DEFAULT '',conflict_type TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,resolved_at TEXT,detail TEXT NOT NULL DEFAULT '') STRICT");
+    db.execute("CREATE TABLE sync_events(id TEXT PRIMARY KEY,direction TEXT NOT NULL,device_id TEXT NOT NULL,detail TEXT NOT NULL,created_at TEXT NOT NULL) STRICT");
+
+    // Devices / trust
+    db.execute("CREATE TABLE devices(id TEXT PRIMARY KEY,name TEXT NOT NULL,platform TEXT NOT NULL,public_key TEXT NOT NULL,x_public_key TEXT NOT NULL DEFAULT '',fingerprint TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',joined_at TEXT,approved_by TEXT NOT NULL DEFAULT '',last_seen TEXT,role TEXT NOT NULL DEFAULT 'peer') STRICT");
+    db.execute("CREATE TABLE pairing_requests(id TEXT PRIMARY KEY,device_id TEXT NOT NULL,name TEXT NOT NULL,platform TEXT NOT NULL,public_key TEXT NOT NULL,x_public_key TEXT NOT NULL DEFAULT '',fingerprint TEXT NOT NULL,code TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,expires_at TEXT NOT NULL) STRICT");
+    db.execute("CREATE TABLE device_revocations(device_id TEXT PRIMARY KEY,revoked_at TEXT NOT NULL,approved_by TEXT NOT NULL,reason TEXT NOT NULL) STRICT");
+
+    // Licensing
+    db.execute("CREATE TABLE license_certificates(id TEXT PRIMARY KEY,license_id TEXT NOT NULL,clinic_id TEXT NOT NULL,payload TEXT NOT NULL,signature TEXT NOT NULL,issuer_key_id TEXT NOT NULL,revision INTEGER NOT NULL,issued_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,signature_valid INTEGER NOT NULL DEFAULT 1) STRICT");
+    db.execute("CREATE TABLE license_audit(id TEXT PRIMARY KEY,action TEXT NOT NULL,detail TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL) STRICT");
+
+    // Backup / attachments
+    db.execute("CREATE TABLE backup_runs(id TEXT PRIMARY KEY,trigger TEXT NOT NULL,file_ref TEXT NOT NULL,format_version INTEGER NOT NULL,status TEXT NOT NULL,size_bytes INTEGER NOT NULL DEFAULT 0,verified_at TEXT,created_at TEXT NOT NULL,error TEXT NOT NULL DEFAULT '') STRICT");
+    db.execute("CREATE TABLE attachments(id TEXT PRIMARY KEY,patient_id TEXT NOT NULL,filename TEXT NOT NULL,mime TEXT NOT NULL DEFAULT '',sha256 TEXT NOT NULL,size_bytes INTEGER NOT NULL,storage_ref TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT");
+
+    _backfillAuditChain();
+    _backfillLegacyOutbox();
+    _seedCatalog();
+  }
+
+  // ---------------------------------------------------------------- v3 (financial integrity)
+
+  void _upgradeToV3() {
+    // Partition safety: financial rows must be able to stay uncommitted.
+    db.execute("ALTER TABLE invoices ADD COLUMN commit_state TEXT NOT NULL DEFAULT 'committed'");
+    db.execute("ALTER TABLE payments ADD COLUMN commit_state TEXT NOT NULL DEFAULT 'committed'");
+    db.execute("ALTER TABLE refunds ADD COLUMN commit_state TEXT NOT NULL DEFAULT 'committed'");
+
+    // REQ-FIN-001: price history and explicit discount approval.
+    db.execute("CREATE TABLE service_price_history(id TEXT PRIMARY KEY,service_id TEXT NOT NULL,old_price_minor INTEGER NOT NULL,new_price_minor INTEGER NOT NULL,currency TEXT NOT NULL DEFAULT 'USD',changed_by TEXT NOT NULL,changed_at TEXT NOT NULL,reason TEXT NOT NULL DEFAULT '',FOREIGN KEY(service_id) REFERENCES service_catalog(id)) STRICT");
+    db.execute('CREATE INDEX price_history_service ON service_price_history(service_id,changed_at)');
+    db.execute("CREATE TABLE discount_approvals(id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL,requested_minor INTEGER NOT NULL,approved_minor INTEGER NOT NULL,reason TEXT NOT NULL,requested_by TEXT NOT NULL,approved_by TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(invoice_id) REFERENCES invoices(id)) STRICT");
+
+    // REQ-FIN-005: per-doctor production needs a billable link on procedures.
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN invoice_line_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE invoices ADD COLUMN encounter_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE invoices ADD COLUMN doctor_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE payments ADD COLUMN shift_id TEXT NOT NULL DEFAULT ''");
+
+    // REQ-FIN-007 (partial): cash shifts so collections are reconcilable per session.
+    db.execute("CREATE TABLE cash_shifts(id TEXT PRIMARY KEY,opened_by TEXT NOT NULL,opened_at TEXT NOT NULL,closed_at TEXT,opening_minor INTEGER NOT NULL DEFAULT 0,expected_minor INTEGER NOT NULL DEFAULT 0,counted_minor INTEGER,note TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'open') STRICT");
+
+    // Transport-level clinical scope: a reception-only device never receives clinical payloads.
+    db.execute('ALTER TABLE devices ADD COLUMN clinical_access INTEGER NOT NULL DEFAULT 1');
+  }
+
+  void _backfillAuditChain() {
+    final rows = query('SELECT * FROM audit_events ORDER BY created_at, rowid');
+    var prev = AuditChain.genesis;
+    for (final r in rows) {
+      final hash = AuditChain.compute(
+        prevHash: prev,
+        id: r['id'] as String,
+        actorId: r['actor_id'] as String,
+        deviceId: '',
+        event: r['event'] as String,
+        targetId: r['target_id'] as String,
+        createdAt: r['created_at'] as String,
+        details: r['details'] as String,
+      );
+      db.execute('UPDATE audit_events SET prev_hash=?,hash=? WHERE id=?', [prev, hash, r['id']]);
+      prev = hash;
+    }
+  }
+
+  void _backfillLegacyOutbox() {
+    final rows = query("SELECT * FROM outbox WHERE payload='{}'");
+    for (final r in rows) {
+      final entity = r['entity'] as String;
+      final id = r['entity_id'] as String;
+      final table = switch (entity) {
+        'patient' => 'patients',
+        'appointment' => 'appointments',
+        'invoice' => 'invoices',
+        'payment' => 'payments',
+        'dental_finding' => 'dental_findings',
+        'dental_procedure' => 'dental_procedures',
+        _ => null,
+      };
+      if (table == null) {
+        db.execute("UPDATE outbox SET delivery_state='quarantined',last_error='legacy payload unavailable' WHERE id=?", [r['id']]);
+        continue;
+      }
+      final found = query('SELECT * FROM $table WHERE id=?', [id]);
+      if (found.isEmpty) {
+        db.execute("UPDATE outbox SET delivery_state='quarantined',last_error='source row missing' WHERE id=?", [r['id']]);
+        continue;
+      }
+      db.execute('UPDATE outbox SET payload=? WHERE id=?', [canonicalJson(found.first), r['id']]);
+    }
+  }
+
+  void _seedCatalog() {
+    const items = <(String, String, int)>[
+      ('DEN-EXAM', 'فحص وتشخيص', 1500),
+      ('DEN-CLEAN', 'تنظيف وتلميع', 4000),
+      ('DEN-FILL-C', 'حشوة كومبوزيت', 6000),
+      ('DEN-FILL-A', 'حشوة أملغم', 4500),
+      ('DEN-RCT', 'معالجة عصب', 18000),
+      ('DEN-CROWN', 'تاج خزفي', 35000),
+      ('DEN-EXTRACT', 'قلع سن', 5000),
+      ('DEN-IMPLANT', 'زرعة سنية', 90000),
+      ('DEN-WHITEN', 'تبييض أسنان', 20000),
+      ('DEN-XRAY', 'صورة أشعة', 2000),
+    ];
+    for (final (code, name, price) in items) {
+      db.execute(
+        'INSERT OR IGNORE INTO service_catalog(id,code,name,specialty,default_price_minor,active) VALUES(?,?,?,?,?,1)',
+        ['svc-$code', code, name, 'dental', price],
+      );
+    }
+  }
+}

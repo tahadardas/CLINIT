@@ -20,7 +20,7 @@ void main(){
   test('Money conversion precise integer cents',(){
     expect(MoneyRules.parseMinor('250.50'),25050);
     expect(MoneyRules.parseMinor('0.01'),1);
-    expect(MoneyRules.lineTotal(priceMinor:25050,quantity:1,discountMinor:2000),23050);
+    expect(MoneyRules.lineTotal(unitMinor:25050,quantity:1,discountMinor:2000),23050);
     expect(MoneyRules.tax(38050,1500),5708);
     expect(MoneyRules.format(43758),'437.58');
     expect(()=>MoneyRules.parseMinor('1.005'),throwsFormatException);
