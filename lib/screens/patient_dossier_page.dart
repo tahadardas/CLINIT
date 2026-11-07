@@ -1,0 +1,695 @@
+import 'package:flutter/material.dart';
+
+import '../app.dart';
+import '../domain/models.dart';
+import '../domain/rules.dart';
+import '../storage/clinic_store.dart';
+import '../ui/theme.dart';
+import '../ui/widgets.dart';
+import 'patients_page.dart';
+
+/// Patient dossier: a fixed identity header with priority alerts, then tabs that
+/// only exist when the role may read them (docs/07 §4-ج).
+class PatientDossierPage extends StatefulWidget {
+  const PatientDossierPage({super.key, required this.patientId});
+
+  final String patientId;
+
+  @override
+  State<PatientDossierPage> createState() => _PatientDossierPageState();
+}
+
+class _PatientDossierPageState extends State<PatientDossierPage> with SingleTickerProviderStateMixin {
+  TabController? _tabs;
+  int _tab = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final labels = _tabsFor(AppScope.of(context).store);
+    if (_tabs == null || _tabs!.length != labels.length) {
+      _tabs?.removeListener(_onTab);
+      _tabs?.dispose();
+      _tab = _tab.clamp(0, labels.length - 1);
+      _tabs = TabController(length: labels.length, initialIndex: _tab, vsync: this)..addListener(_onTab);
+    }
+  }
+
+  void _onTab() {
+    if (_tabs != null && _tab != _tabs!.index) setState(() => _tab = _tabs!.index);
+  }
+
+  @override
+  void dispose() {
+    _tabs?.removeListener(_onTab);
+    _tabs?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _edit(Patient p) async {
+    await showDialog<Patient>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PatientFormDialog(existing: p),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleArchive(Patient p) async {
+    final ok = await confirmAction(
+      context,
+      title: p.active ? 'أرشفة الملف' : 'استعادة الملف',
+      message: p.active
+          ? 'الأرشفة تخفي الملف من القوائم النشطة ولا تحذف أي سجل طبي أو مالي. يبقى السجل قابلاً للاستعادة والتدقيق.'
+          : 'استعادة الملف تعيده إلى القوائم النشطة.',
+      confirmLabel: p.active ? 'أرشفة' : 'استعادة',
+      destructive: p.active,
+    );
+    if (!ok || !mounted) return;
+    try {
+      AppScope.read(context).store.setPatientActive(p.id, !p.active);
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) showSnack(context, describeError(error), error: true);
+    }
+  }
+
+  Future<void> _newEncounter(Patient p) async {
+    final complaint = TextEditingController();
+    final notes = TextEditingController();
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('زيارة جديدة — مسودة'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartTextField(label: 'سبب المراجعة', controller: complaint, required: true),
+              const SizedBox(height: 12),
+              SmartTextField(label: 'ملاحظات الفحص', controller: notes, kind: FieldKind.multiline),
+              const SizedBox(height: 8),
+              Text(
+                'تبقى الزيارة مسودة غير معتمدة حتى يوقعها الطبيب.',
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              try {
+                AppScope.read(dialogContext).store.addEncounter(
+                      patientId: p.id,
+                      complaint: complaint.text.trim(),
+                      notes: notes.text.trim(),
+                    );
+                Navigator.pop(dialogContext, true);
+              } catch (error) {
+                showSnack(dialogContext, describeError(error), error: true);
+              }
+            },
+            child: const Text('إنشاء المسودة'),
+          ),
+        ],
+      ),
+    );
+    complaint.dispose();
+    notes.dispose();
+    if (created == true && mounted) _goToTab('الزيارات');
+  }
+
+  void _goToTab(String label) {
+    final i = _indexOf(label);
+    setState(() => _tab = i);
+    _tabs?.index = i;
+  }
+
+  List<String> _tabsFor(ClinicStore store) => [
+        'الملخص',
+        if (store.can('encounters', 'view')) 'التاريخ الطبي',
+        if (store.can('encounters', 'view')) 'الزيارات',
+        if (store.can('appointments', 'view')) 'المواعيد',
+        if (store.can('billing', 'view')) 'المالية',
+      ];
+
+  int _indexOf(String label) {
+    final tabs = _tabsFor(AppScope.read(context).store);
+    final i = tabs.indexOf(label);
+    return i < 0 ? 0 : i;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final p = store.patientById(widget.patientId);
+    if (p == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('ملف المريض')),
+        body: const ErrorView(title: 'الملف غير موجود', message: 'ربما أُرشف أو حُذف من جهاز آخر؛ حدّث القائمة.'),
+      );
+    }
+    final tabs = _tabsFor(store);
+    final t = context.tokens;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(p.name),
+        actions: [
+          if (store.can('encounters', 'create'))
+            TextButton.icon(onPressed: () => _newEncounter(p), icon: const Icon(Icons.note_add_outlined), label: const Text('زيارة')),
+          if (store.can('patients', 'edit')) ...[
+            TextButton.icon(onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
+            TextButton.icon(
+              onPressed: () => _toggleArchive(p),
+              icon: Icon(p.active ? Icons.archive_outlined : Icons.unarchive_outlined),
+              label: Text(p.active ? 'أرشفة' : 'استعادة'),
+            ),
+          ],
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: t.card,
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(radius: 22, backgroundColor: t.primary, child: Text(p.initial, style: const TextStyle(color: Colors.white, fontSize: 18))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.name, style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 2),
+                          LtrText('${p.mrn} · ${p.sexLabel} · ${p.age == null ? 'عمر غير محدد' : '${p.age} سنة (${p.ageGroup})'}'),
+                        ],
+                      ),
+                    ),
+                    StatusChip(p.active ? 'نشط' : 'مؤرشف', tone: p.active ? StatusTone.success : StatusTone.neutral),
+                  ],
+                ),
+                if (store.seesClinical && p.allergies.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: t.warningSoft, borderRadius: BorderRadius.circular(10)),
+                    child: Row(
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: t.warning),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('تنبيه حساسية: ${p.allergies}', style: TextStyle(color: t.warning, fontWeight: FontWeight.w600))),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            controller: _tabs,
+            tabs: tabs.map((label) => Tab(text: label)).toList(),
+          ),
+          Expanded(
+            child: ColoredBox(
+              color: t.canvas,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [_tabBody(store, p, tabs[_tab.clamp(0, tabs.length - 1)])],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabBody(ClinicStore store, Patient p, String tab) => switch (tab) {
+        'التاريخ الطبي' => _HistoryTab(patient: p),
+        'الزيارات' => _EncountersTab(patient: p),
+        'المواعيد' => _AppointmentsTab(patient: p),
+        'المالية' => _FinanceTab(patient: p),
+        _ => _SummaryTab(patient: p),
+      };
+}
+
+class _SummaryTab extends StatelessWidget {
+  const _SummaryTab({required this.patient});
+
+  final Patient patient;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final p = patient;
+    Widget row(String label, String value, {bool ltr = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 150, child: Text(label, style: TextStyle(color: context.tokens.inkMuted))),
+              Expanded(child: ltr ? LtrText(value.isEmpty ? '—' : value) : Text(value.isEmpty ? '—' : value)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCard(
+          title: 'بيانات الاتصال',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              row('الهاتف', p.phone, ltr: true),
+              row('البريد الإلكتروني', p.email, ltr: true),
+              row('العنوان', p.address),
+              row('الرقم الوطني', p.nationalId, ltr: true),
+              row('المهنة', p.occupation),
+              row('جهة الطوارئ', p.emergencyName),
+              row('هاتف الطوارئ', p.emergencyPhone, ltr: true),
+              row('تاريخ الميلاد', p.birth, ltr: true),
+              row('أُنشئ في', DateFmt.date(p.createdAt), ltr: true),
+              row('آخر تحديث', DateFmt.date(p.updatedAt), ltr: true),
+            ],
+          ),
+        ),
+        if (store.seesClinical) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'الملخص السريري',
+            subtitle: 'نطاق سريري — لا يظهر لأدوار الاستقبال والمحاسبة',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row('فصيلة الدم', p.bloodType, ltr: true),
+                row('الحساسية', p.allergies),
+                row('التاريخ المرضي', p.history),
+              ],
+            ),
+          ),
+        ],
+        if (p.notes.trim().isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SectionCard(title: 'ملاحظات إدارية', child: Text(p.notes)),
+        ],
+      ],
+    );
+  }
+}
+
+class _HistoryTab extends StatefulWidget {
+  const _HistoryTab({required this.patient});
+
+  final Patient patient;
+
+  @override
+  State<_HistoryTab> createState() => _HistoryTabState();
+}
+
+class _HistoryTabState extends State<_HistoryTab> {
+  final _risk = TextEditingController();
+  final _surgical = TextEditingController();
+  final _family = TextEditingController();
+  final _social = TextEditingController();
+  bool _loaded = false;
+
+  @override
+  void dispose() {
+    for (final c in [_risk, _surgical, _family, _social]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _load(ClinicStore store) {
+    if (_loaded) return;
+    final h = store.historyFor(widget.patient.id);
+    _risk.text = (h['risk_note'] ?? '') as String;
+    _surgical.text = (h['surgical_history'] ?? '') as String;
+    _family.text = (h['family_history'] ?? '') as String;
+    _social.text = (h['social_history'] ?? '') as String;
+    _loaded = true;
+  }
+
+  Future<void> _add(String kind) async {
+    final store = AppScope.read(context).store;
+    final a = TextEditingController();
+    final b = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(switch (kind) { 'allergy' => 'إضافة حساسية', 'condition' => 'إضافة مرض مزمن', _ => 'إضافة دواء' }),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartTextField(
+                label: switch (kind) { 'allergy' => 'المادة', 'condition' => 'اسم المرض', _ => 'اسم الدواء' },
+                controller: a,
+                required: true,
+              ),
+              const SizedBox(height: 12),
+              SmartTextField(
+                label: switch (kind) { 'allergy' => 'التفاعل', 'condition' => 'ملاحظات', _ => 'الجرعة والتكرار' },
+                controller: b,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              try {
+                switch (kind) {
+                  case 'allergy':
+                    store.addAllergy(widget.patient.id, a.text.trim(), reaction: b.text.trim());
+                  case 'condition':
+                    store.addCondition(widget.patient.id, a.text.trim(), notes: b.text.trim());
+                  default:
+                    store.addMedication(widget.patient.id, a.text.trim(), dose: b.text.trim());
+                }
+                Navigator.pop(dialogContext, true);
+              } catch (error) {
+                showSnack(dialogContext, describeError(error), error: true);
+              }
+            },
+            child: const Text('إضافة'),
+          ),
+        ],
+      ),
+    );
+    a.dispose();
+    b.dispose();
+    if (ok == true && mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    _load(store);
+    final canEdit = store.can('encounters', 'edit');
+    final allergies = store.allergiesFor(widget.patient.id);
+    final conditions = store.conditionsFor(widget.patient.id);
+    final medications = store.medicationsFor(widget.patient.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCard(
+          title: 'الحساسية',
+          actions: [if (canEdit) TextButton.icon(onPressed: () => _add('allergy'), icon: const Icon(Icons.add), label: const Text('إضافة'))],
+          child: allergies.isEmpty
+              ? const EmptyState(message: 'لا حساسية مسجلة', icon: Icons.health_and_safety_outlined)
+              : Column(
+                  children: allergies
+                      .map((r) => ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB42318)),
+                            title: Text('${r['substance']}'),
+                            subtitle: Text('${r['reaction']}' == '' ? 'بلا تفاعل موثق' : '${r['reaction']}'),
+                            trailing: canEdit
+                                ? IconButton(
+                                    tooltip: 'إيقاف التسجيل',
+                                    icon: const Icon(Icons.delete_outline, size: 20),
+                                    onPressed: () async {
+                                      final ok = await confirmAction(
+                                        context,
+                                        title: 'إيقاف تسجيل الحساسية',
+                                        message: 'يُؤرشف التسجيل ولا يُمحى من سجل التدقيق.',
+                                        confirmLabel: 'إيقاف',
+                                        destructive: true,
+                                      );
+                                      if (!ok || !mounted) return;
+                                      store.removeAllergy('${r['id']}');
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                          ))
+                      .toList(),
+                ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'الأمراض المزمنة',
+          actions: [if (canEdit) TextButton.icon(onPressed: () => _add('condition'), icon: const Icon(Icons.add), label: const Text('إضافة'))],
+          child: conditions.isEmpty
+              ? const EmptyState(message: 'لا أمراض مزمنة مسجلة', icon: Icons.monitor_heart_outlined)
+              : Column(
+                  children: conditions
+                      .map((r) => ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('${r['name']}'),
+                            subtitle: Text('${r['notes']}'),
+                            trailing: StatusChip('${r['status']}' == 'active' ? 'نشط' : 'متوقف', tone: '${r['status']}' == 'active' ? StatusTone.warning : StatusTone.neutral),
+                          ))
+                      .toList(),
+                ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'الأدوية الحالية',
+          actions: [if (canEdit) TextButton.icon(onPressed: () => _add('medication'), icon: const Icon(Icons.add), label: const Text('إضافة'))],
+          child: medications.isEmpty
+              ? const EmptyState(message: 'لا أدوية مسجلة', icon: Icons.medication_outlined)
+              : Column(
+                  children: medications
+                      .map((r) => ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('${r['drug']}'),
+                            subtitle: Text('${r['dose']} ${r['frequency']}'.trim()),
+                            trailing: canEdit && '${r['active']}' == '1'
+                                ? IconButton(
+                                    tooltip: 'إيقاف الدواء',
+                                    icon: const Icon(Icons.stop_circle_outlined, size: 20),
+                                    onPressed: () {
+                                      store.stopMedication('${r['id']}');
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                          ))
+                      .toList(),
+                ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'التاريخ المرضي المفصّل',
+          subtitle: canEdit ? 'يحفظ بإصدار متزايد مع اسم المسجّل ووقته' : 'للقراءة فقط — يتطلب صلاحية تعديل طبية',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SmartTextField(label: 'تنبيهات ومخاطر', controller: _risk, kind: FieldKind.multiline, enabled: canEdit),
+              const SizedBox(height: 12),
+              SmartTextField(label: 'العمليات السابقة', controller: _surgical, kind: FieldKind.multiline, enabled: canEdit),
+              const SizedBox(height: 12),
+              SmartTextField(label: 'التاريخ العائلي', controller: _family, kind: FieldKind.multiline, enabled: canEdit),
+              const SizedBox(height: 12),
+              SmartTextField(label: 'التاريخ الاجتماعي', controller: _social, kind: FieldKind.multiline, enabled: canEdit),
+              if (canEdit) ...[
+                const SizedBox(height: 12),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      try {
+                        store.saveHistory(
+                          widget.patient.id,
+                          riskNote: _risk.text.trim(),
+                          surgical: _surgical.text.trim(),
+                          family: _family.text.trim(),
+                          social: _social.text.trim(),
+                        );
+                        showSnack(context, 'تم حفظ التاريخ المرضي');
+                      } catch (error) {
+                        showSnack(context, describeError(error), error: true);
+                      }
+                    },
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('حفظ التاريخ'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EncountersTab extends StatelessWidget {
+  const _EncountersTab({required this.patient});
+
+  final Patient patient;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final rows = store.encounters(patientId: patient.id);
+    return SectionCard(
+      title: 'الزيارات',
+      subtitle: '${rows.length} زيارة · المسودات غير معتمدة حتى التوقيع',
+      child: rows.isEmpty
+          ? const EmptyState(message: 'لا زيارات مسجلة', icon: Icons.event_note_outlined)
+          : DataGrid<Encounter>(
+              rows: rows,
+              pageSize: 10,
+              columns: [
+                GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => LtrText(DateFmt.date(e.visitAt))),
+                GridColumn(label: 'الطبيب', flex: 2, cell: (_, e) => Text(e.doctorName)),
+                GridColumn(label: 'سبب المراجعة', flex: 4, cell: (_, e) => Text(e.complaint, overflow: TextOverflow.ellipsis)),
+                GridColumn(
+                  label: 'الاعتماد',
+                  flex: 2,
+                  cell: (context, e) => e.isSigned
+                      ? const StatusChip('موقعة', tone: StatusTone.success, compact: true)
+                      : const StatusChip('مسودة', tone: StatusTone.pending, compact: true),
+                ),
+                GridColumn(
+                  label: 'إجراء',
+                  flex: 2,
+                  cell: (context, e) => e.isSigned
+                      ? (store.can('encounters', 'edit')
+                          ? TextButton(
+                              onPressed: () async {
+                                final reason = await askReason(
+                                  context,
+                                  title: 'تصحيح زيارة موقعة',
+                                  label: 'سبب التصحيح',
+                                  message: 'يبقى النص الأصلي محفوظاً؛ يُضاف التصحيح مؤرخاً ومسبباً ولا يستبدل الأصل.',
+                                  confirmLabel: 'حفظ التصحيح',
+                                );
+                                if (reason == null || !context.mounted) return;
+                                try {
+                                  store.amendEncounter(e.id, reason, store.effectiveNotes(e.id));
+                                  showSnack(context, 'تم تسجيل التصحيح');
+                                } catch (error) {
+                                  showSnack(context, describeError(error), error: true);
+                                }
+                              },
+                              child: const Text('تصحيح'),
+                            )
+                          : const Text('—'))
+                      : (store.can('encounters', 'sign')
+                          ? TextButton(
+                              onPressed: () async {
+                                final ok = await confirmAction(
+                                  context,
+                                  title: 'توقيع الزيارة',
+                                  message: 'التوقيع يعتمد الزيارة سريرياً ويمنع التعديل المباشر بعدها؛ أي تغيير لاحق يكون تصحيحاً مسبباً.',
+                                  confirmLabel: 'توقيع واعتماد',
+                                );
+                                if (!ok || !context.mounted) return;
+                                try {
+                                  store.signEncounter(e.id);
+                                  showSnack(context, 'تم توقيع الزيارة');
+                                } catch (error) {
+                                  showSnack(context, describeError(error), error: true);
+                                }
+                              },
+                              child: const Text('توقيع'),
+                            )
+                          : const Text('—')),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _AppointmentsTab extends StatelessWidget {
+  const _AppointmentsTab({required this.patient});
+
+  final Patient patient;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final rows = store.appointments(patientId: patient.id);
+    return SectionCard(
+      title: 'المواعيد',
+      subtitle: '${rows.length} موعد',
+      child: rows.isEmpty
+          ? const EmptyState(message: 'لا مواعيد لهذا المريض', icon: Icons.event_busy_outlined)
+          : Column(
+              children: rows
+                  .map((a) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.event_outlined),
+                        title: LtrText('${DateFmt.date(a.start)} ${DateFmt.time(a.start)} — ${a.chair}'),
+                        subtitle: Text(a.doctorName),
+                        trailing: Wrap(
+                          spacing: 6,
+                          children: [
+                            StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),
+                            StatusChip.commit(a.commitState),
+                          ],
+                        ),
+                      ))
+                  .toList(),
+            ),
+    );
+  }
+}
+
+class _FinanceTab extends StatelessWidget {
+  const _FinanceTab({required this.patient});
+
+  final Patient patient;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final rows = store.invoices(patientId: patient.id);
+    final outstanding = rows.fold<int>(0, (sum, i) => sum + (i.totalMinor - i.paidMinor));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCard(
+          title: 'الرصيد',
+          child: Row(
+            children: [
+              Text('المستحق على المريض: ', style: TextStyle(color: context.tokens.inkMuted)),
+              MoneyText(outstanding, currency: store.currency),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
+          title: 'الفواتير',
+          subtitle: '${rows.length} فاتورة',
+          child: rows.isEmpty
+              ? const EmptyState(message: 'لا فواتير لهذا المريض', icon: Icons.receipt_long_outlined)
+              : DataGrid<Invoice>(
+                  rows: rows,
+                  pageSize: 10,
+                  columns: [
+                    GridColumn(label: 'الرقم', flex: 2, cell: (_, i) => LtrText(i.no)),
+                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => LtrText(DateFmt.date(i.issuedAt))),
+                    GridColumn(label: 'الإجمالي', flex: 2, cell: (_, i) => MoneyText(i.totalMinor, currency: store.currency)),
+                    GridColumn(label: 'المدفوع', flex: 2, cell: (_, i) => MoneyText(i.paidMinor, currency: store.currency)),
+                    GridColumn(label: 'الحالة', flex: 2, cell: (_, i) => StatusChip(i.statusLabel, tone: i.status == 'paid' ? StatusTone.success : StatusTone.pending, compact: true)),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}

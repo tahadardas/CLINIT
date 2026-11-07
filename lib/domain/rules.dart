@@ -310,6 +310,10 @@ class PatientRules {
         _ => 'غير محدد',
       };
 
+  /// Age class is derived from the birth date, never stored and never a sex
+  /// value (REQ-PAT-002). 18 is the adult threshold used across the product.
+  static String ageGroup(int? age) => age == null ? 'غير محدد' : (age < 18 ? 'طفل' : 'بالغ');
+
   static String? validate({required String name, required String sex, String? birth, String? phone}) {
     if (name.trim().length < 3) return 'اسم المريض قصير جداً';
     if (!const ['male', 'female'].contains(sex)) return 'الجنس غير صالح';

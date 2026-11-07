@@ -339,6 +339,7 @@ class SmartTextField extends StatelessWidget {
     this.helper,
     this.error,
     this.hint,
+    this.onChanged,
     this.onSubmitted,
     this.suffix,
     this.maxLines,
@@ -355,6 +356,7 @@ class SmartTextField extends StatelessWidget {
   final String? helper;
   final String? error;
   final String? hint;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final Widget? suffix;
   final int? maxLines;
@@ -408,6 +410,7 @@ class SmartTextField extends StatelessWidget {
                 selection: TextSelection.collapsed(offset: western.length),
               );
             }
+            onChanged?.call(western);
           },
           onSubmitted: onSubmitted,
           decoration: InputDecoration(
@@ -608,33 +611,32 @@ class _DataGridState<T> extends State<DataGrid<T>> {
             ),
           ),
           const Divider(height: 1),
-          Flexible(
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: slice.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final row = slice[index];
-                final tooltip = widget.columns.first.tooltip?.call(row);
-                final cellRow = InkWell(
-                  onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(row),
-                  child: Container(
-                    constraints: BoxConstraints(minHeight: widget.rowHeight),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    color: index.isOdd ? t.canvas.withValues(alpha: 0.45) : t.card,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < widget.columns.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 12),
-                          Expanded(flex: widget.columns[i].flex, child: widget.columns[i].cell(context, row)),
-                        ],
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: slice.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final row = slice[index];
+              final tooltip = widget.columns.first.tooltip?.call(row);
+              final cellRow = InkWell(
+                onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(row),
+                child: Container(
+                  constraints: BoxConstraints(minHeight: widget.rowHeight),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  color: index.isOdd ? t.canvas.withValues(alpha: 0.45) : t.card,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < widget.columns.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 12),
+                        Expanded(flex: widget.columns[i].flex, child: widget.columns[i].cell(context, row)),
                       ],
-                    ),
+                    ],
                   ),
-                );
-                return tooltip == null || tooltip.isEmpty ? cellRow : Tooltip(message: tooltip, child: cellRow);
-              },
-            ),
+                ),
+              );
+              return tooltip == null || tooltip.isEmpty ? cellRow : Tooltip(message: tooltip, child: cellRow);
+            },
           ),
           const Divider(height: 1),
           Padding(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../screens/dashboard_page.dart';
+import '../screens/patients_page.dart';
 import '../storage/clinic_store.dart';
 
 typedef ClinicPageBuilder = Widget Function(BuildContext context);
@@ -43,6 +44,14 @@ final clinicRoutes = <ClinicRoute>[
     group: 'الرئيسية',
     builder: (_) => const DashboardPage(),
     badge: (c) => c.store.dashboardStats().waiting,
+  ),
+  ClinicRoute(
+    id: '/patients',
+    title: 'دليل المرضى',
+    icon: Icons.people_alt_outlined,
+    resource: 'patients',
+    group: 'العيادة',
+    builder: (_) => const PatientsPage(),
   ),
 ];
 

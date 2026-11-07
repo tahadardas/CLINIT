@@ -1,0 +1,160 @@
+import 'package:clinit/app.dart';
+import 'package:clinit/screens/home_shell.dart';
+import 'package:clinit/screens/patient_dossier_page.dart';
+import 'package:clinit/screens/patients_page.dart';
+import 'package:clinit/storage/clinic_store.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late TestEnv env;
+  AppController? controller;
+
+  setUp(() async {
+    env = await TestEnv.create();
+    controller = null;
+  });
+
+  tearDown(() async {
+    controller?.dispose();
+    await env.dispose();
+  });
+
+  AppController bind() => controller = AppController(store: env.store, autoStartSync: false);
+
+  Future<void> boot(WidgetTester tester, {Size size = const Size(1440, 1000)}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ClinicApp(controller: bind()));
+    await settle(tester);
+  }
+
+  Future<void> openPatients(WidgetTester tester) async {
+    controller!.openRoute('/patients');
+    await settle(tester);
+  }
+
+  Future<void> fill(WidgetTester tester, String label, String value) async {
+    await tester.enterText(find.widgetWithText(TextField, label), value);
+    await tester.pump();
+  }
+
+  group('دليل المرضى', () {
+    setUp(() async {
+      await env.configure();
+    });
+
+    testWidgets('قائمة التنقل تفتح الدليل والمالك يسجل مريضاً فيفتح ملفه', (tester) async {
+      await boot(tester);
+      expect(find.byType(HomeShell), findsOneWidget);
+
+      // The sidebar entry is permission-derived; tapping it exercises the route.
+      await tester.tap(find.text('دليل المرضى'));
+      await settle(tester);
+      expect(find.byType(PatientsPage), findsOneWidget);
+      expect(find.text('لا توجد ملفات مرضى بعد'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'مريض جديد'));
+      await settle(tester);
+      expect(find.text('تسجيل مريض جديد'), findsOneWidget);
+
+      await fill(tester, 'الاسم الكامل *', 'مريض اختباري جديد');
+      await fill(tester, 'الهاتف', '0933333333');
+      final submit = find.widgetWithText(FilledButton, 'تسجيل المريض');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await settle(tester);
+
+      expect(env.store.patients().length, 1);
+      expect(find.byType(PatientDossierPage), findsOneWidget);
+      expect(find.text('مريض اختباري جديد'), findsWidgets);
+    });
+
+    testWidgets('التسجيل يفحص التشابه قبل إنشاء ملف مكرر ولا يدمج الملفات', (tester) async {
+      env.store.addPatient(name: 'مريض مكرر', sex: 'male', phone: '0999999999');
+      await boot(tester);
+      await openPatients(tester);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'مريض جديد'));
+      await settle(tester);
+      await fill(tester, 'الاسم الكامل *', 'مريض مكرر');
+      await fill(tester, 'الهاتف', '0999999999');
+      final submit = find.widgetWithText(FilledButton, 'تسجيل المريض');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await settle(tester);
+
+      expect(find.text('ملفات مشابهة موجودة'), findsOneWidget);
+      expect(env.store.patients().length, 1);
+
+      await tester.tap(find.text('تسجيل ملف جديد رغم التشابه'));
+      await settle(tester);
+      expect(env.store.patients().length, 2);
+      expect(find.byType(PatientDossierPage), findsOneWidget);
+    });
+
+    testWidgets('ملف المالك يعرض التبويبات السريرية والمالية وتنبيه الحساسية', (tester) async {
+      env.store.addPatient(
+        name: 'مريض المالك',
+        sex: 'female',
+        phone: '0922222222',
+        birth: '1990-05-01',
+        allergies: 'بنسلين',
+      );
+      await boot(tester);
+      await openPatients(tester);
+
+      await tester.tap(find.text('مريض المالك'));
+      await settle(tester);
+
+      expect(find.byType(PatientDossierPage), findsOneWidget);
+      expect(find.text('التاريخ الطبي'), findsOneWidget);
+      expect(find.text('الزيارات'), findsOneWidget);
+      expect(find.text('المالية'), findsOneWidget);
+      expect(find.textContaining('تنبيه حساسية'), findsOneWidget);
+    });
+  });
+
+  group('نطاق الصلاحيات في ملف المريض', () {
+    // configureClinic hashes the owner password with PBKDF2, which yields through
+    // real timers; it must run in setUp (outside FakeAsync), never in the test body.
+    setUp(() async {
+      await env.configure();
+    });
+
+    testWidgets('الاستقبال لا يرى التاريخ الطبي ولا الزيارات ولا الملخص السريري', (tester) async {
+      env.store.addPatient(name: 'مريض الاستقبال', sex: 'male', phone: '0911111111', allergies: 'بنسلين');
+      final receptionist = (await tester.runAsync(() => env.store.createUser(
+            name: 'موظف استقبال',
+            role: 'receptionist',
+            password: TestEnv.password,
+          )))!;
+      await tester.runAsync(() => env.store.login(receptionist.id, TestEnv.password));
+      await boot(tester);
+      await openPatients(tester);
+
+      await tester.tap(find.text('مريض الاستقبال'));
+      await settle(tester);
+
+      expect(find.byType(PatientDossierPage), findsOneWidget);
+      expect(find.text('الملخص'), findsOneWidget);
+      expect(find.text('المواعيد'), findsOneWidget);
+      expect(find.text('المالية'), findsOneWidget);
+      expect(find.text('التاريخ الطبي'), findsNothing);
+      expect(find.text('الزيارات'), findsNothing);
+      expect(find.text('الملخص السريري'), findsNothing);
+      expect(find.textContaining('تنبيه حساسية'), findsNothing);
+    });
+  });
+}
+
+/// Bounded so an endless animation fails the test instead of hanging the suite.
+Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 8),
+    );

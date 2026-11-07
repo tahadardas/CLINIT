@@ -2,6 +2,7 @@ import 'package:clinit/app.dart';
 import 'package:clinit/domain/rules.dart';
 import 'package:clinit/screens/dashboard_page.dart';
 import 'package:clinit/screens/home_shell.dart';
+import 'package:clinit/screens/patients_page.dart';
 import 'package:clinit/screens/startup_pages.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:clinit/ui/routes.dart';
@@ -203,7 +204,18 @@ void main() {
       });
       await settle(tester);
 
+      // Revoking dashboard hides it; the shell falls back to the next permitted route.
       expect(find.byType(DashboardPage), findsNothing);
+      expect(find.byType(PatientsPage), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await signInAsOwner();
+        env.store.overridePermission(receptionist.id, 'patients', 'view', false);
+        await env.store.login(receptionist.id, TestEnv.password);
+      });
+      await settle(tester);
+
+      expect(find.byType(PatientsPage), findsNothing);
       expect(find.text('لا توجد شاشات مصرح بها'), findsOneWidget);
     });
   });

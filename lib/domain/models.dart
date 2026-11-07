@@ -95,6 +95,7 @@ class Patient {
   final int version;
 
   int? get age => PatientRules.ageFrom(birth);
+  String get ageGroup => PatientRules.ageGroup(age);
   String get sexLabel => PatientRules.sexLabel(sex);
   String get initial => name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
 

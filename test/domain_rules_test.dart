@@ -38,4 +38,15 @@ void main(){
     expect(AppointmentRules.overlaps(a,b,a.add(const Duration(minutes:30)),b.add(const Duration(hours:1))),true);
     expect(AppointmentRules.overlaps(a,b,b,b.add(const Duration(minutes:30))),false);
   });
+  test('Age class derives from birth and never from sex',(){
+    expect(PatientRules.ageGroup(PatientRules.ageFrom('2020-01-01')),'طفل');
+    expect(PatientRules.ageGroup(PatientRules.ageFrom('2000-01-01')),'بالغ');
+    expect(PatientRules.ageGroup(null),'غير محدد');
+    expect(PatientRules.ageFrom('1890-01-01'),null);
+    expect(PatientRules.sexLabel('male'),'ذكر');
+    expect(PatientRules.validate(name:'ع',sex:'male'),isNotNull);
+    expect(PatientRules.validate(name:'علي',sex:'male'),null);
+    expect(PatientRules.validate(name:'علي أحمد',sex:'child'),isNotNull);
+    expect(PatientRules.validate(name:'علي أحمد',sex:'male',birth:'2020-01-01'),null);
+  });
 }
