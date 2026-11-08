@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../screens/billing_page.dart';
+import '../screens/backup_page.dart';
 import '../screens/dashboard_page.dart';
 import '../screens/dental_page.dart';
 import '../screens/devices_page.dart';
@@ -142,6 +143,14 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'licensing',
     group: 'الإدارة',
     builder: (_) => const LicensingPage(),
+  ),
+  ClinicRoute(
+    id: '/backup',
+    title: 'النسخ والاستعادة',
+    icon: Icons.backup_outlined,
+    resource: 'backup',
+    group: 'الإدارة',
+    builder: (_) => const BackupPage(),
   ),
 ];
 
