@@ -432,6 +432,7 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
   late DateTime _date;
   TimeOfDay _start = const TimeOfDay(hour: 9, minute: 0);
   int _duration = 30;
+  int _repeatWeeks = 0;
   String? _error;
   bool _busy = false;
 
@@ -464,6 +465,7 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
         start: start,
         end: end,
         reason: _reason.text.trim(),
+        repeatWeeks: _repeatWeeks,
       );
       if (!mounted) return;
       showSnack(context, 'تم حجز الموعد');
@@ -569,6 +571,19 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
                 value: _duration,
                 items: [15, 20, 30, 45, 60, 90, 120].map((m) => DropdownMenuItem(value: m, child: Text('$m'))).toList(),
                 onChanged: (v) => setState(() => _duration = v ?? 30),
+              ),
+              const SizedBox(height: 12),
+              SmartSelect<int>(
+                label: 'التكرار الدوري (جدولة متكررة)',
+                value: _repeatWeeks,
+                items: const [
+                  DropdownMenuItem(value: 0, child: Text('لا يتكرر (موعد واحد)')),
+                  DropdownMenuItem(value: 1, child: Text('يتكرر أسبوعياً (موعدان)')),
+                  DropdownMenuItem(value: 2, child: Text('يتكرر لـ 3 أسابيع (3 مواعيد)')),
+                  DropdownMenuItem(value: 3, child: Text('يتكرر لـ 4 أسابيع (4 مواعيد)')),
+                  DropdownMenuItem(value: 4, child: Text('يتكرر لـ 5 أسابيع (5 مواعيد)')),
+                ],
+                onChanged: (v) => setState(() => _repeatWeeks = v ?? 0),
               ),
               const SizedBox(height: 12),
               SmartTextField(label: 'سبب الزيارة', controller: _reason, enabled: !_busy),

@@ -263,6 +263,26 @@ class _UserDetailDialogState extends State<_UserDetailDialog> {
                       icon: const Icon(Icons.lock_reset, size: 18),
                       label: const Text('إعادة كلمة المرور'),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final ok = await confirmAction(
+                          context,
+                          title: 'إنهاء الجلسة النشطة',
+                          message: 'سيتم إنهاء الجلسة النشطة للمستخدم فوراً وإلزامه بتسجيل الدخول مجدداً.',
+                          confirmLabel: 'إنهاء الجلسة',
+                          destructive: true,
+                        );
+                        if (!ok || !context.mounted) return;
+                        try {
+                          store.terminateUserSession(user.id);
+                          showSnack(context, 'تم إنهاء جلسة ${user.name}');
+                        } catch (e) {
+                          showSnack(context, describeError(e), error: true);
+                        }
+                      },
+                      icon: const Icon(Icons.logout, size: 18),
+                      label: const Text('إنهاء الجلسة'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),

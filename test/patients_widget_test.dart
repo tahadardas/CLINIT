@@ -117,6 +117,68 @@ void main() {
       expect(find.text('المالية'), findsOneWidget);
       expect(find.textContaining('تنبيه حساسية'), findsOneWidget);
     });
+
+    testWidgets('تسجيل مريض باسم لاتيني وشهرة وتوثيق حساسية ثلاثية الحالة', (tester) async {
+      await boot(tester);
+      await openPatients(tester);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'مريض جديد'));
+      await settle(tester);
+
+      await fill(tester, 'الاسم الكامل *', 'سامي يوسف');
+      await fill(tester, 'الاسم باللاتينية', 'Sami Youssef');
+      await fill(tester, 'الاسم المستعار أو الشهرة', 'أبو النور');
+      await fill(tester, 'الهاتف', '0944444444');
+      final submit = find.widgetWithText(FilledButton, 'تسجيل المريض');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await settle(tester);
+
+      expect(find.byType(PatientDossierPage), findsOneWidget);
+      expect(find.text('Sami Youssef'), findsWidgets);
+      expect(find.text('أبو النور'), findsWidgets);
+
+      // Open Medical History tab
+      await tester.tap(find.text('التاريخ الطبي'));
+      await settle(tester);
+
+      // Add allergy with tri-state status and date
+      await tester.tap(find.widgetWithText(TextButton, 'إضافة').first);
+      await settle(tester);
+      expect(find.text('إضافة حساسية'), findsOneWidget);
+      await fill(tester, 'المادة المسببة للحساسية *', 'بنسلين');
+      await fill(tester, 'التفاعل والأعراض', 'طفح جلدي');
+      await fill(tester, 'تاريخ التوثيق أو الظهور', '2023-01-15');
+      await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
+      await settle(tester);
+
+      expect(find.text('بنسلين'), findsOneWidget);
+      expect(find.textContaining('طفح جلدي'), findsOneWidget);
+      expect(find.textContaining('2023-01-15'), findsOneWidget);
+    });
+
+    testWidgets('البحث في دليل المرضى يطابق الاسم باللاتينية واللقب', (tester) async {
+      env.store.addPatient(
+        name: 'كريم أحمد',
+        latinName: 'Karim Ahmed',
+        alias: 'أبو علي',
+        sex: 'male',
+        phone: '0955555555',
+      );
+      await boot(tester);
+      await openPatients(tester);
+
+      expect(find.text('كريم أحمد'), findsOneWidget);
+      expect(find.textContaining('Karim Ahmed'), findsOneWidget);
+
+      await fill(tester, 'بحث', 'Karim');
+      await settle(tester);
+      expect(find.text('كريم أحمد'), findsOneWidget);
+
+      await fill(tester, 'بحث', 'أبو علي');
+      await settle(tester);
+      expect(find.text('كريم أحمد'), findsOneWidget);
+    });
   });
 
   group('نطاق الصلاحيات في ملف المريض', () {

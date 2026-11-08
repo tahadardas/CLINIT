@@ -12,11 +12,12 @@ extension ClinicStoreClinical on ClinicStore {
     );
     var list = rows.map(Patient.fromRow).toList();
     if (search.trim().isNotEmpty) {
-      list = list.where((p) => ArabicSearch.matches(search, [p.name, p.mrn, p.phone, p.nationalId])).toList();
+      list = list.where((p) => ArabicSearch.matches(search, [p.name, p.latinName, p.alias, p.mrn, p.phone, p.nationalId])).toList();
     }
     if (!seesClinical) {
       list = list.map((p) => Patient(
-            id: p.id, mrn: p.mrn, name: p.name, sex: p.sex, birth: p.birth, phone: p.phone,
+            id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
+            sex: p.sex, birth: p.birth, phone: p.phone,
             email: p.email, address: p.address, nationalId: p.nationalId, occupation: p.occupation,
             emergencyName: p.emergencyName, emergencyPhone: p.emergencyPhone, bloodType: '',
             allergies: '', history: '', notes: '', active: p.active,
@@ -33,7 +34,8 @@ extension ClinicStoreClinical on ClinicStore {
     final p = Patient.fromRow(rows.first);
     if (seesClinical) return p;
     return Patient(
-      id: p.id, mrn: p.mrn, name: p.name, sex: p.sex, birth: p.birth, phone: p.phone,
+      id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
+      sex: p.sex, birth: p.birth, phone: p.phone,
       email: p.email, address: p.address, nationalId: p.nationalId, occupation: p.occupation,
       emergencyName: p.emergencyName, emergencyPhone: p.emergencyPhone, bloodType: '',
       allergies: '', history: '', notes: '', active: p.active,
@@ -42,19 +44,22 @@ extension ClinicStoreClinical on ClinicStore {
   }
 
   /// Preflight duplicate search before registration.
-  List<Patient> duplicateCandidates({required String name, String phone = '', String birth = ''}) {
+  List<Patient> duplicateCandidates({required String name, String phone = '', String birth = '', String latinName = ''}) {
     require('patients', 'view');
     final normalized = ArabicSearch.normalize(name);
     return database.query('SELECT * FROM patients').map(Patient.fromRow).where((p) {
       final sameName = ArabicSearch.normalize(p.name) == normalized;
+      final sameLatin = latinName.isNotEmpty && p.latinName.isNotEmpty && p.latinName.toLowerCase() == latinName.toLowerCase();
       final samePhone = phone.isNotEmpty && p.phone.isNotEmpty && p.phone == phone;
       final sameBirth = birth.isNotEmpty && p.birth == birth;
-      return (sameName && (sameBirth || samePhone)) || (samePhone && sameName);
+      return (sameName && (sameBirth || samePhone)) || (samePhone && (sameName || sameLatin));
     }).toList();
   }
 
   Patient addPatient({
     required String name,
+    String latinName = '',
+    String alias = '',
     required String sex,
     String birth = '',
     String phone = '',
@@ -80,10 +85,10 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       final mrn = documentNumber('MRN', nextDocumentSerial('patients', 'mrn', 'MRN'));
       database.execute(
-        'INSERT INTO patients(id,mrn,name,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version) '
-        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)',
+        'INSERT INTO patients(id,mrn,name,latin_name,alias,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version) '
+        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)',
         [
-          id, mrn, name.trim(), ArabicSearch.normalize(name), sex, birth, phone,
+          id, mrn, name.trim(), latinName.trim(), alias.trim(), ArabicSearch.normalize(name), sex, birth, phone,
           email, address, nationalId, occupation, emergencyName, emergencyPhone,
           seesClinical ? bloodType : '', allergies, history, notes, now, now,
         ],
@@ -109,7 +114,7 @@ extension ClinicStoreClinical on ClinicStore {
   void updatePatient(String id, Map<String, Object?> fields) {
     require('patients', 'edit');
     const allowed = {
-      'name', 'sex', 'birth', 'phone', 'email', 'address', 'national_id', 'occupation',
+      'name', 'latin_name', 'alias', 'sex', 'birth', 'phone', 'email', 'address', 'national_id', 'occupation',
       'emergency_name', 'emergency_phone', 'blood_type', 'allergies', 'history', 'notes', 'active',
     };
     final clinical = {'blood_type', 'allergies', 'history'};
@@ -157,17 +162,17 @@ extension ClinicStoreClinical on ClinicStore {
     return database.query('SELECT * FROM patient_allergies WHERE patient_id=? AND active=1 ORDER BY created_at DESC', [patientId]);
   }
 
-  void addAllergy(String patientId, String substance, {String reaction = '', String severity = '', String status = 'yes'}) {
+  void addAllergy(String patientId, String substance, {String reaction = '', String severity = '', String status = 'yes', String sourceDate = ''}) {
     require('encounters', 'create');
     if (substance.trim().isEmpty) throw ArgumentError('المادة المسببة للحساسية مطلوبة');
     if (!const ['yes', 'no', 'unknown'].contains(status)) throw ArgumentError('حالة الحساسية غير صالحة');
     database.transaction(() {
       final id = newId;
       database.execute(
-        'INSERT INTO patient_allergies(id,patient_id,substance,reaction,severity,status,recorded_by,created_at,active) VALUES(?,?,?,?,?,?,?,?,1)',
-        [id, patientId, substance.trim(), reaction, severity, status, currentUserId, now],
+        'INSERT INTO patient_allergies(id,patient_id,substance,reaction,severity,status,recorded_by,created_at,active,source_date) VALUES(?,?,?,?,?,?,?,?,1,?)',
+        [id, patientId, substance.trim(), reaction, severity, status, currentUserId, now, sourceDate],
       );
-      audit('patient.allergy', id, details: 'patient=$patientId');
+      audit('patient.allergy', id, details: 'patient=$patientId status=$status');
       _refreshAllergySummary(patientId);
     });
     updated();
@@ -196,16 +201,17 @@ extension ClinicStoreClinical on ClinicStore {
     return database.query('SELECT * FROM patient_conditions WHERE patient_id=? ORDER BY created_at DESC', [patientId]);
   }
 
-  void addCondition(String patientId, String name, {String status = 'active', String onset = '', String notes = ''}) {
+  void addCondition(String patientId, String name, {String status = 'active', String onset = '', String notes = '', String sourceDate = ''}) {
     require('encounters', 'create');
     if (name.trim().isEmpty) throw ArgumentError('اسم الحالة مطلوب');
+    if (!const ['active', 'inactive', 'unknown'].contains(status)) throw ArgumentError('حالة المرض غير صالحة');
     database.transaction(() {
       final id = newId;
       database.execute(
-        'INSERT INTO patient_conditions(id,patient_id,name,status,onset,notes,recorded_by,created_at) VALUES(?,?,?,?,?,?,?,?)',
-        [id, patientId, name.trim(), status, onset, notes, currentUserId, now],
+        'INSERT INTO patient_conditions(id,patient_id,name,status,onset,notes,recorded_by,created_at,source_date) VALUES(?,?,?,?,?,?,?,?,?)',
+        [id, patientId, name.trim(), status, onset, notes, currentUserId, now, sourceDate],
       );
-      audit('patient.condition', id);
+      audit('patient.condition', id, details: 'status=$status');
     });
     updated();
   }
@@ -319,6 +325,7 @@ extension ClinicStoreClinical on ClinicStore {
     required DateTime end,
     String reason = '',
     String notes = '',
+    int repeatWeeks = 0,
   }) {
     require('appointments', 'create');
     if (!start.isBefore(end)) throw ArgumentError('نهاية الموعد يجب أن تأتي بعد بدايته');
@@ -343,9 +350,46 @@ extension ClinicStoreClinical on ClinicStore {
         'start_at': start.toUtc().toIso8601String(), 'end_at': end.toUtc().toIso8601String(),
         'status': 'scheduled', 'reason': reason, 'notes': notes, 'version': 1,
       });
+
+      for (var w = 1; w <= repeatWeeks; w++) {
+        final recStart = start.add(Duration(days: 7 * w));
+        final recEnd = end.add(Duration(days: 7 * w));
+        final recConflicts = conflictingAppointments(doctorId: doctorId, chair: chair, start: recStart, end: recEnd);
+        if (recConflicts.isEmpty) {
+          final recId = newId;
+          final recReason = reason.isEmpty ? 'متابعة دورية' : '$reason (متابعة $w)';
+          database.execute(
+            'INSERT INTO appointments(id,patient_id,doctor_id,chair,start_at,end_at,status,commit_state,reason,notes,created_by,created_at,updated_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)',
+            [recId, patientId, doctorId, chair, recStart.toUtc().toIso8601String(), recEnd.toUtc().toIso8601String(), 'scheduled', commit, recReason, notes, currentUserId, now, now],
+          );
+          enqueueOperation(entity: 'appointment', entityId: recId, action: 'insert', baseVersion: 1, payload: {
+            'id': recId, 'patient_id': patientId, 'doctor_id': doctorId, 'chair': chair,
+            'start_at': recStart.toUtc().toIso8601String(), 'end_at': recEnd.toUtc().toIso8601String(),
+            'status': 'scheduled', 'reason': recReason, 'notes': notes, 'version': 1,
+          });
+        }
+      }
     });
     updated();
     return appointmentById(id)!;
+  }
+
+  void checkInWithUrgency(String appointmentId, {String urgency = 'normal'}) {
+    require('appointments', 'edit');
+    if (!const ['normal', 'priority', 'urgent'].contains(urgency)) throw ArgumentError('درجة أولوية غير صالحة');
+    database.transaction(() {
+      database.execute(
+        "UPDATE appointments SET status='arrived',version=version+1,updated_at=? WHERE id=?",
+        [now, appointmentId],
+      );
+      database.execute(
+        "INSERT INTO waiting_queue(id,appointment_id,arrived_at,urgency,status) VALUES(?,?,?,?,'waiting') "
+        'ON CONFLICT(appointment_id) DO UPDATE SET arrived_at=excluded.arrived_at,urgency=excluded.urgency,status=excluded.status',
+        [newId, appointmentId, now, urgency],
+      );
+      audit('appointment.checkin', appointmentId, details: 'urgency=$urgency');
+    });
+    updated();
   }
 
   void updateAppointmentStatus(String id, String status) {
@@ -420,13 +464,17 @@ extension ClinicStoreClinical on ClinicStore {
     return database.query(
       "SELECT w.*,p.name AS patient_name,a.chair,a.start_at,u.name AS doctor_name FROM waiting_queue w "
       'JOIN appointments a ON a.id=w.appointment_id JOIN patients p ON p.id=a.patient_id '
-      "LEFT JOIN users u ON u.id=a.doctor_id WHERE w.status IN ('waiting','called') ORDER BY w.arrived_at",
+      "LEFT JOIN users u ON u.id=a.doctor_id WHERE w.status IN ('waiting','called') "
+      "ORDER BY CASE w.urgency WHEN 'urgent' THEN 0 WHEN 'priority' THEN 1 ELSE 2 END, w.arrived_at",
     );
   }
 
   void callNextPatient() {
     require('appointments', 'edit');
-    final rows = database.query("SELECT id,appointment_id FROM waiting_queue WHERE status='waiting' ORDER BY arrived_at LIMIT 1");
+    final rows = database.query(
+      "SELECT id,appointment_id FROM waiting_queue WHERE status='waiting' "
+      "ORDER BY CASE urgency WHEN 'urgent' THEN 0 WHEN 'priority' THEN 1 ELSE 2 END, arrived_at LIMIT 1",
+    );
     if (rows.isEmpty) throw StateError('لا يوجد مرضى في الانتظار');
     database.transaction(() {
       database.execute("UPDATE waiting_queue SET status='called',called_at=? WHERE id=?", [now, rows.first['id']]);
@@ -674,24 +722,56 @@ extension ClinicStoreClinical on ClinicStore {
     String status = 'planned',
     int priceMinor = 0,
     String notes = '',
+    String encounterId = '',
+    String attachmentId = '',
+  }) {
+    addProcedures(
+      patientId: patientId,
+      teeth: [tooth],
+      surface: surface,
+      procedureName: procedureName,
+      status: status,
+      priceMinor: priceMinor,
+      notes: notes,
+      encounterId: encounterId,
+      attachmentId: attachmentId,
+    );
+  }
+
+  void addProcedures({
+    required String patientId,
+    required List<int> teeth,
+    required String surface,
+    required String procedureName,
+    String status = 'planned',
+    int priceMinor = 0,
+    String notes = '',
+    String encounterId = '',
+    String attachmentId = '',
   }) {
     require('dental', 'edit');
-    if (!DentalRules.valid(tooth)) throw ArgumentError('رقم سن غير صالح');
+    if (teeth.isEmpty) throw ArgumentError('يجب تحديد سن واحد على الأقل');
+    for (final t in teeth) {
+      if (!DentalRules.valid(t)) throw ArgumentError('رقم سن غير صالح ($t)');
+    }
     if (procedureName.trim().isEmpty) throw ArgumentError('اسم الإجراء مطلوب');
     if (!const ['planned', 'in_progress', 'completed', 'cancelled'].contains(status)) throw ArgumentError('حالة غير صالحة');
     if (priceMinor < 0) throw ArgumentError('السعر لا يمكن أن يكون سالباً');
-    final id = newId;
     database.transaction(() {
-      database.execute(
-        'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-        [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, now],
-      );
-      audit('dental.procedure', id, details: 'tooth=$tooth status=$status');
-      enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'insert', payload: {
-        'id': id, 'patient_id': patientId, 'tooth': tooth, 'surface': surface,
-        'procedure_name': procedureName.trim(), 'status': status, 'price_minor': priceMinor,
-        'doctor_id': currentUserId, 'created_at': now, 'notes': notes,
-      });
+      for (final tooth in teeth) {
+        final id = newId;
+        database.execute(
+          'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,encounter_id,attachment_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, encounterId, attachmentId, now],
+        );
+        audit('dental.procedure', id, details: 'tooth=$tooth status=$status encounter=$encounterId');
+        enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'insert', payload: {
+          'id': id, 'patient_id': patientId, 'tooth': tooth, 'surface': surface,
+          'procedure_name': procedureName.trim(), 'status': status, 'price_minor': priceMinor,
+          'doctor_id': currentUserId, 'created_at': now, 'notes': notes,
+          'encounter_id': encounterId, 'attachment_id': attachmentId,
+        });
+      }
     });
     updated();
   }
@@ -718,5 +798,61 @@ extension ClinicStoreClinical on ClinicStore {
       plannedMinor: rows.where((p) => p.status == 'planned' || p.status == 'in_progress').fold(0, (s, p) => s + p.priceMinor),
       completedMinor: rows.where((p) => p.status == 'completed').fold(0, (s, p) => s + p.priceMinor),
     );
+  }
+
+  // ------------------------------------------------------------------ referrals & clinical reports (REQ-PAT-012)
+
+  List<ClinicalReferral> referrals({String? patientId}) {
+    require('prescriptions', 'view');
+    final rows = database.query(
+      'SELECT r.*,p.name AS patient_name,u.name AS doctor_name FROM clinical_referrals r '
+      'JOIN patients p ON p.id=r.patient_id LEFT JOIN users u ON u.id=r.doctor_id '
+      '${patientId == null ? '' : 'WHERE r.patient_id=? '}ORDER BY r.created_at DESC',
+      patientId == null ? const [] : [patientId],
+    );
+    return rows.map(ClinicalReferral.fromRow).toList();
+  }
+
+  ClinicalReferral addReferral({
+    required String patientId,
+    required String specialty,
+    required String destination,
+    required String reason,
+    String encounterId = '',
+    String notes = '',
+  }) {
+    require('prescriptions', 'create');
+    if (specialty.trim().isEmpty) throw ArgumentError('التخصص مطلوب');
+    if (destination.trim().isEmpty) throw ArgumentError('الجهة المحال إليها مطلوبة');
+    if (reason.trim().length < 3) throw ArgumentError('سبب الإحالة مطلوب');
+    final id = newId;
+    database.transaction(() {
+      database.execute(
+        "INSERT INTO clinical_referrals(id,patient_id,encounter_id,doctor_id,specialty,destination,reason,notes,status,created_at,version) VALUES(?,?,?,?,?,?,?,?,'draft',?,1)",
+        [id, patientId, encounterId, currentUserId, specialty.trim(), destination.trim(), reason.trim(), notes.trim(), now],
+      );
+      audit('referral.create', id, details: 'destination=$destination');
+      enqueueOperation(entity: 'referral', entityId: id, action: 'insert', baseVersion: 1, payload: {
+        'id': id, 'patient_id': patientId, 'specialty': specialty, 'destination': destination,
+      });
+    });
+    updated();
+    return referrals(patientId: patientId).firstWhere((r) => r.id == id);
+  }
+
+  void signReferral(String id) {
+    require('prescriptions', 'sign');
+    final rows = database.query('SELECT * FROM clinical_referrals WHERE id=?', [id]);
+    if (rows.isEmpty) throw StateError('الإحالة غير موجودة');
+    if (rows.first['status'] == 'signed') throw StateError('الإحالة معتمدة وموقعة مسبقاً');
+    database.transaction(() {
+      database.execute(
+        "UPDATE clinical_referrals SET status='signed',signed_at=?,doctor_id=?,version=version+1 WHERE id=?",
+        [now, currentUserId, id],
+      );
+      audit('referral.sign', id);
+      enqueueOperation(entity: 'referral', entityId: id, action: 'update', payload: {'id': id, 'status': 'signed', 'signed_at': now});
+    });
+    updated();
   }
 }

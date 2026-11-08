@@ -89,6 +89,42 @@ void main() {
       expect(findings.first.tooth, 36);
       expect(findings.first.condition, 'caries');
     });
+
+    testWidgets('تخطيط إجراء علاجي متعدد الأسنان مع ربط الزيارة السريرية', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض الإجراءات المتعددة', sex: 'male', phone: '0971111111');
+      env.store.addEncounter(
+        patientId: patient.id,
+        complaint: 'ألم في القواطع العلوية',
+        notes: 'فحص سريري يظهر التهاب لثة خفيف',
+      );
+      await boot(tester);
+      await openRoute(tester, '/dental');
+
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), 'مريض الإجراءات المتعددة');
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.text('مريض الإجراءات المتعددة').last);
+      await settle(tester);
+
+      await tester.tap(find.widgetWithText(TextButton, 'إضافة'));
+      await settle(tester);
+      expect(find.text('إجراء علاجي جديد'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'أرقام الأسنان (FDI) — فردي أو مفصول بفواصل *'), '11, 12, 13');
+      await tester.enterText(find.widgetWithText(TextField, 'اسم الإجراء *'), 'تنظيف وتقليح');
+      await tester.enterText(find.widgetWithText(TextField, 'التكلفة لكل سن (USD)'), '30');
+
+      final submit = find.widgetWithText(FilledButton, 'حفظ الإجراء');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await settle(tester);
+
+      final procs = env.store.procedures(patient.id);
+      expect(procs.length, 3);
+      expect(procs.map((p) => p.tooth).toSet(), {11, 12, 13});
+      expect(procs.every((p) => p.procedureName == 'تنظيف وتقليح'), isTrue);
+      expect(procs.every((p) => p.priceMinor == 3000), isTrue);
+    });
   });
 }
 

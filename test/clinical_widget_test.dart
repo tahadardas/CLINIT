@@ -155,6 +155,54 @@ void main() {
       expect(items.first['medication'], 'أموكسيسيلين');
     });
   });
+
+  group('الإحالات والتقارير الطبية', () {
+    testWidgets('إنشاء إحالة طبية وتوقيعها من الطبيب واعتمادها رسمياً', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض الإحالة', sex: 'female', phone: '0933333333');
+      await boot(tester);
+      await openRoute(tester, '/prescriptions');
+
+      // Switch to Referrals tab
+      await tester.tap(find.text('الإحالات والتقارير الطبية'));
+      await settle(tester);
+
+      expect(find.text('سجل الإحالات والتقارير'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'إحالة جديدة'));
+      await settle(tester);
+      expect(find.text('إحالة طبية جديدة'), findsOneWidget);
+
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض'), 'مريض الإحالة');
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.text('مريض الإحالة').last);
+      await settle(tester);
+
+      await tester.enterText(find.widgetWithText(TextField, 'الجهة المحال إليها (مستشفى / مركز) *'), 'مستشفى المواساة الجامعي');
+      await tester.enterText(find.widgetWithText(TextField, 'التخصص الطبي المطلوب'), 'جراحة وجه وفكين');
+      await tester.enterText(find.widgetWithText(TextField, 'سبب الإحالة والتشخيص *'), 'اشتباه كيس فكي يحتاج استئصال جراحي');
+      await tester.enterText(find.widgetWithText(TextField, 'ملاحظات وتوصيات إضافية'), 'يرجى إجراء تصوير طبقي محوري CBCT');
+
+      final submit = find.widgetWithText(FilledButton, 'إنشاء الإحالة');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await settle(tester);
+
+      final refs = env.store.referrals(patientId: patient.id);
+      expect(refs.length, 1);
+      expect(refs.first.destination, 'مستشفى المواساة الجامعي');
+      expect(refs.first.status, 'draft');
+
+      // Sign referral
+      await tester.tap(find.byTooltip('اعتماد وتوقيع'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'اعتماد وتوقيع'));
+      await settle(tester);
+
+      final signedRefs = env.store.referrals(patientId: patient.id);
+      expect(signedRefs.first.status, 'signed');
+      expect(signedRefs.first.signedAt, isNotNull);
+    });
+  });
 }
 
 Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(

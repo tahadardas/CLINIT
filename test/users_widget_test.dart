@@ -75,6 +75,26 @@ void main() {
       env.store.setUserActive(user.id, true);
       expect(env.store.userById(user.id)!.active, isTrue);
     });
+
+    testWidgets('إنهاء جلسة مستخدم نشطة يفرغ جلساته ويسجل ذلك في التدقيق', (tester) async {
+      final user = (await tester.runAsync(() => env.store.createUser(name: 'طبيب للمناوبة', role: 'doctor', password: 'TestPass#2026')))!;
+      await boot(tester);
+      await openRoute(tester, '/users');
+
+      await tester.tap(find.text('طبيب للمناوبة').last);
+      await settle(tester);
+
+      expect(find.widgetWithText(OutlinedButton, 'إنهاء الجلسة'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'إنهاء الجلسة'));
+      await settle(tester);
+
+      expect(find.text('إنهاء الجلسة النشطة'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'إنهاء الجلسة'));
+      await settle(tester);
+
+      final auditLogs = env.store.auditEvents();
+      expect(auditLogs.any((a) => a.event == 'session.terminate' && a.targetId == user.id), isTrue);
+    });
   });
 }
 

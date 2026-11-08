@@ -120,6 +120,8 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   String _currency = 'USD';
+  String _specialty = 'dental';
+  String _backupPolicy = 'daily_encrypted';
   bool _busy = false;
   String? _error;
   bool _obscure = true;
@@ -163,6 +165,8 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
         currency: _currency,
         phone: _phone.text.trim(),
         address: _address.text.trim(),
+        specialty: _specialty,
+        backupPolicy: _backupPolicy,
       );
       _password.clear();
       _confirm.clear();
@@ -187,6 +191,29 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
           children: [
             SmartTextField(label: 'اسم العيادة', controller: _clinic, required: true, hint: 'عيادة النور التخصصية'),
             SmartTextField(label: 'اسم الطبيب المالك', controller: _owner, required: true),
+            SmartSelect<String>(
+              label: 'التخصص الطبي الرئيسي',
+              value: _specialty,
+              required: true,
+              items: const [
+                DropdownMenuItem(value: 'dental', child: Text('طب وجراحة الأسنان (Dental)')),
+                DropdownMenuItem(value: 'general', child: Text('طب عام وممارس عام (General Practice)')),
+                DropdownMenuItem(value: 'pediatric', child: Text('طب الأطفال (Pediatrics)')),
+                DropdownMenuItem(value: 'dermatology', child: Text('الجلدية والتجميل (Dermatology)')),
+              ],
+              onChanged: (v) => setState(() => _specialty = v ?? 'dental'),
+            ),
+            SmartSelect<String>(
+              label: 'سياسة النسخ الاحتياطي',
+              value: _backupPolicy,
+              required: true,
+              items: const [
+                DropdownMenuItem(value: 'daily_encrypted', child: Text('يومي مشفر (موصى به)')),
+                DropdownMenuItem(value: 'weekly_encrypted', child: Text('أسبوعي مشفر')),
+                DropdownMenuItem(value: 'manual_only', child: Text('يدوي فقط عند الطلب')),
+              ],
+              onChanged: (v) => setState(() => _backupPolicy = v ?? 'daily_encrypted'),
+            ),
             SmartTextField(label: 'هاتف العيادة', controller: _phone, kind: FieldKind.phone),
             SmartSelect<String>(
               label: 'العملة',

@@ -54,6 +54,8 @@ class Patient {
     required this.id,
     required this.mrn,
     required this.name,
+    this.latinName = '',
+    this.alias = '',
     required this.sex,
     required this.birth,
     required this.phone,
@@ -76,6 +78,8 @@ class Patient {
   final String id;
   final String mrn;
   final String name;
+  final String latinName;
+  final String alias;
   final String sex;
   final String birth;
   final String phone;
@@ -103,6 +107,8 @@ class Patient {
         id: _str(r['id']),
         mrn: _str(r['mrn']),
         name: _str(r['name']),
+        latinName: _str(r['latin_name']),
+        alias: _str(r['alias']),
         sex: _str(r['sex']),
         birth: _str(r['birth']),
         phone: _str(r['phone']),
@@ -289,6 +295,8 @@ class DentalProcedure {
     required this.plannedAt,
     required this.completedAt,
     required this.notes,
+    this.encounterId = '',
+    this.attachmentId = '',
   });
 
   final String id;
@@ -302,6 +310,8 @@ class DentalProcedure {
   final DateTime plannedAt;
   final DateTime? completedAt;
   final String notes;
+  final String encounterId;
+  final String attachmentId;
 
   String get statusLabel => switch (status) {
         'planned' => 'مخطط',
@@ -323,6 +333,68 @@ class DentalProcedure {
         plannedAt: _dtReq(r['planned_at'] ?? r['created_at']),
         completedAt: _dt(r['completed_at']),
         notes: _str(r['notes']),
+        encounterId: _str(r['encounter_id']),
+        attachmentId: _str(r['attachment_id']),
+      );
+}
+
+class ClinicalReferral {
+  const ClinicalReferral({
+    required this.id,
+    required this.patientId,
+    this.patientName = '',
+    this.encounterId = '',
+    required this.doctorId,
+    this.doctorName = '',
+    required this.specialty,
+    required this.destination,
+    required this.reason,
+    this.notes = '',
+    required this.status,
+    this.signedAt,
+    required this.createdAt,
+    this.version = 1,
+  });
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String encounterId;
+  final String doctorId;
+  final String doctorName;
+  final String specialty;
+  final String destination;
+  final String reason;
+  final String notes;
+  final String status;
+  final DateTime? signedAt;
+  final DateTime createdAt;
+  final int version;
+
+  bool get isSigned => status == 'signed';
+
+  String get statusLabel => switch (status) {
+        'draft' => 'مسودة',
+        'signed' => 'معتمد وموقع',
+        'cancelled' => 'ملغي',
+        _ => status,
+      };
+
+  factory ClinicalReferral.fromRow(Map<String, Object?> r) => ClinicalReferral(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        patientName: _str(r['patient_name']),
+        encounterId: _str(r['encounter_id']),
+        doctorId: _str(r['doctor_id']),
+        doctorName: _str(r['doctor_name']),
+        specialty: _str(r['specialty']),
+        destination: _str(r['destination']),
+        reason: _str(r['reason']),
+        notes: _str(r['notes']),
+        status: _str(r['status']),
+        signedAt: _dt(r['signed_at']),
+        createdAt: _dtReq(r['created_at']),
+        version: _int(r['version']),
       );
 }
 

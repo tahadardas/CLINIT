@@ -473,6 +473,7 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
   final _price = TextEditingController();
   final _notes = TextEditingController();
   String _surface = 'whole';
+  String? _encounterId;
   String? _error;
 
   @override
@@ -487,8 +488,9 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
-    final toothNum = int.tryParse(_tooth.text) ?? 0;
+    final toothNum = int.tryParse(_tooth.text.split(RegExp(r'[,،\s]+')).firstOrNull ?? '') ?? 0;
     final surfaces = toothNum > 0 ? ['whole', ...DentalRules.surfaces(toothNum)] : ['whole'];
+    final encounters = store.encounters(patientId: widget.patientId);
 
     return AlertDialog(
       title: const Text('إجراء علاجي جديد'),
@@ -500,7 +502,8 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
             children: [
               SmartTextField(
                 controller: _tooth,
-                label: 'رقم السن (FDI)',
+                label: 'أرقام الأسنان (FDI) — فردي أو مفصول بفواصل',
+                hint: 'مثال: 11 أو 11, 12, 13',
                 required: true,
                 onChanged: (_) => setState(() {
                   if (!surfaces.contains(_surface)) _surface = 'whole';
@@ -516,7 +519,22 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
               const SizedBox(height: 12),
               SmartTextField(controller: _name, label: 'اسم الإجراء', required: true),
               const SizedBox(height: 12),
-              SmartTextField(controller: _price, label: 'التكلفة (${store.currency})'),
+              SmartTextField(controller: _price, label: 'التكلفة لكل سن (${store.currency})'),
+              if (encounters.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SmartSelect<String>(
+                  label: 'ربط بزيارة سريرية (اختياري)',
+                  value: _encounterId ?? '',
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('غير مرتبط بزيارة')),
+                    ...encounters.map((e) => DropdownMenuItem(
+                          value: e.id,
+                          child: Text('${DateFmt.date(e.visitAt)} — ${e.complaint.isEmpty ? e.doctorName : e.complaint}', overflow: TextOverflow.ellipsis),
+                        )),
+                  ],
+                  onChanged: (v) => setState(() => _encounterId = (v == null || v.isEmpty) ? null : v),
+                ),
+              ],
               const SizedBox(height: 12),
               SmartTextField(controller: _notes, label: 'ملاحظات', maxLines: 2),
               if (_error != null) ...[
@@ -532,14 +550,22 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
         FilledButton(
           onPressed: () {
             try {
+              final teeth = _tooth.text
+                  .split(RegExp(r'[,،\s]+'))
+                  .where((s) => s.isNotEmpty)
+                  .map(int.tryParse)
+                  .whereType<int>()
+                  .toList();
+              if (teeth.isEmpty) throw ArgumentError('أدخل رقم سن صالح (FDI)');
               final price = double.tryParse(_price.text) ?? 0;
-              store.addProcedure(
+              store.addProcedures(
                 patientId: widget.patientId,
-                tooth: int.parse(_tooth.text),
+                teeth: teeth,
                 surface: _surface,
                 procedureName: _name.text.trim(),
                 priceMinor: (price * 100).round(),
                 notes: _notes.text.trim(),
+                encounterId: _encounterId ?? '',
               );
               Navigator.pop(context, true);
             } catch (e) {

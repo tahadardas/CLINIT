@@ -16,6 +16,7 @@ class PrescriptionsPage extends StatefulWidget {
 class _PrescriptionsPageState extends State<PrescriptionsPage> {
   final _search = TextEditingController();
   String _filter = '';
+  int _tab = 0;
 
   @override
   void dispose() {
@@ -30,78 +31,231 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
     final rows = _filter.isEmpty
         ? all
         : all.where((r) => (r['patient_name'] as String? ?? '').contains(_filter)).toList();
+    final allReferrals = store.referrals();
+    final referralRows = _filter.isEmpty
+        ? allReferrals
+        : allReferrals.where((r) => r.patientName.contains(_filter) || r.destination.contains(_filter)).toList();
 
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Row(
-          children: [
-            Expanded(child: Text('الوصفات الطبية', style: Theme.of(context).textTheme.titleLarge)),
-            if (store.can('prescriptions', 'create'))
-              FilledButton.icon(
-                onPressed: () => _create(context),
-                icon: const Icon(Icons.add),
-                label: const Text('وصفة جديدة'),
-              ),
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 0, icon: Icon(Icons.medication_outlined), label: Text('الوصفات الطبية')),
+            ButtonSegment(value: 1, icon: Icon(Icons.assignment_outlined), label: Text('الإحالات والتقارير الطبية')),
           ],
+          selected: {_tab},
+          onSelectionChanged: (s) => setState(() => _tab = s.first),
         ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: 320,
-          child: SmartTextField(
-            controller: _search,
-            label: 'بحث باسم المريض',
-            onChanged: (v) => setState(() => _filter = v.trim()),
+        const SizedBox(height: 20),
+        if (_tab == 0) ...[
+          Row(
+            children: [
+              Expanded(child: Text('الوصفات الطبية', style: Theme.of(context).textTheme.titleLarge)),
+              if (store.can('prescriptions', 'create'))
+                FilledButton.icon(
+                  onPressed: () => _create(context),
+                  icon: const Icon(Icons.add),
+                  label: const Text('وصفة جديدة'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: 320,
+            child: SmartTextField(
+              controller: _search,
+              label: 'بحث باسم المريض',
+              onChanged: (v) => setState(() => _filter = v.trim()),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'سجل الوصفات',
+            subtitle: '${rows.length} وصفة',
+            child: rows.isEmpty
+                ? const EmptyState(message: 'لا وصفات مسجلة', icon: Icons.medication_outlined)
+                : DataGrid<Map<String, Object?>>(
+                    rows: rows,
+                    pageSize: 15,
+                    columns: [
+                      GridColumn(
+                        label: 'التاريخ',
+                        flex: 2,
+                        cell: (_, r) => LtrText(DateFmt.date(DateTime.tryParse(r['issued_at'] as String? ?? '') ?? DateTime.now())),
+                      ),
+                      GridColumn(label: 'المريض', flex: 3, cell: (_, r) => Text(r['patient_name'] as String? ?? '')),
+                      GridColumn(label: 'الطبيب', flex: 2, cell: (_, r) => Text(r['doctor_name'] as String? ?? '')),
+                      GridColumn(
+                        label: 'الحالة',
+                        flex: 2,
+                        cell: (_, r) => r['status'] == 'signed'
+                            ? const StatusChip('معتمدة', tone: StatusTone.success, compact: true)
+                            : const StatusChip('مسودة', tone: StatusTone.pending, compact: true),
+                      ),
+                      GridColumn(
+                        label: '',
+                        flex: 2,
+                        cell: (ctx, r) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.visibility_outlined, size: 18),
+                              tooltip: 'عرض الأدوية',
+                              onPressed: () => _viewItems(ctx, store, r),
+                            ),
+                            if (r['status'] == 'draft' && store.can('prescriptions', 'sign'))
+                              IconButton(
+                                icon: const Icon(Icons.check_circle_outline, size: 18),
+                                tooltip: 'اعتماد',
+                                onPressed: () => _sign(ctx, store, r['id'] as String),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ] else ...[
+          Row(
+            children: [
+              Expanded(child: Text('الإحالات والتقارير الطبية', style: Theme.of(context).textTheme.titleLarge)),
+              if (store.can('prescriptions', 'create') || store.can('encounters', 'create'))
+                FilledButton.icon(
+                  onPressed: () => _createReferral(context),
+                  icon: const Icon(Icons.add),
+                  label: const Text('إحالة جديدة'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: 320,
+            child: SmartTextField(
+              controller: _search,
+              label: 'بحث باسم المريض أو جهة الإحالة',
+              onChanged: (v) => setState(() => _filter = v.trim()),
+            ),
+          ),
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'سجل الإحالات والتقارير',
+            subtitle: '${referralRows.length} إحالة',
+            child: referralRows.isEmpty
+                ? const EmptyState(message: 'لا إحالات مسجلة', icon: Icons.assignment_outlined)
+                : DataGrid<ClinicalReferral>(
+                    rows: referralRows,
+                    pageSize: 15,
+                    columns: [
+                      GridColumn(
+                        label: 'التاريخ',
+                        flex: 2,
+                        cell: (_, r) => LtrText(DateFmt.date(r.createdAt)),
+                      ),
+                      GridColumn(label: 'المريض', flex: 3, cell: (_, r) => Text(r.patientName)),
+                      GridColumn(label: 'الطبيب', flex: 2, cell: (_, r) => Text(r.doctorName)),
+                      GridColumn(label: 'جهة الإحالة', flex: 3, cell: (_, r) => Text(r.destination)),
+                      GridColumn(label: 'التخصص', flex: 2, cell: (_, r) => Text(r.specialty.isEmpty ? '—' : r.specialty)),
+                      GridColumn(
+                        label: 'الحالة',
+                        flex: 2,
+                        cell: (_, r) => r.status == 'signed'
+                            ? const StatusChip('معتمدة', tone: StatusTone.success, compact: true)
+                            : const StatusChip('مسودة', tone: StatusTone.pending, compact: true),
+                      ),
+                      GridColumn(
+                        label: '',
+                        flex: 2,
+                        cell: (ctx, r) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.visibility_outlined, size: 18),
+                              tooltip: 'عرض تفاصيل الإحالة',
+                              onPressed: () => _viewReferral(ctx, r),
+                            ),
+                            if (r.status == 'draft' && (store.can('prescriptions', 'sign') || store.can('encounters', 'sign')))
+                              IconButton(
+                                icon: const Icon(Icons.check_circle_outline, size: 18),
+                                tooltip: 'اعتماد وتوقيع',
+                                onPressed: () => _signReferral(ctx, store, r.id),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _createReferral(BuildContext context) async {
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ReferralFormDialog(),
+    );
+    if (created == true && mounted) setState(() {});
+  }
+
+  Future<void> _signReferral(BuildContext context, ClinicStore store, String id) async {
+    final ok = await confirmAction(
+      context,
+      title: 'اعتماد الإحالة الطبية',
+      message: 'التوقيع يعتمد الإحالة رسمياً ويقفلها بصفتها وثيقة طبية موقعة.',
+      confirmLabel: 'اعتماد وتوقيع',
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      store.signReferral(id);
+      showSnack(context, 'تم توقيع الإحالة');
+      setState(() {});
+    } catch (e) {
+      showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  Future<void> _viewReferral(BuildContext context, ClinicalReferral ref) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('تقرير إحالة طبية — ${ref.patientName}'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 12,
+                children: [
+                  Text('الطبيب: ${ref.doctorName}'),
+                  Text('التاريخ: ${DateFmt.date(ref.createdAt)}'),
+                  StatusChip(ref.status == 'signed' ? 'معتمدة' : 'مسودة', tone: ref.status == 'signed' ? StatusTone.success : StatusTone.pending, compact: true),
+                ],
+              ),
+              const Divider(height: 24),
+              const Text('الجهة المحال إليها:', style: TextStyle(fontWeight: FontWeight.w600)),
+              Text(ref.destination.isEmpty ? '—' : ref.destination),
+              const SizedBox(height: 8),
+              const Text('التخصص المطلوب:', style: TextStyle(fontWeight: FontWeight.w600)),
+              Text(ref.specialty.isEmpty ? '—' : ref.specialty),
+              const SizedBox(height: 8),
+              const Text('سبب الإحالة / التشخيص:', style: TextStyle(fontWeight: FontWeight.w600)),
+              Text(ref.reason),
+              if (ref.notes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Text('ملاحظات وتوصيات:', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(ref.notes),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 16),
-        SectionCard(
-          title: 'سجل الوصفات',
-          subtitle: '${rows.length} وصفة',
-          child: rows.isEmpty
-              ? const EmptyState(message: 'لا وصفات مسجلة', icon: Icons.medication_outlined)
-              : DataGrid<Map<String, Object?>>(
-                  rows: rows,
-                  pageSize: 15,
-                  columns: [
-                    GridColumn(
-                      label: 'التاريخ',
-                      flex: 2,
-                      cell: (_, r) => LtrText(DateFmt.date(DateTime.tryParse(r['issued_at'] as String? ?? '') ?? DateTime.now())),
-                    ),
-                    GridColumn(label: 'المريض', flex: 3, cell: (_, r) => Text(r['patient_name'] as String? ?? '')),
-                    GridColumn(label: 'الطبيب', flex: 2, cell: (_, r) => Text(r['doctor_name'] as String? ?? '')),
-                    GridColumn(
-                      label: 'الحالة',
-                      flex: 2,
-                      cell: (_, r) => r['status'] == 'signed'
-                          ? const StatusChip('معتمدة', tone: StatusTone.success, compact: true)
-                          : const StatusChip('مسودة', tone: StatusTone.pending, compact: true),
-                    ),
-                    GridColumn(
-                      label: '',
-                      flex: 2,
-                      cell: (ctx, r) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.visibility_outlined, size: 18),
-                            tooltip: 'عرض الأدوية',
-                            onPressed: () => _viewItems(ctx, store, r),
-                          ),
-                          if (r['status'] == 'draft' && store.can('prescriptions', 'sign'))
-                            IconButton(
-                              icon: const Icon(Icons.check_circle_outline, size: 18),
-                              tooltip: 'اعتماد',
-                              onPressed: () => _sign(ctx, store, r['id'] as String),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+        ],
+      ),
     );
   }
 
@@ -340,5 +494,114 @@ class _MedItem {
     frequency.dispose();
     duration.dispose();
     instructions.dispose();
+  }
+}
+
+class _ReferralFormDialog extends StatefulWidget {
+  const _ReferralFormDialog();
+
+  @override
+  State<_ReferralFormDialog> createState() => _ReferralFormDialogState();
+}
+
+class _ReferralFormDialogState extends State<_ReferralFormDialog> {
+  final _search = TextEditingController();
+  final _destination = TextEditingController();
+  final _specialty = TextEditingController();
+  final _reason = TextEditingController();
+  final _notes = TextEditingController();
+  Patient? _patient;
+  String? _error;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _destination.dispose();
+    _specialty.dispose();
+    _reason.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final patients = store.patients(search: _search.text, limit: 10);
+
+    return AlertDialog(
+      title: const Text('إحالة طبية جديدة'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_patient != null)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.person),
+                  title: Text(_patient!.name),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(() => _patient = null),
+                  ),
+                )
+              else ...[
+                SmartTextField(
+                  controller: _search,
+                  label: 'بحث عن مريض',
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (_search.text.isNotEmpty)
+                  ...patients.map((p) => ListTile(
+                        dense: true,
+                        title: Text(p.name),
+                        subtitle: Text(p.phone),
+                        onTap: () => setState(() {
+                          _patient = p;
+                          _search.clear();
+                        }),
+                      )),
+              ],
+              const SizedBox(height: 12),
+              SmartTextField(controller: _destination, label: 'الجهة المحال إليها (مستشفى / مركز)', required: true),
+              const SizedBox(height: 12),
+              SmartTextField(controller: _specialty, label: 'التخصص الطبي المطلوب'),
+              const SizedBox(height: 12),
+              SmartTextField(controller: _reason, label: 'سبب الإحالة والتشخيص', required: true, maxLines: 2),
+              const SizedBox(height: 12),
+              SmartTextField(controller: _notes, label: 'ملاحظات وتوصيات إضافية', maxLines: 2),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: _patient == null
+              ? null
+              : () {
+                  try {
+                    store.addReferral(
+                      patientId: _patient!.id,
+                      destination: _destination.text.trim(),
+                      specialty: _specialty.text.trim(),
+                      reason: _reason.text.trim(),
+                      notes: _notes.text.trim(),
+                    );
+                    Navigator.pop(context, true);
+                  } catch (e) {
+                    setState(() => _error = describeError(e));
+                  }
+                },
+          child: const Text('إنشاء الإحالة'),
+        ),
+      ],
+    );
   }
 }

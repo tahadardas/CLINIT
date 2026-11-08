@@ -90,6 +90,29 @@ void main() {
 
       expect(env.store.appointments(day: DateTime.now()).length, 1);
     });
+
+    testWidgets('حجز موعد متكرر يولد مواعيد للأسابيع التالية', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض التقويم المتكرر', sex: 'female', phone: '0923333333');
+      final doctor = env.store.practitioners.first;
+      final chair = '${env.store.chairs.first['name']}';
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day, 14, 0);
+
+      final firstAppt = env.store.addAppointment(
+        patientId: patient.id,
+        doctorId: doctor.id,
+        chair: chair,
+        start: start,
+        end: start.add(const Duration(minutes: 30)),
+        repeatWeeks: 2,
+      );
+
+      final patientAppts = env.store.appointments(patientId: patient.id);
+      expect(patientAppts.length, 3);
+      expect(firstAppt.start, start);
+      expect(patientAppts.any((a) => a.start == start.add(const Duration(days: 7))), isTrue);
+      expect(patientAppts.any((a) => a.start == start.add(const Duration(days: 14))), isTrue);
+    });
   });
 
   group('قاعة الانتظار', () {
@@ -115,6 +138,43 @@ void main() {
       await settle(tester);
 
       expect(find.text('تمت المناداة'), findsWidgets);
+    });
+
+    testWidgets('تسجيل وصول بحالة عاجلة يقدم المريض في طابور الفرز والمناداة (Triage)', (tester) async {
+      final patientNormal = env.store.addPatient(name: 'مريض عادي', sex: 'male', phone: '0910000001');
+      final patientUrgent = env.store.addPatient(name: 'مريض طارئ', sex: 'female', phone: '0910000002');
+      final doctor = env.store.practitioners.first;
+      final chair = '${env.store.chairs.first['name']}';
+      final now = DateTime.now();
+
+      final a1 = env.store.addAppointment(
+        patientId: patientNormal.id, doctorId: doctor.id, chair: chair,
+        start: DateTime(now.year, now.month, now.day, 8, 0),
+        end: DateTime(now.year, now.month, now.day, 8, 30),
+      );
+      final a2 = env.store.addAppointment(
+        patientId: patientUrgent.id, doctorId: doctor.id, chair: chair,
+        start: DateTime(now.year, now.month, now.day, 8, 30),
+        end: DateTime(now.year, now.month, now.day, 9, 0),
+      );
+
+      env.store.checkInWithUrgency(a1.id, urgency: 'normal');
+      env.store.checkInWithUrgency(a2.id, urgency: 'urgent');
+
+      await boot(tester);
+      await openRoute(tester, '/queue');
+
+      expect(find.text('عاجل'), findsOneWidget);
+
+      // Calling next patient should prioritize urgent patient
+      await tester.tap(find.widgetWithText(FilledButton, 'مناداة التالي'));
+      await settle(tester);
+
+      // Verify the urgent patient is called
+      final queue = env.store.waitingQueue;
+      final called = queue.firstWhere((r) => r['status'] == 'called');
+      expect(called['patient_name'], 'مريض طارئ');
+      expect(called['urgency'], 'urgent');
     });
   });
 }

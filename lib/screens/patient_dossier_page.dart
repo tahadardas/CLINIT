@@ -6,6 +6,7 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'encounters_page.dart';
 import 'patients_page.dart';
 
 /// Patient dossier: a fixed identity header with priority alerts, then tabs that
@@ -75,50 +76,11 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
   }
 
   Future<void> _newEncounter(Patient p) async {
-    final complaint = TextEditingController();
-    final notes = TextEditingController();
     final created = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('زيارة جديدة — مسودة'),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SmartTextField(label: 'سبب المراجعة', controller: complaint, required: true),
-              const SizedBox(height: 12),
-              SmartTextField(label: 'ملاحظات الفحص', controller: notes, kind: FieldKind.multiline),
-              const SizedBox(height: 8),
-              Text(
-                'تبقى الزيارة مسودة غير معتمدة حتى يوقعها الطبيب.',
-                style: Theme.of(dialogContext).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () {
-              try {
-                AppScope.read(dialogContext).store.addEncounter(
-                      patientId: p.id,
-                      complaint: complaint.text.trim(),
-                      notes: notes.text.trim(),
-                    );
-                Navigator.pop(dialogContext, true);
-              } catch (error) {
-                showSnack(dialogContext, describeError(error), error: true);
-              }
-            },
-            child: const Text('إنشاء المسودة'),
-          ),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (_) => EncounterFormDialog(initialPatient: p),
     );
-    complaint.dispose();
-    notes.dispose();
     if (created == true && mounted) _goToTab('الزيارات');
   }
 
@@ -271,6 +233,8 @@ class _SummaryTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (p.latinName.isNotEmpty) row('الاسم اللاتيني', p.latinName, ltr: true),
+              if (p.alias.isNotEmpty) row('الاسم المستعار / الشهرة', p.alias),
               row('الهاتف', p.phone, ltr: true),
               row('البريد الإلكتروني', p.email, ltr: true),
               row('العنوان', p.address),
@@ -343,56 +307,11 @@ class _HistoryTabState extends State<_HistoryTab> {
   }
 
   Future<void> _add(String kind) async {
-    final store = AppScope.read(context).store;
-    final a = TextEditingController();
-    final b = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(switch (kind) { 'allergy' => 'إضافة حساسية', 'condition' => 'إضافة مرض مزمن', _ => 'إضافة دواء' }),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SmartTextField(
-                label: switch (kind) { 'allergy' => 'المادة', 'condition' => 'اسم المرض', _ => 'اسم الدواء' },
-                controller: a,
-                required: true,
-              ),
-              const SizedBox(height: 12),
-              SmartTextField(
-                label: switch (kind) { 'allergy' => 'التفاعل', 'condition' => 'ملاحظات', _ => 'الجرعة والتكرار' },
-                controller: b,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () {
-              try {
-                switch (kind) {
-                  case 'allergy':
-                    store.addAllergy(widget.patient.id, a.text.trim(), reaction: b.text.trim());
-                  case 'condition':
-                    store.addCondition(widget.patient.id, a.text.trim(), notes: b.text.trim());
-                  default:
-                    store.addMedication(widget.patient.id, a.text.trim(), dose: b.text.trim());
-                }
-                Navigator.pop(dialogContext, true);
-              } catch (error) {
-                showSnack(dialogContext, describeError(error), error: true);
-              }
-            },
-            child: const Text('إضافة'),
-          ),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (_) => _AddHistoryDialog(patientId: widget.patient.id, kind: kind),
     );
-    a.dispose();
-    b.dispose();
     if (ok == true && mounted) setState(() {});
   }
 
@@ -419,9 +338,25 @@ class _HistoryTabState extends State<_HistoryTab> {
                             contentPadding: EdgeInsets.zero,
                             leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB42318)),
                             title: Text('${r['substance']}'),
-                            subtitle: Text('${r['reaction']}' == '' ? 'بلا تفاعل موثق' : '${r['reaction']}'),
-                            trailing: canEdit
-                                ? IconButton(
+                            subtitle: Text([
+                              if ('${r['reaction']}'.isNotEmpty) 'التفاعل: ${r['reaction']}',
+                              if ('${r['source_date']}'.isNotEmpty) 'التاريخ: ${r['source_date']}',
+                            ].join(' · ')),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                StatusChip(
+                                  switch ('${r['status']}') {
+                                    'confirmed' => 'مؤكد',
+                                    'suspected' => 'مشتبه',
+                                    'refuted' => 'منفي',
+                                    _ => '${r['status']}'
+                                  },
+                                  tone: '${r['status']}' == 'refuted' ? StatusTone.neutral : StatusTone.warning,
+                                  compact: true,
+                                ),
+                                if (canEdit)
+                                  IconButton(
                                     tooltip: 'إيقاف التسجيل',
                                     icon: const Icon(Icons.delete_outline, size: 20),
                                     onPressed: () async {
@@ -436,8 +371,9 @@ class _HistoryTabState extends State<_HistoryTab> {
                                       store.removeAllergy('${r['id']}');
                                       setState(() {});
                                     },
-                                  )
-                                : null,
+                                  ),
+                              ],
+                            ),
                           ))
                       .toList(),
                 ),
@@ -454,8 +390,19 @@ class _HistoryTabState extends State<_HistoryTab> {
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             title: Text('${r['name']}'),
-                            subtitle: Text('${r['notes']}'),
-                            trailing: StatusChip('${r['status']}' == 'active' ? 'نشط' : 'متوقف', tone: '${r['status']}' == 'active' ? StatusTone.warning : StatusTone.neutral),
+                            subtitle: Text([
+                              if ('${r['notes']}'.isNotEmpty) '${r['notes']}',
+                              if ('${r['source_date']}'.isNotEmpty) 'المصدر: ${r['source_date']}',
+                            ].join(' · ')),
+                            trailing: StatusChip(
+                              switch ('${r['status']}') {
+                                'active' => 'نشط',
+                                'resolved' => 'متعافٍ',
+                                'unknown' => 'غير معروف',
+                                _ => '${r['status']}'
+                              },
+                              tone: '${r['status']}' == 'active' ? StatusTone.warning : StatusTone.neutral,
+                            ),
                           ))
                       .toList(),
                 ),
@@ -538,6 +485,13 @@ class _EncountersTab extends StatelessWidget {
 
   final Patient patient;
 
+  void _openDetail(BuildContext context, Encounter e) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => EncounterDetailDialog(encounterId: e.id),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
@@ -550,6 +504,7 @@ class _EncountersTab extends StatelessWidget {
           : DataGrid<Encounter>(
               rows: rows,
               pageSize: 10,
+              onRowTap: (e) => _openDetail(context, e),
               columns: [
                 GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => LtrText(DateFmt.date(e.visitAt))),
                 GridColumn(label: 'الطبيب', flex: 2, cell: (_, e) => Text(e.doctorName)),
@@ -564,48 +519,55 @@ class _EncountersTab extends StatelessWidget {
                 GridColumn(
                   label: 'إجراء',
                   flex: 2,
-                  cell: (context, e) => e.isSigned
-                      ? (store.can('encounters', 'edit')
-                          ? TextButton(
-                              onPressed: () async {
-                                final reason = await askReason(
-                                  context,
-                                  title: 'تصحيح زيارة موقعة',
-                                  label: 'سبب التصحيح',
-                                  message: 'يبقى النص الأصلي محفوظاً؛ يُضاف التصحيح مؤرخاً ومسبباً ولا يستبدل الأصل.',
-                                  confirmLabel: 'حفظ التصحيح',
-                                );
-                                if (reason == null || !context.mounted) return;
-                                try {
-                                  store.amendEncounter(e.id, reason, store.effectiveNotes(e.id));
-                                  showSnack(context, 'تم تسجيل التصحيح');
-                                } catch (error) {
-                                  showSnack(context, describeError(error), error: true);
-                                }
-                              },
-                              child: const Text('تصحيح'),
-                            )
-                          : const Text('—'))
-                      : (store.can('encounters', 'sign')
-                          ? TextButton(
-                              onPressed: () async {
-                                final ok = await confirmAction(
-                                  context,
-                                  title: 'توقيع الزيارة',
-                                  message: 'التوقيع يعتمد الزيارة سريرياً ويمنع التعديل المباشر بعدها؛ أي تغيير لاحق يكون تصحيحاً مسبباً.',
-                                  confirmLabel: 'توقيع واعتماد',
-                                );
-                                if (!ok || !context.mounted) return;
-                                try {
-                                  store.signEncounter(e.id);
-                                  showSnack(context, 'تم توقيع الزيارة');
-                                } catch (error) {
-                                  showSnack(context, describeError(error), error: true);
-                                }
-                              },
-                              child: const Text('توقيع'),
-                            )
-                          : const Text('—')),
+                  cell: (context, e) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.visibility_outlined, size: 18),
+                        tooltip: 'عرض وتعديل التفاصيل',
+                        onPressed: () => _openDetail(context, e),
+                      ),
+                      if (e.isSigned && store.can('encounters', 'edit'))
+                        TextButton(
+                          onPressed: () async {
+                            final reason = await askReason(
+                              context,
+                              title: 'تصحيح زيارة موقعة',
+                              label: 'سبب التصحيح',
+                              message: 'يبقى النص الأصلي محفوظاً؛ يُضاف التصحيح مؤرخاً ومسبباً ولا يستبدل الأصل.',
+                              confirmLabel: 'حفظ التصحيح',
+                            );
+                            if (reason == null || !context.mounted) return;
+                            try {
+                              store.amendEncounter(e.id, reason, store.effectiveNotes(e.id));
+                              showSnack(context, 'تم تسجيل التصحيح');
+                            } catch (error) {
+                              showSnack(context, describeError(error), error: true);
+                            }
+                          },
+                          child: const Text('تصحيح'),
+                        )
+                      else if (!e.isSigned && store.can('encounters', 'sign'))
+                        TextButton(
+                          onPressed: () async {
+                            final ok = await confirmAction(
+                              context,
+                              title: 'توقيع الزيارة',
+                              message: 'التوقيع يعتمد الزيارة سريرياً ويمنع التعديل المباشر بعدها؛ أي تغيير لاحق يكون تصحيحاً مسبباً.',
+                              confirmLabel: 'توقيع واعتماد',
+                            );
+                            if (!ok || !context.mounted) return;
+                            try {
+                              store.signEncounter(e.id);
+                              showSnack(context, 'تم توقيع الزيارة');
+                            } catch (error) {
+                              showSnack(context, describeError(error), error: true);
+                            }
+                          },
+                          child: const Text('توقيع'),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -689,6 +651,153 @@ class _FinanceTab extends StatelessWidget {
                   ],
                 ),
         ),
+      ],
+    );
+  }
+}
+
+class _AddHistoryDialog extends StatefulWidget {
+  const _AddHistoryDialog({required this.patientId, required this.kind});
+
+  final String patientId;
+  final String kind;
+
+  @override
+  State<_AddHistoryDialog> createState() => _AddHistoryDialogState();
+}
+
+class _AddHistoryDialogState extends State<_AddHistoryDialog> {
+  late final TextEditingController _name;
+  late final TextEditingController _detail;
+  late final TextEditingController _sourceDate;
+  String _status = 'confirmed';
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController();
+    _detail = TextEditingController();
+    _sourceDate = TextEditingController();
+    _status = widget.kind == 'allergy' ? 'confirmed' : (widget.kind == 'condition' ? 'active' : 'active');
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _detail.dispose();
+    _sourceDate.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final store = AppScope.read(context).store;
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'الحقل مطلوب');
+      return;
+    }
+    try {
+      switch (widget.kind) {
+        case 'allergy':
+          store.addAllergy(
+            widget.patientId,
+            name,
+            reaction: _detail.text.trim(),
+            status: _status,
+            sourceDate: _sourceDate.text.trim(),
+          );
+        case 'condition':
+          store.addCondition(
+            widget.patientId,
+            name,
+            notes: _detail.text.trim(),
+            status: _status,
+            sourceDate: _sourceDate.text.trim(),
+          );
+        default:
+          store.addMedication(
+            widget.patientId,
+            name,
+            dose: _detail.text.trim(),
+          );
+      }
+      Navigator.pop(context, true);
+    } catch (e) {
+      setState(() => _error = describeError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = switch (widget.kind) {
+      'allergy' => 'إضافة حساسية',
+      'condition' => 'إضافة مرض مزمن',
+      _ => 'إضافة دواء',
+    };
+    final nameLabel = switch (widget.kind) {
+      'allergy' => 'المادة المسببة للحساسية',
+      'condition' => 'اسم المرض المزمن',
+      _ => 'اسم الدواء',
+    };
+    final detailLabel = switch (widget.kind) {
+      'allergy' => 'التفاعل والأعراض',
+      'condition' => 'ملاحظات',
+      _ => 'الجرعة والتكرار',
+    };
+
+    return AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartTextField(label: nameLabel, controller: _name, required: true),
+              const SizedBox(height: 12),
+              SmartTextField(label: detailLabel, controller: _detail),
+              if (widget.kind == 'allergy') ...[
+                const SizedBox(height: 12),
+                SmartSelect<String>(
+                  label: 'حالة الحساسية (Tri-state)',
+                  value: _status,
+                  items: const [
+                    DropdownMenuItem(value: 'confirmed', child: Text('مؤكدة (Yes)')),
+                    DropdownMenuItem(value: 'suspected', child: Text('مشتبهة (Suspected)')),
+                    DropdownMenuItem(value: 'refuted', child: Text('منفية (No)')),
+                  ],
+                  onChanged: (v) => setState(() => _status = v ?? 'confirmed'),
+                ),
+                const SizedBox(height: 12),
+                SmartTextField(label: 'تاريخ التوثيق أو الظهور', controller: _sourceDate, hint: 'YYYY-MM-DD', kind: FieldKind.date),
+              ],
+              if (widget.kind == 'condition') ...[
+                const SizedBox(height: 12),
+                SmartSelect<String>(
+                  label: 'حالة المرض المزمن (Tri-state)',
+                  value: _status,
+                  items: const [
+                    DropdownMenuItem(value: 'active', child: Text('نشط (Active / Yes)')),
+                    DropdownMenuItem(value: 'resolved', child: Text('متعافٍ أو منفي (Resolved / No)')),
+                    DropdownMenuItem(value: 'unknown', child: Text('غير معروف بدقة (Unknown)')),
+                  ],
+                  onChanged: (v) => setState(() => _status = v ?? 'active'),
+                ),
+                const SizedBox(height: 12),
+                SmartTextField(label: 'تاريخ التشخيص أو البدء', controller: _sourceDate, hint: 'YYYY-MM-DD', kind: FieldKind.date),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: _submit, child: const Text('إضافة')),
       ],
     );
   }

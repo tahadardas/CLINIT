@@ -96,7 +96,7 @@ class _EncountersPageState extends State<EncountersPage> {
   Future<void> _create(BuildContext context, ClinicStore store) async {
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => const _EncounterFormDialog(),
+      builder: (_) => const EncounterFormDialog(),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -104,20 +104,22 @@ class _EncountersPageState extends State<EncountersPage> {
   Future<void> _openDetail(BuildContext context, ClinicStore store, Encounter e) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => _EncounterDetailDialog(encounterId: e.id),
+      builder: (_) => EncounterDetailDialog(encounterId: e.id),
     );
     if (mounted) setState(() {});
   }
 }
 
-class _EncounterFormDialog extends StatefulWidget {
-  const _EncounterFormDialog();
+class EncounterFormDialog extends StatefulWidget {
+  const EncounterFormDialog({super.key, this.initialPatient});
+
+  final Patient? initialPatient;
 
   @override
-  State<_EncounterFormDialog> createState() => _EncounterFormDialogState();
+  State<EncounterFormDialog> createState() => _EncounterFormDialogState();
 }
 
-class _EncounterFormDialogState extends State<_EncounterFormDialog> {
+class _EncounterFormDialogState extends State<EncounterFormDialog> {
   final _patientSearch = TextEditingController();
   final _complaint = TextEditingController();
   final _notes = TextEditingController();
@@ -126,6 +128,12 @@ class _EncounterFormDialogState extends State<_EncounterFormDialog> {
   final _plan = TextEditingController();
   Patient? _patient;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _patient = widget.initialPatient;
+  }
 
   @override
   void dispose() {
@@ -224,16 +232,16 @@ class _EncounterFormDialogState extends State<_EncounterFormDialog> {
   }
 }
 
-class _EncounterDetailDialog extends StatefulWidget {
-  const _EncounterDetailDialog({required this.encounterId});
+class EncounterDetailDialog extends StatefulWidget {
+  const EncounterDetailDialog({super.key, required this.encounterId});
 
   final String encounterId;
 
   @override
-  State<_EncounterDetailDialog> createState() => _EncounterDetailDialogState();
+  State<EncounterDetailDialog> createState() => _EncounterDetailDialogState();
 }
 
-class _EncounterDetailDialogState extends State<_EncounterDetailDialog> {
+class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
   bool _editing = false;
   final _complaint = TextEditingController();
   final _notes = TextEditingController();

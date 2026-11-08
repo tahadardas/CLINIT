@@ -93,7 +93,24 @@ class _PatientsPageState extends State<PatientsPage> {
             emptyMessage: _search.text.isEmpty ? 'لا توجد ملفات مرضى بعد' : 'لا نتائج مطابقة للبحث',
             columns: [
               GridColumn(label: 'رقم الملف', flex: 2, sortValue: (p) => p.mrn, cell: (_, p) => LtrText(p.mrn)),
-              GridColumn(label: 'الاسم', flex: 4, sortValue: (p) => p.name, cell: (_, p) => Text(p.name, overflow: TextOverflow.ellipsis)),
+              GridColumn(
+                label: 'الاسم',
+                flex: 4,
+                sortValue: (p) => p.name,
+                cell: (context, p) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(p.name, overflow: TextOverflow.ellipsis),
+                    if (p.latinName.isNotEmpty || p.alias.isNotEmpty)
+                      Text(
+                        [if (p.latinName.isNotEmpty) p.latinName, if (p.alias.isNotEmpty) '(${p.alias})'].join(' '),
+                        style: TextStyle(color: context.tokens.inkMuted, fontSize: 11),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
               GridColumn(label: 'الجنس', flex: 2, sortValue: (p) => p.sex, cell: (_, p) => Text(p.sexLabel)),
               GridColumn(
                 label: 'العمر',
@@ -140,6 +157,8 @@ class PatientFormDialog extends StatefulWidget {
 
 class _PatientFormDialogState extends State<PatientFormDialog> {
   late final TextEditingController _name;
+  late final TextEditingController _latinName;
+  late final TextEditingController _alias;
   late final TextEditingController _birth;
   late final TextEditingController _phone;
   late final TextEditingController _email;
@@ -163,6 +182,8 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
     super.initState();
     final p = widget.existing;
     _name = TextEditingController(text: p?.name ?? '');
+    _latinName = TextEditingController(text: p?.latinName ?? '');
+    _alias = TextEditingController(text: p?.alias ?? '');
     _birth = TextEditingController(text: p?.birth ?? '');
     _phone = TextEditingController(text: p?.phone ?? '');
     _email = TextEditingController(text: p?.email ?? '');
@@ -181,7 +202,7 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
   @override
   void dispose() {
     for (final c in [
-      _name, _birth, _phone, _email, _address, _nationalId, _occupation,
+      _name, _latinName, _alias, _birth, _phone, _email, _address, _nationalId, _occupation,
       _emergencyName, _emergencyPhone, _allergies, _history, _notes,
     ]) {
       c.dispose();
@@ -213,6 +234,8 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
       }
       final fields = <String, Object?>{
         'name': _name.text.trim(),
+        'latin_name': _latinName.text.trim(),
+        'alias': _alias.text.trim(),
         'sex': _sex,
         'birth': _birth.text.trim(),
         'phone': _phone.text.trim(),
@@ -236,6 +259,8 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
       } else {
         saved = store.addPatient(
           name: _name.text.trim(),
+          latinName: _latinName.text.trim(),
+          alias: _alias.text.trim(),
           sex: _sex,
           birth: _birth.text.trim(),
           phone: _phone.text.trim(),
@@ -290,6 +315,8 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
                 title: 'الهوية والاتصال',
                 children: [
                   SmartTextField(label: 'الاسم الكامل', controller: _name, required: true, enabled: !_busy),
+                  SmartTextField(label: 'الاسم باللاتينية', controller: _latinName, enabled: !_busy),
+                  SmartTextField(label: 'الاسم المستعار أو الشهرة', controller: _alias, enabled: !_busy),
                   SmartSelect<String>(
                     label: 'الجنس',
                     value: _sex,

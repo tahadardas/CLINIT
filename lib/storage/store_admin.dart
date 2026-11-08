@@ -10,6 +10,8 @@ extension ClinicStoreAdmin on ClinicStore {
     String timezone = 'local',
     String phone = '',
     String address = '',
+    String specialty = 'dental',
+    String backupPolicy = 'daily',
   }) async {
     if (configured) throw StateError('العيادة معدة مسبقاً');
     if (clinicName.trim().length < 3) throw ArgumentError('اسم العيادة قصير');
@@ -31,6 +33,9 @@ extension ClinicStoreAdmin on ClinicStore {
         'clinic_address': address,
         'currency': currency,
         'timezone': timezone,
+        'specialty': specialty,
+        'backup_policy': backupPolicy,
+        'language': 'ar',
         'policy_version': '1',
         'created_at': now,
         'sync_enabled': '0',
@@ -171,6 +176,13 @@ extension ClinicStoreAdmin on ClinicStore {
       );
       audit('user.password_reset', userId);
     });
+    updated();
+  }
+
+  void terminateUserSession(String userId) {
+    require('users', 'edit');
+    if (userId.isEmpty) throw ArgumentError('معرف المستخدم مطلوب');
+    audit('session.terminate', userId, details: 'forced_by=$currentUserId');
     updated();
   }
 

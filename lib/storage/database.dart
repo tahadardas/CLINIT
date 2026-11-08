@@ -28,7 +28,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 4;
+  static const latestSchemaVersion = 5;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -106,6 +106,7 @@ class ClinicDatabase {
       if (v < 2) _upgradeToV2();
       if (v < 3) _upgradeToV3();
       if (v < 4) _upgradeToV4();
+      if (v < 5) _upgradeToV5();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -342,6 +343,29 @@ class ClinicDatabase {
     // Last reachable endpoint, so a restart can reconnect without waiting for mDNS.
     db.execute("ALTER TABLE devices ADD COLUMN last_host TEXT NOT NULL DEFAULT ''");
     db.execute('ALTER TABLE devices ADD COLUMN last_port INTEGER NOT NULL DEFAULT 0');
+  }
+
+  void _upgradeToV5() {
+    // REQ-PAT-001: Latin name and alias
+    db.execute("ALTER TABLE patients ADD COLUMN latin_name TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE patients ADD COLUMN alias TEXT NOT NULL DEFAULT ''");
+
+    // REQ-DEN-005: dental procedure linkages to encounters and attachments
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN encounter_id TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN attachment_id TEXT NOT NULL DEFAULT ''");
+
+    // REQ-PAT-004: tri-state status and source date for allergies and conditions
+    db.execute("ALTER TABLE patient_allergies ADD COLUMN source_date TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE patient_conditions ADD COLUMN source_date TEXT NOT NULL DEFAULT ''");
+
+    // REQ-PAT-012: Clinical referrals and medical reports
+    db.execute(
+      "CREATE TABLE clinical_referrals(id TEXT PRIMARY KEY, patient_id TEXT NOT NULL, encounter_id TEXT NOT NULL DEFAULT '', "
+      "doctor_id TEXT NOT NULL, specialty TEXT NOT NULL, destination TEXT NOT NULL, reason TEXT NOT NULL, "
+      "notes TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', signed_at TEXT, created_at TEXT NOT NULL, "
+      "version INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT",
+    );
+    db.execute('CREATE INDEX referral_patient ON clinical_referrals(patient_id, created_at)');
   }
 
   void _backfillAuditChain() {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
@@ -34,33 +35,13 @@ class _QueuePageState extends State<QueuePage> {
       showSnack(context, 'لا مواعيد محجوزة اليوم لتسجيل الوصول', error: true);
       return;
     }
-    final picked = await showDialog<String>(
+    final res = await showDialog<({String appointmentId, String urgency})>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تسجيل وصول مريض'),
-        content: SizedBox(
-          width: 480,
-          height: 360,
-          child: ListView.builder(
-            itemCount: today.length,
-            itemBuilder: (_, i) {
-              final a = today[i];
-              return ListTile(
-                dense: true,
-                leading: const Icon(Icons.person_outline),
-                title: Text(a.patientName),
-                subtitle: LtrText('${DateFmt.time(a.start)} · ${a.doctorName} · ${a.chair}'),
-                onTap: () => Navigator.pop(dialogContext, a.id),
-              );
-            },
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء'))],
-      ),
+      builder: (_) => _CheckInDialog(appointments: today),
     );
-    if (picked == null || !mounted) return;
+    if (res == null || !mounted) return;
     try {
-      store.updateAppointmentStatus(picked, 'arrived');
+      store.checkInWithUrgency(res.appointmentId, urgency: res.urgency);
       if (mounted) setState(() {});
     } catch (error) {
       if (mounted) showSnack(context, describeError(error), error: true);
@@ -187,6 +168,85 @@ class _QueuePageState extends State<QueuePage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CheckInDialog extends StatefulWidget {
+  const _CheckInDialog({required this.appointments});
+
+  final List<Appointment> appointments;
+
+  @override
+  State<_CheckInDialog> createState() => _CheckInDialogState();
+}
+
+class _CheckInDialogState extends State<_CheckInDialog> {
+  String? _selectedId;
+  String _urgency = 'normal';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.appointments.firstOrNull?.id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تسجيل وصول مريض وتصنيف الأولوية'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('اختر الموعد:', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 180,
+                child: ListView.builder(
+                  itemCount: widget.appointments.length,
+                  itemBuilder: (_, i) {
+                    final a = widget.appointments[i];
+                    final selected = _selectedId == a.id;
+                    return ListTile(
+                      dense: true,
+                      selected: selected,
+                      leading: Icon(selected ? Icons.check_circle : Icons.circle_outlined),
+                      title: Text(a.patientName),
+                      subtitle: LtrText('${DateFmt.time(a.start)} · ${a.doctorName} · ${a.chair}'),
+                      onTap: () => setState(() => _selectedId = a.id),
+                    );
+                  },
+                ),
+              ),
+              const Divider(height: 24),
+              Text('مستوى الأولوية في قاعة الانتظار (Triage):', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'normal', label: Text('عادي')),
+                  ButtonSegment(value: 'priority', label: Text('أولوية')),
+                  ButtonSegment(value: 'urgent', label: Text('عاجل (طوارئ)')),
+                ],
+                selected: {_urgency},
+                onSelectionChanged: (s) => setState(() => _urgency = s.first),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          onPressed: _selectedId == null
+              ? null
+              : () => Navigator.pop(context, (appointmentId: _selectedId!, urgency: _urgency)),
+          child: const Text('تأكيد الوصول'),
+        ),
+      ],
     );
   }
 }
