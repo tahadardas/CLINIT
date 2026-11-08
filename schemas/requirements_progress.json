@@ -405,24 +405,42 @@
     {
       "id": "REQ-PAT-008",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/schedule_page.dart", "lib/screens/queue_page.dart", "lib/domain/rules.dart", "lib/storage/store_clinic.dart"],
-      "test_evidence": ["test/schedule_widget_test.dart", "test/domain_rules_test.dart"],
+      "implementation_files": [
+        "lib/screens/schedule_page.dart",
+        "lib/screens/queue_page.dart",
+        "lib/domain/rules.dart",
+        "lib/storage/store_clinic.dart"
+      ],
+      "test_evidence": [
+        "test/schedule_widget_test.dart",
+        "test/domain_rules_test.dart"
+      ],
       "assigned_phase": "P3",
       "notes": "Full appointment lifecycle: scheduled/arrived/in_progress/completed/cancelled/no_show with transition guards."
     },
     {
       "id": "REQ-PAT-009",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/schedule_page.dart", "lib/ui/routes.dart"],
-      "test_evidence": ["test/schedule_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/schedule_page.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/schedule_widget_test.dart"
+      ],
       "assigned_phase": "P3",
       "notes": "Day/week/month views, doctor+chair filters, conflict detection on booking and reschedule."
     },
     {
       "id": "REQ-PAT-010",
       "status": "InProgress",
-      "implementation_files": ["lib/screens/queue_page.dart", "lib/ui/routes.dart"],
-      "test_evidence": ["test/schedule_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/queue_page.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/schedule_widget_test.dart"
+      ],
       "assigned_phase": "P3",
       "notes": "Waiting queue, arrival registration, call-next done. Priority, shifts, vacations, recurring appointments pending."
     },
@@ -437,64 +455,106 @@
     {
       "id": "REQ-PAT-012",
       "status": "InProgress",
-      "implementation_files": ["lib/screens/prescriptions_page.dart", "lib/storage/store_clinical.dart"],
-      "test_evidence": ["test/clinical_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/prescriptions_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/clinical_widget_test.dart"
+      ],
       "assigned_phase": "P3",
       "notes": "Prescriptions create/sign done. Clinical reports and referrals pending."
     },
     {
       "id": "REQ-PAT-013",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/encounters_page.dart", "lib/storage/store_clinical.dart", "lib/ui/routes.dart"],
-      "test_evidence": ["test/clinical_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/encounters_page.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/clinical_widget_test.dart"
+      ],
       "assigned_phase": "P3",
       "notes": "Encounters save as drafts; sign locks editing; amendments are versioned and reasoned."
     },
     {
       "id": "REQ-DEN-001",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/dental_page.dart", "lib/domain/rules.dart"],
-      "test_evidence": ["test/dental_widget_test.dart", "test/domain_rules_test.dart"],
+      "implementation_files": [
+        "lib/screens/dental_page.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart",
+        "test/domain_rules_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Interactive odontogram: 32 permanent + 20 primary, FDI numbering, upper/lower arches."
     },
     {
       "id": "REQ-DEN-002",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/dental_page.dart", "lib/domain/rules.dart"],
-      "test_evidence": ["test/dental_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/dental_page.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Clickable tooth opens detail; surface selection per tooth type (M/D/B/L/I or O)."
     },
     {
       "id": "REQ-DEN-003",
       "status": "Implemented",
-      "implementation_files": ["lib/domain/rules.dart", "lib/storage/store_clinical.dart"],
-      "test_evidence": ["test/domain_rules_test.dart"],
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/domain_rules_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Chart state derived from dated findings via DentalRules.project, not stored colors."
     },
     {
       "id": "REQ-DEN-004",
       "status": "Implemented",
-      "implementation_files": ["lib/domain/rules.dart", "lib/screens/dental_page.dart"],
-      "test_evidence": ["test/dental_widget_test.dart"],
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/screens/dental_page.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "14-condition dictionary: caries, restorations, crown, bridge, endo, missing, implant, etc."
     },
     {
       "id": "REQ-DEN-005",
       "status": "InProgress",
-      "implementation_files": ["lib/screens/dental_page.dart", "lib/storage/store_clinical.dart"],
-      "test_evidence": ["test/dental_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/dental_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Single tooth + cost done. Multi-tooth selection, encounter/file linkage pending."
     },
     {
       "id": "REQ-DEN-006",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/dental_page.dart", "lib/storage/store_clinical.dart"],
-      "test_evidence": ["test/dental_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/dental_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Treatment plan separate from execution; planned/in_progress/completed/cancelled transitions."
     },
@@ -533,8 +593,12 @@
     {
       "id": "REQ-DEN-011",
       "status": "Implemented",
-      "implementation_files": ["lib/screens/dental_page.dart"],
-      "test_evidence": ["test/dental_widget_test.dart"],
+      "implementation_files": [
+        "lib/screens/dental_page.dart"
+      ],
+      "test_evidence": [
+        "test/dental_widget_test.dart"
+      ],
       "assigned_phase": "P5",
       "notes": "Unified legend with icons + colors for each condition category."
     },
@@ -620,51 +684,81 @@
     },
     {
       "id": "REQ-FIN-001",
-      "status": "Planned",
-      "implementation_files": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_billing.dart",
+        "lib/screens/billing_page.dart"
+      ],
       "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "assigned_phase": "P1",
+      "notes": "Service catalog pricing exists; price history and discount approval pending."
     },
     {
       "id": "REQ-FIN-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_billing.dart",
+        "lib/screens/billing_page.dart"
+      ],
+      "test_evidence": [
+        "test/billing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Multi-line invoices, partial payments, balance, void. Tax/discount config deferred to enhancement."
     },
     {
       "id": "REQ-FIN-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_billing.dart",
+        "lib/screens/billing_page.dart"
+      ],
+      "test_evidence": [
+        "test/billing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Idempotency keys prevent double payment; void exists. Refund/correction audit trail pending."
     },
     {
       "id": "REQ-FIN-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/screens/reports_page.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/widget_test.dart",
+        "test/billing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Receptionist collects without profits:view; reports profit section gated by store.can."
     },
     {
       "id": "REQ-FIN-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/reports_page.dart",
+        "lib/storage/store_billing.dart"
+      ],
+      "test_evidence": [
+        "test/billing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Daily report: invoices, collected, new patients, appointments; 14-day collection chart; production by doctor."
     },
     {
       "id": "REQ-FIN-006",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P3-P5",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_billing.dart",
+        "lib/ui/widgets.dart"
+      ],
+      "test_evidence": [
+        "test/billing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "All amounts stored as integer minor units; MoneyText renders from minor; no float arithmetic."
     },
     {
       "id": "REQ-FIN-007",
