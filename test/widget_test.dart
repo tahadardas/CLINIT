@@ -130,7 +130,7 @@ void main() {
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.text('مواعيد اليوم'), findsWidgets);
-      expect(find.text('قاعة الانتظار'), findsOneWidget);
+      expect(find.text('قاعة الانتظار'), findsWidgets);
     });
 
     testWidgets('الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة', (tester) async {
@@ -211,6 +211,7 @@ void main() {
       await tester.runAsync(() async {
         await signInAsOwner();
         env.store.overridePermission(receptionist.id, 'patients', 'view', false);
+        env.store.overridePermission(receptionist.id, 'appointments', 'view', false);
         await env.store.login(receptionist.id, TestEnv.password);
       });
       await settle(tester);

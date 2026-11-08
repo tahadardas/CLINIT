@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../screens/dashboard_page.dart';
 import '../screens/patients_page.dart';
+import '../screens/queue_page.dart';
+import '../screens/schedule_page.dart';
 import '../storage/clinic_store.dart';
 
 typedef ClinicPageBuilder = Widget Function(BuildContext context);
@@ -52,6 +54,22 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'patients',
     group: 'العيادة',
     builder: (_) => const PatientsPage(),
+  ),
+  ClinicRoute(
+    id: '/schedule',
+    title: 'التقويم',
+    icon: Icons.calendar_month_outlined,
+    resource: 'appointments',
+    group: 'العيادة',
+    builder: (_) => const SchedulePage(),
+  ),
+  ClinicRoute(
+    id: '/queue',
+    title: 'قاعة الانتظار',
+    icon: Icons.hourglass_top_outlined,
+    resource: 'appointments',
+    group: 'العيادة',
+    builder: (_) => const QueuePage(),
   ),
 ];
 
