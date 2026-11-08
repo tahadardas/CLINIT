@@ -4,6 +4,7 @@ import '../app.dart';
 import '../screens/billing_page.dart';
 import '../screens/dashboard_page.dart';
 import '../screens/dental_page.dart';
+import '../screens/devices_page.dart';
 import '../screens/encounters_page.dart';
 import '../screens/patients_page.dart';
 import '../screens/prescriptions_page.dart';
@@ -124,6 +125,14 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'users',
     group: 'الإدارة',
     builder: (_) => const UsersPage(),
+  ),
+  ClinicRoute(
+    id: '/devices',
+    title: 'الأجهزة والمزامنة',
+    icon: Icons.devices_outlined,
+    resource: 'licensing',
+    group: 'الإدارة',
+    builder: (_) => const DevicesPage(),
   ),
 ];
 
