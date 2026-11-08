@@ -62,7 +62,7 @@ void main() {
       expect(names, ['مريض من الاستقبال', 'مريض من المنسق']);
     }
     final again = await sa.syncWith('127.0.0.1', sb.boundPort);
-    expect(again.ok, isTrue);
+    expect(again.ok, isTrue, reason: again.error);
     expect(again.pushed, 0);
     expect(again.pulled, 0);
     expect(b.store.database.query('SELECT COUNT(*) AS c FROM patients').first['c'], 2);

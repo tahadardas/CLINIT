@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../screens/dashboard_page.dart';
+import '../screens/dental_page.dart';
 import '../screens/encounters_page.dart';
 import '../screens/patients_page.dart';
 import '../screens/prescriptions_page.dart';
@@ -88,6 +89,14 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'prescriptions',
     group: 'العيادة',
     builder: (_) => const PrescriptionsPage(),
+  ),
+  ClinicRoute(
+    id: '/dental',
+    title: 'مخطط الأسنان',
+    icon: Icons.medical_information_outlined,
+    resource: 'dental',
+    group: 'العيادة',
+    builder: (_) => const DentalPage(),
   ),
 ];
 

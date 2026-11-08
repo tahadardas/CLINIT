@@ -88,7 +88,8 @@ class SyncService extends ChangeNotifier {
   ServerSocket? _server;
   LanDiscovery? _discovery;
   Timer? _autoTimer;
-  bool _busy = false;
+  bool _clientBusy = false;
+  bool _serverBusy = false;
   bool _running = false;
   int _boundPort = 0;
   SyncConnectionState _state = SyncConnectionState.stopped;
@@ -105,7 +106,7 @@ class SyncService extends ChangeNotifier {
   DateTime? get lastSyncAt => _lastSyncAt;
   int get boundPort => _boundPort;
   bool get isRunning => _running;
-  bool get isBusy => _busy;
+  bool get isBusy => _clientBusy || _serverBusy;
   List<PeerSyncState> get peers => _peers.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   List<DiscoveredPeer> get discovered => _discovery?.current ?? const [];
   Stream<SyncSessionResult> get results => _results.stream;
@@ -227,7 +228,7 @@ class SyncService extends ChangeNotifier {
 
   /// One pass over every known endpoint: discovered, manual, and last known trusted peers.
   Future<List<SyncSessionResult>> syncAll() async {
-    if (!_running || _busy || !store.syncEnabled) return const [];
+    if (!_running || _clientBusy || !store.syncEnabled) return const [];
     final targets = <String, List<Object>>{};
     for (final peer in discovered) {
       targets[peer.deviceId] = [peer.host, peer.port];
@@ -267,10 +268,10 @@ class SyncService extends ChangeNotifier {
 
   /// Connects to one peer and runs the full exchange. Never throws: failures are reported.
   Future<SyncSessionResult> syncWith(String host, int port, {String? expectedDeviceId}) async {
-    if (_busy) {
+    if (_clientBusy) {
       return SyncSessionResult(peerDeviceId: expectedDeviceId ?? '', ok: false, error: 'جلسة مزامنة أخرى جارية');
     }
-    _busy = true;
+    _clientBusy = true;
     final started = DateTime.now();
     _setState(SyncConnectionState.connecting);
     Socket? socket;
@@ -444,7 +445,7 @@ class SyncService extends ChangeNotifier {
     } finally {
       await link?.close();
       socket?.destroy();
-      _busy = false;
+      _clientBusy = false;
       if (_running && _state != SyncConnectionState.error) _setState(SyncConnectionState.listening);
       notifyListeners();
     }
@@ -561,11 +562,11 @@ class SyncService extends ChangeNotifier {
     final link = _PeerLink(socket);
     String peerDeviceId = '';
     try {
-      if (_busy) {
+      if (_serverBusy) {
         await link.sendRaw({'type': 'reject', 'reason': 'busy'});
         return;
       }
-      _busy = true;
+      _serverBusy = true;
       final hello = await link.nextRaw();
       if (hello == null || hello['type'] != 'hello') {
         await link.sendRaw({'type': 'reject', 'reason': 'handshake'});
@@ -675,13 +676,13 @@ class SyncService extends ChangeNotifier {
         await link.send(_bootstrapPayload(peerDeviceId));
       }
       await link.send({'type': 'session_ready'});
-      _busy = true;
+      _serverBusy = true;
       _setState(SyncConnectionState.syncing);
       await _serveSession(link, peerDeviceId);
     } catch (error) {
       store.recordSyncEvent(direction: 'in', deviceId: peerDeviceId, detail: 'session failed: ${_safeError(error)}');
     } finally {
-      _busy = false;
+      _serverBusy = false;
       await link.close();
       socket.destroy();
       if (_running) _setState(SyncConnectionState.listening);
