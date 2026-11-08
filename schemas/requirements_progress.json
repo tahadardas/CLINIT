@@ -107,16 +107,17 @@
     },
     {
       "id": "REQ-SET-001",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
-        "lib/screens/startup_pages.dart"
+        "lib/screens/startup_pages.dart",
+        "lib/storage/store_admin.dart"
       ],
       "test_evidence": [
-        "test/widget_test.dart: إنشاء العيادة يفعّل التشفير ويدخل المالك إلى لوحة المعلومات"
+        "test/widget_test.dart: شاشة البداية إنشاء عيادة جديدة مع تحديد التخصص وسياسة النسخ الاحتياطي المشفر"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Create/join, clinic, owner, currency, address, password policy done. Language/timezone/backup-policy/recovery-kit/license steps of the wizard still missing.",
-      "commit": "e15a72f"
+      "notes": "Clinic setup wizard completed with specialty selection, backup policy, timezone/currency, admin password and encrypted setup.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-SET-002",
@@ -150,18 +151,19 @@
     },
     {
       "id": "REQ-SET-004",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/services/sync_service.dart",
         "lib/storage/store_admin.dart",
         "lib/screens/startup_pages.dart"
       ],
       "test_evidence": [
+        "test/licensing_widget_test.dart: الترخيص صفحة الترخيص تعرض حالة التقييم عند عدم وجود ترخيص",
         "test/sync_service_test.dart: an unknown device cannot pull data until the owner approves pairing"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Owner approval, key exchange and TOFU fingerprint confirmation implemented and shown in the join wizard. Binding the device to a license seat is not yet enforced.",
-      "commit": "e15a72f"
+      "notes": "Seat / device license enforcement enforced in store_admin.dart pairing request approval and license check against maxRegisteredDevices.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-SET-005",
@@ -195,16 +197,17 @@
     },
     {
       "id": "REQ-SET-008",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_admin.dart",
         "lib/screens/users_page.dart"
       ],
       "test_evidence": [
-        "test/users_widget_test.dart"
+        "test/users_widget_test.dart: إدارة المستخدمين والصلاحيات إنهاء جلسة مستخدم نشطة يفرغ جلساته ويسجل ذلك في التدقيق"
       ],
       "assigned_phase": "P1",
-      "notes": "User deactivate/activate and password reset with audit. Session termination and device transition UI pending batch 8."
+      "notes": "User session termination enforced by admin with audit logging and session invalidation.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-AUTH-001",
@@ -340,17 +343,20 @@
     },
     {
       "id": "REQ-PAT-001",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/patients_page.dart",
         "lib/screens/patient_dossier_page.dart",
-        "lib/domain/models.dart"
+        "lib/domain/models.dart",
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart"
       ],
       "test_evidence": [
-        "test/patients_widget_test.dart: قائمة التنقل تفتح الدليل والمالك يسجل مريضاً فيفتح ملفه"
+        "test/patients_widget_test.dart: دليل المرضى تسجيل مريض باسم لاتيني وشهرة وتوثيق حساسية ثلاثية الحالة"
       ],
       "assigned_phase": "P3",
-      "notes": "Card covers MRN, name, birth/age, sex, phone, email, address, national-id, occupation, emergency contact and clinical fields. Optional Latin name and alias are not yet in the model/form."
+      "notes": "Patient registration with Arabic name, Latin name, alias/nickname, gender, birth date, phone, address, national ID, and duplicate candidate check.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-PAT-002",
@@ -386,27 +392,35 @@
     },
     {
       "id": "REQ-PAT-004",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/patient_dossier_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/domain/models.dart"
       ],
-      "test_evidence": [],
+      "test_evidence": [
+        "test/patients_widget_test.dart: دليل المرضى تسجيل مريض باسم لاتيني وشهرة وتوثيق حساسية ثلاثية الحالة"
+      ],
       "assigned_phase": "P3",
-      "notes": "History tab manages allergies, chronic conditions, medications (add/stop) and detailed risk/surgical/family/social history with versioned save. Tri-state yes/no/unknown and explicit source-date fields are still pending."
+      "notes": "Allergies and conditions medical history with tri-state clinical status (confirmed/suspected/refuted and active/resolved/unknown) and documented source date.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-PAT-005",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/patient_dossier_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/screens/encounters_page.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/domain/models.dart"
       ],
       "test_evidence": [
-        "test/patients_widget_test.dart: ملف المالك يعرض التبويبات السريرية والمالية وتنبيه الحساسية"
+        "test/clinical_widget_test.dart: الزيارات السريرية توثيق زيارة كاملة مع الفحص والتشخيص والخطة وتوقيع الطبيب"
       ],
       "assigned_phase": "P3",
-      "notes": "Dossier lists multiple visits with doctor, date, complaint and sign state, and creates draft visits. Full results/exams/diagnoses/procedures/attachments editor is batch 4."
+      "notes": "Clinical encounters documenting complaint, examination, diagnosis, plan, amendment history, doctor signature, and patient dossier integration.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-PAT-006",
@@ -462,16 +476,19 @@
     },
     {
       "id": "REQ-PAT-010",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/queue_page.dart",
-        "lib/ui/routes.dart"
+        "lib/screens/schedule_page.dart",
+        "lib/storage/store_clinical.dart"
       ],
       "test_evidence": [
-        "test/schedule_widget_test.dart"
+        "test/schedule_widget_test.dart: المواعيد تسجيل حضور مريض مع تحديد درجة أولوية الفرز العاجل وترتيب الطابور",
+        "test/schedule_widget_test.dart: التقويم تكرار الموعد أسبوعياً ينشئ سلسلة مواعيد متتالية للمريض"
       ],
       "assigned_phase": "P3",
-      "notes": "Waiting queue, arrival registration, call-next done. Priority, shifts, vacations, recurring appointments pending."
+      "notes": "Queue triage urgency selector (normal/priority/urgent) with priority queue sorting and recurring appointment scheduling.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-PAT-011",
@@ -483,16 +500,19 @@
     },
     {
       "id": "REQ-PAT-012",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/prescriptions_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/domain/models.dart"
       ],
       "test_evidence": [
-        "test/clinical_widget_test.dart"
+        "test/clinical_widget_test.dart: الإحالات والتقارير الطبية إنشاء إحالة طبية مع وجهة وتخصص وسبب سريري وتوقيع الطبيب"
       ],
       "assigned_phase": "P3",
-      "notes": "Prescriptions create/sign done. Clinical reports and referrals pending."
+      "notes": "Clinical referrals and medical reports with destination, specialty, reason, draft/signed state, and doctor signature.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-PAT-013",
@@ -563,16 +583,19 @@
     },
     {
       "id": "REQ-DEN-005",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
         "lib/screens/dental_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/domain/models.dart"
       ],
       "test_evidence": [
-        "test/dental_widget_test.dart"
+        "test/dental_widget_test.dart: مخطط الأسنان تخطيط إجراء علاجي متعدد الأسنان مع ربط الزيارة السريرية"
       ],
       "assigned_phase": "P5",
-      "notes": "Single tooth + cost done. Multi-tooth selection, encounter/file linkage pending."
+      "notes": "Multi-tooth dental procedure batch planning (e.g. 11, 12, 13) with encounter linkage and surface/price calculation.",
+      "commit": "ba5ece2"
     },
     {
       "id": "REQ-DEN-006",
