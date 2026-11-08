@@ -10,6 +10,7 @@ import '../screens/prescriptions_page.dart';
 import '../screens/queue_page.dart';
 import '../screens/reports_page.dart';
 import '../screens/schedule_page.dart';
+import '../screens/users_page.dart';
 import '../storage/clinic_store.dart';
 
 typedef ClinicPageBuilder = Widget Function(BuildContext context);
@@ -115,6 +116,14 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'billing',
     group: 'المالية',
     builder: (_) => const ReportsPage(),
+  ),
+  ClinicRoute(
+    id: '/users',
+    title: 'المستخدمون والصلاحيات',
+    icon: Icons.manage_accounts_outlined,
+    resource: 'users',
+    group: 'الإدارة',
+    builder: (_) => const UsersPage(),
   ),
 ];
 
