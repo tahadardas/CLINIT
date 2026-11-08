@@ -436,19 +436,19 @@
     },
     {
       "id": "REQ-PAT-012",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/screens/prescriptions_page.dart", "lib/storage/store_clinical.dart"],
+      "test_evidence": ["test/clinical_widget_test.dart"],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Prescriptions create/sign done. Clinical reports and referrals pending."
     },
     {
       "id": "REQ-PAT-013",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/encounters_page.dart", "lib/storage/store_clinical.dart", "lib/ui/routes.dart"],
+      "test_evidence": ["test/clinical_widget_test.dart"],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Encounters save as drafts; sign locks editing; amendments are versioned and reasoned."
     },
     {
       "id": "REQ-DEN-001",
