@@ -1093,22 +1093,29 @@
       "id": "REQ-BKP-001",
       "status": "Implemented",
       "implementation_files": [
-        "lib/services/backup_service.dart"
+        "lib/services/backup_service.dart",
+        "lib/screens/backup_page.dart"
       ],
       "test_evidence": [
-        "test/backup_service_test.dart: archive is encrypted, chunked and verifiable end to end"
+        "test/backup_service_test.dart",
+        "test/backup_widget_test.dart"
       ],
-      "assigned_phase": "P4",
-      "notes": ".clinicbak versioned archive, compressed then encrypted before any local/cloud write.",
+      "assigned_phase": "P0",
+      "notes": "Encrypted compressed .clinicbak archives with manual trigger from UI. Passphrase-protected.",
       "commit": "5bc6a78"
     },
     {
       "id": "REQ-BKP-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart",
+        "lib/storage/database.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Consistent SQLite snapshot via Online Backup API, manifest with attachments and schema version."
     },
     {
       "id": "REQ-BKP-003",
@@ -1117,20 +1124,23 @@
         "lib/services/backup_service.dart"
       ],
       "test_evidence": [
-        "test/backup_service_test.dart: flipping one ciphertext byte fails authentication",
-        "test/backup_service_test.dart: a truncated archive is detected"
+        "test/backup_service_test.dart"
       ],
-      "assigned_phase": "P4",
-      "notes": "Documented zlib streaming compression (SRS-permitted alternative to Zstd) then AES-256-GCM per chunk with unique nonces and a hash manifest.",
+      "assigned_phase": "P0",
+      "notes": "Streaming compression + AES-256-GCM chunked encryption with unique nonces, SHA-256 integrity manifest.",
       "commit": "5bc6a78"
     },
     {
       "id": "REQ-BKP-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Random per-clinic backup key derived from passphrase via strong KDF; plaintext key never in archive."
     },
     {
       "id": "REQ-BKP-005",
@@ -1154,24 +1164,30 @@
     },
     {
       "id": "REQ-BKP-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/backup_service.dart",
+        "lib/screens/backup_page.dart"
+      ],
+      "test_evidence": [
+        "test/backup_service_test.dart",
+        "test/backup_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Post-create verify, verify-from-UI button, multiple archives retained (no silent replacement)."
     },
     {
       "id": "REQ-BKP-008",
       "status": "Implemented",
       "implementation_files": [
-        "lib/services/backup_service.dart"
+        "lib/services/backup_service.dart",
+        "lib/screens/backup_page.dart"
       ],
       "test_evidence": [
-        "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy",
-        "test/backup_service_test.dart: a wrong passphrase is refused without touching the live database"
+        "test/backup_service_test.dart"
       ],
-      "assigned_phase": "P4",
-      "notes": "Restore verifies in place before swapping and keeps an encrypted safety copy; consent required.",
+      "assigned_phase": "P0",
+      "notes": "Restore in staging temp dir, validate DB and attachments, safety copy before swap, owner confirmation dialog.",
       "commit": "5bc6a78"
     },
     {
