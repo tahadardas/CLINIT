@@ -212,6 +212,7 @@ void main() {
         await signInAsOwner();
         env.store.overridePermission(receptionist.id, 'patients', 'view', false);
         env.store.overridePermission(receptionist.id, 'appointments', 'view', false);
+        env.store.overridePermission(receptionist.id, 'billing', 'view', false);
         await env.store.login(receptionist.id, TestEnv.password);
       });
       await settle(tester);

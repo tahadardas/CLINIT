@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../screens/billing_page.dart';
 import '../screens/dashboard_page.dart';
 import '../screens/dental_page.dart';
 import '../screens/encounters_page.dart';
 import '../screens/patients_page.dart';
 import '../screens/prescriptions_page.dart';
 import '../screens/queue_page.dart';
+import '../screens/reports_page.dart';
 import '../screens/schedule_page.dart';
 import '../storage/clinic_store.dart';
 
@@ -97,6 +99,22 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'dental',
     group: 'العيادة',
     builder: (_) => const DentalPage(),
+  ),
+  ClinicRoute(
+    id: '/billing',
+    title: 'الفواتير والتحصيل',
+    icon: Icons.receipt_long_outlined,
+    resource: 'billing',
+    group: 'المالية',
+    builder: (_) => const BillingPage(),
+  ),
+  ClinicRoute(
+    id: '/reports',
+    title: 'التقارير',
+    icon: Icons.bar_chart_outlined,
+    resource: 'billing',
+    group: 'المالية',
+    builder: (_) => const ReportsPage(),
   ),
 ];
 
