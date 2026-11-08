@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../screens/dashboard_page.dart';
+import '../screens/encounters_page.dart';
 import '../screens/patients_page.dart';
+import '../screens/prescriptions_page.dart';
 import '../screens/queue_page.dart';
 import '../screens/schedule_page.dart';
 import '../storage/clinic_store.dart';
@@ -70,6 +72,22 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'appointments',
     group: 'العيادة',
     builder: (_) => const QueuePage(),
+  ),
+  ClinicRoute(
+    id: '/encounters',
+    title: 'الزيارات السريرية',
+    icon: Icons.event_note_outlined,
+    resource: 'encounters',
+    group: 'العيادة',
+    builder: (_) => const EncountersPage(),
+  ),
+  ClinicRoute(
+    id: '/prescriptions',
+    title: 'الوصفات الطبية',
+    icon: Icons.medication_outlined,
+    resource: 'prescriptions',
+    group: 'العيادة',
+    builder: (_) => const PrescriptionsPage(),
   ),
 ];
 

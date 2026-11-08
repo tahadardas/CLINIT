@@ -566,6 +566,16 @@ extension ClinicStoreClinical on ClinicStore {
 
   // ------------------------------------------------------------------ prescriptions
 
+  List<Map<String, Object?>> prescriptions({String? patientId, int limit = 500}) {
+    require('prescriptions', 'view');
+    return database.query(
+      'SELECT rx.*,p.name AS patient_name,u.name AS doctor_name FROM prescriptions rx '
+      'JOIN patients p ON p.id=rx.patient_id LEFT JOIN users u ON u.id=rx.doctor_id '
+      '${patientId == null ? '' : 'WHERE rx.patient_id=?'} ORDER BY rx.issued_at DESC LIMIT ?',
+      patientId == null ? [limit] : [patientId, limit],
+    );
+  }
+
   List<Map<String, Object?>> prescriptionsFor(String patientId) {
     require('prescriptions', 'view');
     return database.query('SELECT * FROM prescriptions WHERE patient_id=? ORDER BY issued_at DESC', [patientId]);
