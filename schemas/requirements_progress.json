@@ -997,35 +997,57 @@
     },
     {
       "id": "REQ-LIC-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/license.dart",
+        "lib/storage/store_admin.dart",
+        "lib/screens/licensing_page.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Ed25519 signed license import with signature verification, clinic binding, revision anti-replay. UI shows claims and state."
     },
     {
       "id": "REQ-LIC-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/license.dart",
+        "lib/storage/store_admin.dart",
+        "lib/screens/licensing_page.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "License evaluation: expiry, format, signature, clinic mismatch, limits. Warnings and blocks surfaced in UI."
     },
     {
       "id": "REQ-LIC-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_admin.dart",
+        "lib/screens/licensing_page.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Issuer public key install (Base64 32-byte). Private key never in client. Key status shown in UI."
     },
     {
       "id": "REQ-LIC-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P4",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/license.dart",
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Module gating via claims.allowsModule; unlicensed evaluation keeps core usable. Limits enforced on createUser/approvePairing."
     },
     {
       "id": "REQ-LIC-005",
