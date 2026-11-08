@@ -173,11 +173,17 @@
     },
     {
       "id": "REQ-SET-006",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P1-P3",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/settings_page.dart",
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/admin_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Clinic settings, clinic resources (chairs/rooms), branch association, permission-gated under settings:edit with audit logging.",
+      "commit": "e2d4961"
     },
     {
       "id": "REQ-SET-007",
@@ -267,15 +273,17 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/clinic_store.dart",
-        "lib/storage/database.dart"
+        "lib/storage/database.dart",
+        "lib/screens/audit_page.dart"
       ],
       "test_evidence": [
-        "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain",
-        "test/store_finance_test.dart: audit chain stays intact across financial operations"
+        "test/admin_widget_test.dart",
+        "test/database_test.dart",
+        "test/store_finance_test.dart"
       ],
-      "assigned_phase": "P1-P3",
-      "notes": "Hash-chained audit with who/when/device/action/reason; no silent delete.",
-      "commit": "5bc6a78"
+      "assigned_phase": "P1",
+      "notes": "Hash-chained audit log with UI search and filter by actor/time/target; immutable tamper-evident chain.",
+      "commit": "e2d4961"
     },
     {
       "id": "REQ-AUTH-008",
@@ -402,14 +410,18 @@
     },
     {
       "id": "REQ-PAT-006",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
-        "lib/screens/patient_dossier_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/store_clinical.dart",
+        "lib/screens/encounters_page.dart",
+        "lib/screens/patient_dossier_page.dart"
       ],
-      "test_evidence": [],
+      "test_evidence": [
+        "test/clinical_widget_test.dart"
+      ],
       "assigned_phase": "P3",
-      "notes": "Signed encounters cannot be edited directly; correction UI calls amendEncounter with a reason and preserves the original (user/reason/time). Needs a dedicated functional test before Implemented."
+      "notes": "Signed encounters cannot be directly mutated; corrections record dated and reasoned amendments preserving original notes and doctor ID.",
+      "commit": "e2d4961"
     },
     {
       "id": "REQ-PAT-007",
@@ -701,14 +713,18 @@
     },
     {
       "id": "REQ-FIN-001",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
-        "lib/storage/store_billing.dart",
+        "lib/storage/store_finance.dart",
         "lib/screens/billing_page.dart"
       ],
-      "test_evidence": [],
+      "test_evidence": [
+        "test/store_finance_test.dart",
+        "test/billing_widget_test.dart"
+      ],
       "assigned_phase": "P1",
-      "notes": "Service catalog pricing exists; price history and discount approval pending."
+      "notes": "Service catalog with versioned price history, per-line and invoice discounts requiring explicit approver authorization.",
+      "commit": "e2d4961"
     },
     {
       "id": "REQ-FIN-002",
@@ -725,16 +741,18 @@
     },
     {
       "id": "REQ-FIN-003",
-      "status": "InProgress",
+      "status": "Implemented",
       "implementation_files": [
-        "lib/storage/store_billing.dart",
+        "lib/storage/store_finance.dart",
         "lib/screens/billing_page.dart"
       ],
       "test_evidence": [
+        "test/store_finance_test.dart",
         "test/billing_widget_test.dart"
       ],
       "assigned_phase": "P1",
-      "notes": "Idempotency keys prevent double payment; void exists. Refund/correction audit trail pending."
+      "notes": "Append-only payment receipts, idempotency keys preventing double-collection, reasoned void and refund ledger with audit chain.",
+      "commit": "e2d4961"
     },
     {
       "id": "REQ-FIN-004",
