@@ -404,27 +404,27 @@
     },
     {
       "id": "REQ-PAT-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/schedule_page.dart", "lib/screens/queue_page.dart", "lib/domain/rules.dart", "lib/storage/store_clinic.dart"],
+      "test_evidence": ["test/schedule_widget_test.dart", "test/domain_rules_test.dart"],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Full appointment lifecycle: scheduled/arrived/in_progress/completed/cancelled/no_show with transition guards."
     },
     {
       "id": "REQ-PAT-009",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/schedule_page.dart", "lib/ui/routes.dart"],
+      "test_evidence": ["test/schedule_widget_test.dart"],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Day/week/month views, doctor+chair filters, conflict detection on booking and reschedule."
     },
     {
       "id": "REQ-PAT-010",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/screens/queue_page.dart", "lib/ui/routes.dart"],
+      "test_evidence": ["test/schedule_widget_test.dart"],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Waiting queue, arrival registration, call-next done. Priority, shifts, vacations, recurring appointments pending."
     },
     {
       "id": "REQ-PAT-011",
