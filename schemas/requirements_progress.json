@@ -452,51 +452,51 @@
     },
     {
       "id": "REQ-DEN-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/dental_page.dart", "lib/domain/rules.dart"],
+      "test_evidence": ["test/dental_widget_test.dart", "test/domain_rules_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Interactive odontogram: 32 permanent + 20 primary, FDI numbering, upper/lower arches."
     },
     {
       "id": "REQ-DEN-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/dental_page.dart", "lib/domain/rules.dart"],
+      "test_evidence": ["test/dental_widget_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Clickable tooth opens detail; surface selection per tooth type (M/D/B/L/I or O)."
     },
     {
       "id": "REQ-DEN-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/domain/rules.dart", "lib/storage/store_clinical.dart"],
+      "test_evidence": ["test/domain_rules_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Chart state derived from dated findings via DentalRules.project, not stored colors."
     },
     {
       "id": "REQ-DEN-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/domain/rules.dart", "lib/screens/dental_page.dart"],
+      "test_evidence": ["test/dental_widget_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "14-condition dictionary: caries, restorations, crown, bridge, endo, missing, implant, etc."
     },
     {
       "id": "REQ-DEN-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/screens/dental_page.dart", "lib/storage/store_clinical.dart"],
+      "test_evidence": ["test/dental_widget_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Single tooth + cost done. Multi-tooth selection, encounter/file linkage pending."
     },
     {
       "id": "REQ-DEN-006",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/dental_page.dart", "lib/storage/store_clinical.dart"],
+      "test_evidence": ["test/dental_widget_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Treatment plan separate from execution; planned/in_progress/completed/cancelled transitions."
     },
     {
       "id": "REQ-DEN-007",
@@ -532,11 +532,11 @@
     },
     {
       "id": "REQ-DEN-011",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": ["lib/screens/dental_page.dart"],
+      "test_evidence": ["test/dental_widget_test.dart"],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Unified legend with icons + colors for each condition category."
     },
     {
       "id": "REQ-INP-001",
