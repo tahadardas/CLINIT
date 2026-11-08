@@ -189,11 +189,16 @@
     },
     {
       "id": "REQ-SET-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P1-P3",
-      "notes": ""
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_admin.dart",
+        "lib/screens/users_page.dart"
+      ],
+      "test_evidence": [
+        "test/users_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "User deactivate/activate and password reset with audit. Session termination and device transition UI pending batch 8."
     },
     {
       "id": "REQ-AUTH-001",
@@ -213,11 +218,17 @@
     },
     {
       "id": "REQ-AUTH-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P1-P3",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/users_page.dart",
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/users_widget_test.dart",
+        "test/widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Owner manages users: create, activate/deactivate, reset password, per-resource/action permission matrix override from UI."
     },
     {
       "id": "REQ-AUTH-004",
@@ -268,11 +279,17 @@
     },
     {
       "id": "REQ-AUTH-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P1-P3",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/domain/rules.dart",
+        "lib/screens/users_page.dart",
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/users_widget_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Ready roles: owner, doctor, receptionist, accountant, manager with roleDefaults; createUser enforces role validation."
     },
     {
       "id": "REQ-AUTH-009",
