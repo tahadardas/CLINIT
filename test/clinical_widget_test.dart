@@ -91,6 +91,31 @@ void main() {
 
       expect(env.store.encounterById(e.id)!.isSigned, isTrue);
     });
+
+    testWidgets('الزيارة الموقعة تُصحح بتسجيل سبب وتوثيق التعديل دون مسح الأصل', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض التصحيح', sex: 'female', phone: '0977777777');
+      final e = env.store.addEncounter(patientId: patient.id, complaint: 'ألم أذن', diagnosis: 'التهاب أذن وسطى');
+      env.store.signEncounter(e.id);
+      expect(env.store.encounterById(e.id)!.isSigned, isTrue);
+
+      await boot(tester);
+      await openRoute(tester, '/encounters');
+      await tester.tap(find.byIcon(Icons.open_in_new).first);
+      await settle(tester);
+
+      expect(find.widgetWithText(OutlinedButton, 'تصحيح'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'تصحيح'));
+      await settle(tester);
+
+      expect(find.text('تصحيح زيارة موقعة'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'سبب التصحيح *'), 'تصحيح التشخيص بعد مراجعة الفحص');
+      await tester.tap(find.widgetWithText(FilledButton, 'حفظ التصحيح'));
+      await settle(tester);
+
+      final amendments = env.store.amendmentsFor(e.id);
+      expect(amendments.length, 1);
+      expect(amendments.first['reason'], 'تصحيح التشخيص بعد مراجعة الفحص');
+    });
   });
 
   group('الوصفات الطبية', () {

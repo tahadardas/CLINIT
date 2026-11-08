@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../screens/billing_page.dart';
 import '../screens/backup_page.dart';
+import '../screens/audit_page.dart';
 import '../screens/dashboard_page.dart';
 import '../screens/dental_page.dart';
 import '../screens/devices_page.dart';
@@ -13,6 +14,7 @@ import '../screens/prescriptions_page.dart';
 import '../screens/queue_page.dart';
 import '../screens/reports_page.dart';
 import '../screens/schedule_page.dart';
+import '../screens/settings_page.dart';
 import '../screens/users_page.dart';
 import '../storage/clinic_store.dart';
 
@@ -151,6 +153,22 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'backup',
     group: 'الإدارة',
     builder: (_) => const BackupPage(),
+  ),
+  ClinicRoute(
+    id: '/audit',
+    title: 'سجل التدقيق',
+    icon: Icons.fact_check_outlined,
+    resource: 'audit',
+    group: 'الإدارة',
+    builder: (_) => const AuditPage(),
+  ),
+  ClinicRoute(
+    id: '/settings',
+    title: 'إعدادات العيادة',
+    icon: Icons.settings_outlined,
+    resource: 'settings',
+    group: 'الإدارة',
+    builder: (_) => const SettingsPage(),
   ),
 ];
 

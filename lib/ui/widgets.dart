@@ -848,45 +848,97 @@ Future<String?> askReason(
   String confirmLabel = 'تأكيد',
   bool destructive = false,
   int minLength = 3,
-}) async {
-  final controller = TextEditingController();
-  final t = context.tokens;
-  String? error;
-  final result = await showDialog<String>(
+}) {
+  return showDialog<String>(
     context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: 480,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (message.isNotEmpty) ...[Text(message), const SizedBox(height: 14)],
-              SmartTextField(label: label, controller: controller, kind: FieldKind.multiline, required: true, error: error),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-          FilledButton(
-            style: destructive ? FilledButton.styleFrom(backgroundColor: t.error, foregroundColor: Colors.white) : null,
-            onPressed: () {
-              if (controller.text.trim().length < minLength) {
-                setState(() => error = 'السبب مطلوب ($minLength أحرف على الأقل)');
-                return;
-              }
-              Navigator.pop(dialogContext, controller.text.trim());
-            },
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
+    builder: (dialogContext) => _ReasonDialog(
+      title: title,
+      label: label,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: destructive,
+      minLength: minLength,
     ),
   );
-  controller.dispose();
-  return result;
+}
+
+class _ReasonDialog extends StatefulWidget {
+  final String title;
+  final String label;
+  final String message;
+  final String confirmLabel;
+  final bool destructive;
+  final int minLength;
+
+  const _ReasonDialog({
+    required this.title,
+    required this.label,
+    required this.message,
+    required this.confirmLabel,
+    required this.destructive,
+    required this.minLength,
+  });
+
+  @override
+  State<_ReasonDialog> createState() => _ReasonDialogState();
+}
+
+class _ReasonDialogState extends State<_ReasonDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.message.isNotEmpty) ...[Text(widget.message), const SizedBox(height: 14)],
+            SmartTextField(
+              label: widget.label,
+              controller: _controller,
+              kind: FieldKind.multiline,
+              required: true,
+              error: _error,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(
+          style: widget.destructive
+              ? FilledButton.styleFrom(backgroundColor: t.error, foregroundColor: Colors.white)
+              : null,
+          onPressed: () {
+            if (_controller.text.trim().length < widget.minLength) {
+              setState(() => _error = 'السبب مطلوب (${widget.minLength} أحرف على الأقل)');
+              return;
+            }
+            Navigator.pop(context, _controller.text.trim());
+          },
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
 }
 
 void showSnack(BuildContext context, String message, {bool error = false}) {
