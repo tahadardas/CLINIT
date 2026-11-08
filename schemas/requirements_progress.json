@@ -859,27 +859,45 @@
     },
     {
       "id": "REQ-SYN-001",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P2",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/screens/devices_page.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart",
+        "test/devices_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "LAN direct sync with encrypted channel, device pairing, op replication. UI shows state, peers, discovered devices."
     },
     {
       "id": "REQ-SYN-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P2",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/services/lan_discovery.dart",
+        "lib/screens/devices_page.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart",
+        "test/devices_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "DNS-SD discovery, pairing code, owner approve/deny from devices page."
     },
     {
       "id": "REQ-SYN-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P2",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_admin.dart",
+        "lib/screens/devices_page.dart"
+      ],
+      "test_evidence": [
+        "test/devices_widget_test.dart"
+      ],
+      "assigned_phase": "P0",
+      "notes": "Device register, approve, revoke with reason and audit. Coordinator election with epoch fencing from UI."
     },
     {
       "id": "REQ-SYN-004",
@@ -922,11 +940,16 @@
     },
     {
       "id": "REQ-SYN-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
-      "assigned_phase": "P2",
-      "notes": ""
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/screens/devices_page.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart"
+      ],
+      "assigned_phase": "P1",
+      "notes": "Auto-reconnect, resumable sync, visible state (idle/listening/syncing/offline/error), pending/conflict counts in UI."
     },
     {
       "id": "REQ-SYN-009",
