@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'dart:typed_data';
+import '../clinical/dicom_parser.dart';
+import 'dicom_viewer_page.dart';
+import 'forms_page.dart';
 import 'package:flutter/material.dart';
 
 import '../app.dart';
@@ -94,6 +99,8 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
         'الملخص',
         if (store.can('encounters', 'view')) 'التاريخ الطبي',
         if (store.can('encounters', 'view')) 'الزيارات',
+        if (store.can('encounters', 'view')) 'النماذج الطبية',
+        if (store.can('patients', 'view')) 'المرفقات والأشعة',
         if (store.can('appointments', 'view')) 'المواعيد',
         if (store.can('billing', 'view')) 'المالية',
       ];
@@ -200,6 +207,8 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
   Widget _tabBody(ClinicStore store, Patient p, String tab) => switch (tab) {
         'التاريخ الطبي' => _HistoryTab(patient: p),
         'الزيارات' => _EncountersTab(patient: p),
+        'النماذج الطبية' => PatientFormsTab(patientId: p.id, patientName: p.name),
+        'المرفقات والأشعة' => _AttachmentsTab(patient: p),
         'المواعيد' => _AppointmentsTab(patient: p),
         'المالية' => _FinanceTab(patient: p),
         _ => _SummaryTab(patient: p),
@@ -800,5 +809,141 @@ class _AddHistoryDialogState extends State<_AddHistoryDialog> {
         FilledButton(onPressed: _submit, child: const Text('إضافة')),
       ],
     );
+  }
+}
+
+class _AttachmentsTab extends StatefulWidget {
+  const _AttachmentsTab({required this.patient});
+  final Patient patient;
+
+  @override
+  State<_AttachmentsTab> createState() => _AttachmentsTabState();
+}
+
+class _AttachmentsTabState extends State<_AttachmentsTab> {
+  bool _busy = false;
+
+  Future<void> _openDicom(BuildContext context, String attachmentId, String filename) async {
+    final store = AppScope.of(context).store;
+    setState(() => _busy = true);
+    try {
+      final bytes = await store.readAttachment(attachmentId);
+      final dicom = DicomParser.parse(Uint8List.fromList(bytes));
+      if (!context.mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => DicomViewerPage(
+            dicom: dicom,
+            title: filename,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      showSnack(context, 'تعذر فتح ملف DICOM: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final t = context.tokens;
+    final rows = store.attachmentsFor(widget.patient.id);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium),
+            if (store.can('patients', 'edit'))
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _addSyntheticDicom(context),
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: const Text('إضافة صورة أشعة DICOM'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (rows.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(40),
+              child: Column(
+                children: [
+                  Icon(Icons.perm_media_outlined, size: 48, color: t.inkMuted),
+                  const SizedBox(height: 8),
+                  Text('لا توجد ملفات أو صور أشعة مرفقة لهذا المريض', style: TextStyle(color: t.inkMuted)),
+                ],
+              ),
+            ),
+          )
+        else
+          ...rows.map((r) {
+            final id = r['id'] as String;
+            final filename = r['filename'] as String? ?? 'attachment';
+            final mime = r['mime'] as String? ?? '';
+            final size = r['size_bytes'] as int? ?? 0;
+            final date = r['created_at'] as String? ?? '';
+            final isDicom = mime == 'application/dicom' || filename.toLowerCase().endsWith('.dcm');
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: (isDicom ? Colors.indigo : t.primary).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    isDicom ? Icons.medical_services_outlined : Icons.insert_drive_file_outlined,
+                    color: isDicom ? Colors.indigo : t.primary,
+                  ),
+                ),
+                title: Text(filename, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('${(size / 1024).toStringAsFixed(1)} KB · $mime · ${date.length >= 10 ? date.substring(0, 10) : date}'),
+                trailing: isDicom
+                    ? ElevatedButton.icon(
+                        onPressed: _busy ? null : () => _openDicom(context, id, filename),
+                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        label: const Text('عرض الأشعة'),
+                      )
+                    : null,
+                onTap: isDicom ? () => _openDicom(context, id, filename) : null,
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Future<void> _addSyntheticDicom(BuildContext context) async {
+    final store = AppScope.of(context).store;
+    setState(() => _busy = true);
+    try {
+      final tmp = Directory.systemTemp.createTempSync('clinit_dicom_');
+      final path = '${tmp.path}${Platform.pathSeparator}xray_${DateTime.now().millisecondsSinceEpoch}.dcm';
+      final bytes = DicomParser.createSyntheticDicom(
+        patientName: widget.patient.name,
+        patientId: widget.patient.mrn,
+        modality: 'PX',
+        rows: 128,
+        cols: 128,
+      );
+      File(path).writeAsBytesSync(bytes);
+      await store.addAttachment(patientId: widget.patient.id, filePath: path);
+      if (!context.mounted) return;
+      showSnack(context, 'تمت إضافة صورة الأشعة DICOM بنجاح');
+    } catch (e) {
+      if (!context.mounted) return;
+      showSnack(context, 'خطأ في إضافة المرفق: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }

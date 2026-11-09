@@ -903,11 +903,20 @@
     },
     {
       "id": "REQ-DOC-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/clinical/dicom_parser.dart",
+        "lib/screens/dicom_viewer_page.dart",
+        "lib/screens/patient_dossier_page.dart",
+        "lib/storage/clinic_store.dart"
+      ],
+      "test_evidence": [
+        "test/dicom_parser_test.dart",
+        "test/dicom_viewer_widget_test.dart",
+        "test/patients_widget_test.dart"
+      ],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Pure-Dart DICOM parser (DCMTK concepts) and interactive medical imaging viewer (OHIF/Cornerstone3D concepts) with WW/WC windowing, presets, inversion, measurement ruler, and patient dossier attachment integration."
     },
     {
       "id": "REQ-SYN-001",
