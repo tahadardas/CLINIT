@@ -688,11 +688,22 @@
     },
     {
       "id": "REQ-INP-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/clinical/form_engine.dart",
+        "lib/screens/forms_page.dart",
+        "lib/domain/models.dart",
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
+        "lib/ui/routes.dart"
+      ],
+      "test_evidence": [
+        "test/form_engine_test.dart",
+        "test/forms_widget_test.dart",
+        "test/database_test.dart"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Clinical form engine with conditional visibility (enableWhen), FHIR Questionnaire-inspired schemas, dynamic renderer, draft saving, and cryptographic/doctor signing."
     },
     {
       "id": "REQ-INP-006",
@@ -1371,11 +1382,19 @@
     },
     {
       "id": "REQ-MOD-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/clinical/form_engine.dart",
+        "lib/screens/forms_page.dart",
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/form_engine_test.dart",
+        "test/forms_widget_test.dart"
+      ],
       "assigned_phase": "P0-P7",
-      "notes": ""
+      "notes": "Specialty clinical form engine with dental risk intake, pediatric growth parameters, and general review of systems templates."
     },
     {
       "id": "REQ-MOD-005",

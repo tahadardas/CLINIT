@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'rules.dart';
 
 DateTime? _dt(Object? v) {
@@ -395,6 +397,115 @@ class ClinicalReferral {
         signedAt: _dt(r['signed_at']),
         createdAt: _dtReq(r['created_at']),
         version: _int(r['version']),
+      );
+}
+
+// ── Clinical Form Definition ── REQ-INP-005 / REQ-MOD-004 ─────────────────────
+class ClinicalFormDefinition {
+  const ClinicalFormDefinition({
+    required this.id,
+    required this.specialty,
+    required this.code,
+    required this.title,
+    required this.description,
+    required this.version,
+    required this.schemaJson,
+    required this.isActive,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String specialty;
+  final String code;
+  final String title;
+  final String description;
+  final int version;
+  final String schemaJson;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  factory ClinicalFormDefinition.fromRow(Map<String, Object?> r) =>
+      ClinicalFormDefinition(
+        id: _str(r['id']),
+        specialty: _str(r['specialty']),
+        code: _str(r['code']),
+        title: _str(r['title']),
+        description: _str(r['description']),
+        version: _int(r['version']),
+        schemaJson: _str(r['schema_json']),
+        isActive: _int(r['is_active']) == 1,
+        createdAt: _dtReq(r['created_at']),
+        updatedAt: _dtReq(r['updated_at']),
+      );
+}
+
+// ── Clinical Form Response ── REQ-INP-005 / REQ-MOD-004 ───────────────────────
+class ClinicalFormResponse {
+  const ClinicalFormResponse({
+    required this.id,
+    required this.formId,
+    required this.formCode,
+    required this.formTitle,
+    required this.formVersion,
+    required this.patientId,
+    required this.patientName,
+    required this.encounterId,
+    required this.answersJson,
+    required this.status,
+    required this.doctorId,
+    required this.doctorName,
+    required this.signedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String formId;
+  final String formCode;
+  final String formTitle;
+  final int formVersion;
+  final String patientId;
+  final String patientName;
+  final String encounterId;
+  final String answersJson;
+  final String status;
+  final String doctorId;
+  final String doctorName;
+  final DateTime? signedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  bool get isSigned => status == 'completed' || signedAt != null;
+
+  Map<String, dynamic> get answers {
+    try {
+      final decoded = jsonDecode(answersJson);
+      if (decoded is Map<String, dynamic>) return decoded;
+      return {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  factory ClinicalFormResponse.fromRow(Map<String, Object?> r) =>
+      ClinicalFormResponse(
+        id: _str(r['id']),
+        formId: _str(r['form_id']),
+        formCode: _str(r['form_code']),
+        formTitle: _str(r['form_title']),
+        formVersion: _int(r['form_version']),
+        patientId: _str(r['patient_id']),
+        patientName: _str(r['patient_name']),
+        encounterId: _str(r['encounter_id']),
+        answersJson: _str(r['answers_json']),
+        status: _str(r['status']),
+        doctorId: _str(r['doctor_id']),
+        doctorName: _str(r['doctor_name']),
+        signedAt: _dt(r['signed_at']),
+        createdAt: _dtReq(r['created_at']),
+        updatedAt: _dtReq(r['updated_at']),
       );
 }
 

@@ -855,4 +855,191 @@ extension ClinicStoreClinical on ClinicStore {
     });
     updated();
   }
+
+  // ── Clinical Form Store Methods ── REQ-INP-005 / REQ-MOD-004 ──────────────────
+
+  // Form Definitions ─────────────────────────────────────────────────────────────
+
+  List<ClinicalFormDefinition> formDefinitions({String? specialty}) {
+    require('encounters', 'view');
+    final rows = specialty == null
+        ? database.query(
+            'SELECT * FROM clinical_form_definitions WHERE is_active=1 ORDER BY specialty, title',
+          )
+        : database.query(
+            'SELECT * FROM clinical_form_definitions WHERE is_active=1 AND specialty=? ORDER BY title',
+            [specialty],
+          );
+    return rows.map(ClinicalFormDefinition.fromRow).toList();
+  }
+
+  ClinicalFormDefinition? formDefinitionByCode(String code) {
+    require('encounters', 'view');
+    final rows = database.query(
+      'SELECT * FROM clinical_form_definitions WHERE code=? AND is_active=1',
+      [code],
+    );
+    if (rows.isEmpty) return null;
+    return ClinicalFormDefinition.fromRow(rows.first);
+  }
+
+  ClinicalFormDefinition addFormDefinition({
+    required String specialty,
+    required String code,
+    required String title,
+    String description = '',
+    required String schemaJson,
+  }) {
+    require('settings', 'edit');
+    if (code.trim().isEmpty) throw ArgumentError('كود النموذج مطلوب');
+    if (title.trim().isEmpty) throw ArgumentError('عنوان النموذج مطلوب');
+    if (schemaJson.trim().isEmpty) throw ArgumentError('مخطط النموذج مطلوب');
+    final id = newId;
+    database.transaction(() {
+      database.execute(
+        'INSERT INTO clinical_form_definitions'
+        '(id,specialty,code,title,description,version,schema_json,is_active,created_by,created_at,updated_at)'
+        ' VALUES(?,?,?,?,?,1,?,1,?,?,?)',
+        [id, specialty.trim(), code.trim().toUpperCase(), title.trim(), description.trim(), schemaJson, currentUserId, now, now],
+      );
+      audit('form_def.create', id, details: 'code=$code');
+    });
+    updated();
+    return formDefinitions().firstWhere((f) => f.id == id);
+  }
+
+  // Form Responses ────────────────────────────────────────────────────────────────
+
+  List<ClinicalFormResponse> formResponses({required String patientId, String? encounterId}) {
+    require('encounters', 'view');
+    final rows = encounterId == null
+        ? database.query(
+            'SELECT r.*, p.name AS patient_name, u.name AS doctor_name '
+            'FROM clinical_form_responses r '
+            'JOIN patients p ON p.id=r.patient_id '
+            'LEFT JOIN users u ON u.id=r.doctor_id '
+            'WHERE r.patient_id=? ORDER BY r.created_at DESC',
+            [patientId],
+          )
+        : database.query(
+            'SELECT r.*, p.name AS patient_name, u.name AS doctor_name '
+            'FROM clinical_form_responses r '
+            'JOIN patients p ON p.id=r.patient_id '
+            'LEFT JOIN users u ON u.id=r.doctor_id '
+            'WHERE r.patient_id=? AND r.encounter_id=? ORDER BY r.created_at DESC',
+            [patientId, encounterId],
+          );
+    return rows.map(ClinicalFormResponse.fromRow).toList();
+  }
+
+  ClinicalFormResponse saveFormResponse({
+    required String formId,
+    required String patientId,
+    String encounterId = '',
+    required Map<String, dynamic> answers,
+  }) {
+    require('encounters', 'create');
+    final formRows = database.query(
+      'SELECT * FROM clinical_form_definitions WHERE id=?',
+      [formId],
+    );
+    if (formRows.isEmpty) throw StateError('النموذج غير موجود');
+    final form = ClinicalFormDefinition.fromRow(formRows.first);
+    final answersJson = _jsonEncode(answers);
+    final id = newId;
+    database.transaction(() {
+      database.execute(
+        'INSERT INTO clinical_form_responses'
+        '(id,form_id,form_code,form_title,form_version,patient_id,patient_name,'
+        'encounter_id,doctor_id,doctor_name,answers_json,status,created_at,updated_at) '
+        "SELECT ?,?,?,?,?,?,p.name,?,?,u.name,?,'draft',?,? "
+        'FROM patients p LEFT JOIN users u ON u.id=? WHERE p.id=?',
+        [
+          id, formId, form.code, form.title, form.version,
+          patientId, encounterId,
+          currentUserId,
+          answersJson, now, now,
+          currentUserId, patientId,
+        ],
+      );
+      audit('form_response.save', id, details: 'form=$formId');
+    });
+    updated();
+    return formResponses(patientId: patientId).firstWhere((r) => r.id == id);
+  }
+
+  ClinicalFormResponse updateFormResponse({
+    required String responseId,
+    required Map<String, dynamic> answers,
+  }) {
+    require('encounters', 'edit');
+    final rows = database.query('SELECT * FROM clinical_form_responses WHERE id=?', [responseId]);
+    if (rows.isEmpty) throw StateError('الاستجابة غير موجودة');
+    if (rows.first['status'] == 'completed') throw StateError('النموذج موقع ولا يمكن تعديله');
+    final answersJson = _jsonEncode(answers);
+    database.transaction(() {
+      database.execute(
+        'UPDATE clinical_form_responses SET answers_json=?,updated_at=? WHERE id=?',
+        [answersJson, now, responseId],
+      );
+      audit('form_response.update', responseId);
+    });
+    updated();
+    final r = database.query(
+      'SELECT r.*, p.name AS patient_name, u.name AS doctor_name '
+      'FROM clinical_form_responses r '
+      'JOIN patients p ON p.id=r.patient_id '
+      'LEFT JOIN users u ON u.id=r.doctor_id '
+      'WHERE r.id=?',
+      [responseId],
+    );
+    return ClinicalFormResponse.fromRow(r.first);
+  }
+
+  ClinicalFormResponse signFormResponse(String responseId) {
+    require('encounters', 'sign');
+    final rows = database.query('SELECT * FROM clinical_form_responses WHERE id=?', [responseId]);
+    if (rows.isEmpty) throw StateError('الاستجابة غير موجودة');
+    if (rows.first['status'] == 'completed') throw StateError('النموذج موقع مسبقاً');
+    database.transaction(() {
+      database.execute(
+        "UPDATE clinical_form_responses SET status='completed',signed_at=?,doctor_id=?,updated_at=? WHERE id=?",
+        [now, currentUserId, now, responseId],
+      );
+      audit('form_response.sign', responseId);
+    });
+    updated();
+    final r = database.query(
+      'SELECT r.*, p.name AS patient_name, u.name AS doctor_name '
+      'FROM clinical_form_responses r '
+      'JOIN patients p ON p.id=r.patient_id '
+      'LEFT JOIN users u ON u.id=r.doctor_id '
+      'WHERE r.id=?',
+      [responseId],
+    );
+    return ClinicalFormResponse.fromRow(r.first);
+  }
+
+  String _jsonEncode(Map<String, dynamic> data) {
+    final buf = StringBuffer('{');
+    var first = true;
+    data.forEach((k, v) {
+      if (!first) buf.write(',');
+      first = false;
+      final ek = k.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+      buf.write('"$ek":');
+      if (v == null) {
+        buf.write('null');
+      } else if (v is bool) {
+        buf.write(v ? 'true' : 'false');
+      } else if (v is num) {
+        buf.write(v);
+      } else {
+        final s = v.toString().replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+        buf.write('"$s"');
+      }
+    });
+    buf.write('}');
+    return buf.toString();
+  }
 }

@@ -170,7 +170,7 @@ class ClinicTokens extends ThemeExtension<ClinicTokens> {
 }
 
 extension ClinicContext on BuildContext {
-  ClinicTokens get tokens => Theme.of(this).extension<ClinicTokens>()!;
+  ClinicTokens get tokens => Theme.of(this).extension<ClinicTokens>() ?? ClinicTokens.light;
   bool get isWide => MediaQuery.sizeOf(this).width >= 1024;
   bool get isTablet => MediaQuery.sizeOf(this).width >= 600;
 }

@@ -1,3 +1,4 @@
+import '../clinical/form_engine.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:sqlite3/sqlite3.dart';
@@ -28,7 +29,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 5;
+  static const latestSchemaVersion = 6;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -107,6 +108,7 @@ class ClinicDatabase {
       if (v < 3) _upgradeToV3();
       if (v < 4) _upgradeToV4();
       if (v < 5) _upgradeToV5();
+      if (v < 6) _upgradeToV6();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -366,6 +368,87 @@ class ClinicDatabase {
       "version INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(patient_id) REFERENCES patients(id)) STRICT",
     );
     db.execute('CREATE INDEX referral_patient ON clinical_referrals(patient_id, created_at)');
+  }
+
+
+  void _upgradeToV6() {
+    // REQ-INP-005 / REQ-MOD-004: Clinical form definitions and responses
+    db.execute(
+      'CREATE TABLE clinical_form_definitions('
+      'id TEXT PRIMARY KEY,'
+      'specialty TEXT NOT NULL DEFAULT \'\',' 
+      'code TEXT NOT NULL UNIQUE,'
+      'title TEXT NOT NULL,'
+      'description TEXT NOT NULL DEFAULT \'\',' 
+      'version INTEGER NOT NULL DEFAULT 1,'
+      'schema_json TEXT NOT NULL,'
+      'is_active INTEGER NOT NULL DEFAULT 1,'
+      'created_by TEXT NOT NULL DEFAULT \'\',' 
+      'created_at TEXT NOT NULL,'
+      'updated_at TEXT NOT NULL'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX form_def_specialty ON clinical_form_definitions(specialty, is_active)');
+
+    db.execute(
+      'CREATE TABLE clinical_form_responses('
+      'id TEXT PRIMARY KEY,'
+      'form_id TEXT NOT NULL,'
+      'form_code TEXT NOT NULL DEFAULT \'\',' 
+      'form_title TEXT NOT NULL DEFAULT \'\',' 
+      'form_version INTEGER NOT NULL DEFAULT 1,'
+      'patient_id TEXT NOT NULL,'
+      'patient_name TEXT NOT NULL DEFAULT \'\',' 
+      'encounter_id TEXT NOT NULL DEFAULT \'\',' 
+      'doctor_id TEXT NOT NULL DEFAULT \'\',' 
+      'doctor_name TEXT NOT NULL DEFAULT \'\',' 
+      'answers_json TEXT NOT NULL DEFAULT \'{}\','
+      'status TEXT NOT NULL DEFAULT \'draft\','
+      'signed_at TEXT,'
+      'created_at TEXT NOT NULL,'
+      'updated_at TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id),'
+      'FOREIGN KEY(form_id) REFERENCES clinical_form_definitions(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX form_response_patient ON clinical_form_responses(patient_id, created_at)');
+    db.execute('CREATE INDEX form_response_encounter ON clinical_form_responses(encounter_id)');
+
+    _seedFormCatalog();
+  }
+
+  void _seedFormCatalog() {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final forms = <(String, String, String, String, String)>[
+      (
+        'form-dental-intake',
+        'dental',
+        'DENTAL-INTAKE',
+        'تقييم مخاطر طب الأسنان',
+        FormCatalog.dentalIntake.toJsonString(),
+      ),
+      (
+        'form-general-ros',
+        'general',
+        'GENERAL-ROS',
+        'العلامات الحيوية ومراجعة الأجهزة',
+        FormCatalog.generalReviewOfSystems.toJsonString(),
+      ),
+      (
+        'form-pediatric-growth',
+        'pediatric',
+        'PED-GROWTH',
+        'مؤشرات النمو والتطور عند الأطفال',
+        FormCatalog.pediatricGrowth.toJsonString(),
+      ),
+    ];
+
+    for (final (id, specialty, code, title, schemaJson) in forms) {
+      db.execute(
+        'INSERT OR IGNORE INTO clinical_form_definitions(id,specialty,code,title,description,version,schema_json,is_active,created_by,created_at,updated_at) VALUES(?,?,?,?,?,1,?,1,\'system\',?,?)',
+        [id, specialty, code, title, '', schemaJson, now, now],
+      );
+    }
   }
 
   void _backfillAuditChain() {

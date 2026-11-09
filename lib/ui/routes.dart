@@ -8,6 +8,7 @@ import '../screens/dashboard_page.dart';
 import '../screens/dental_page.dart';
 import '../screens/devices_page.dart';
 import '../screens/encounters_page.dart';
+import '../screens/forms_page.dart';
 import '../screens/licensing_page.dart';
 import '../screens/patients_page.dart';
 import '../screens/prescriptions_page.dart';
@@ -105,6 +106,14 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'dental',
     group: 'العيادة',
     builder: (_) => const DentalPage(),
+  ),
+  ClinicRoute(
+    id: '/forms',
+    title: 'النماذج الطبية',
+    icon: Icons.assignment_outlined,
+    resource: 'encounters',
+    group: 'العيادة',
+    builder: (_) => const FormsPage(),
   ),
   ClinicRoute(
     id: '/billing',
