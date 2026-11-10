@@ -674,7 +674,31 @@ extension ClinicStoreClinical on ClinicStore {
 
   List<DentalFinding> findings(String patientId) {
     require('dental', 'view');
-    return database.query('SELECT * FROM dental_findings WHERE patient_id=? ORDER BY created_at DESC', [patientId]).map(DentalFinding.fromRow).toList();
+    return database.query("SELECT * FROM dental_findings WHERE patient_id=? AND status!='deleted' ORDER BY created_at DESC", [patientId]).map(DentalFinding.fromRow).toList();
+  }
+
+  void deleteFinding(String id) {
+    require('dental', 'edit');
+    database.transaction(() {
+      database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
+      audit('dental.finding.delete', id);
+      enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+    });
+    updated();
+  }
+
+  void clearToothFindings({required String patientId, required int tooth}) {
+    require('dental', 'edit');
+    final rows = database.query("SELECT id FROM dental_findings WHERE patient_id=? AND tooth=? AND status!='deleted'", [patientId, tooth]);
+    database.transaction(() {
+      for (final r in rows) {
+        final id = r['id'] as String;
+        database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
+        audit('dental.finding.delete', id);
+        enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+      }
+    });
+    updated();
   }
 
   List<DentalProcedure> procedures(String patientId) {
@@ -788,6 +812,50 @@ extension ClinicStoreClinical on ClinicStore {
       enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': status});
     });
     updated();
+  }
+
+  void deleteProcedure(String id) {
+    require('dental', 'edit');
+    database.transaction(() {
+      database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
+      audit('dental.procedure.delete', id);
+      enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
+    });
+    updated();
+  }
+
+  void clearToothProcedures({required String patientId, required int tooth}) {
+    require('dental', 'edit');
+    final rows = database.query("SELECT id FROM dental_procedures WHERE patient_id=? AND tooth=? AND status!='cancelled'", [patientId, tooth]);
+    database.transaction(() {
+      for (final r in rows) {
+        final id = r['id'] as String;
+        database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
+        audit('dental.procedure.delete', id);
+        enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
+      }
+    });
+    updated();
+  }
+
+  Invoice billDentalProcedure({
+    required String patientId,
+    required int tooth,
+    required String procedureName,
+    required int priceMinor,
+    String notes = '',
+  }) {
+    return createInvoice(
+      patientId: patientId,
+      lines: [
+        InvoiceLineInput(
+          description: 'معالجة سن $tooth — $procedureName',
+          quantity: 1,
+          unitMinor: priceMinor,
+        ),
+      ],
+      notes: notes.isNotEmpty ? notes : 'معالجة سن $tooth في عيادة الأسنان',
+    );
   }
 
   ({int planned, int completed, int plannedMinor, int completedMinor}) planSummary(String patientId) {

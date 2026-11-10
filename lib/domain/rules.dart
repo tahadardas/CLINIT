@@ -366,7 +366,7 @@ class AccessRules {
       'dental:view', 'dental:create', 'dental:edit',
       'encounters:view', 'encounters:create', 'encounters:edit', 'encounters:sign',
       'prescriptions:view', 'prescriptions:create', 'prescriptions:sign',
-      'billing:view', 'profits:view',
+      'billing:view', 'billing:create', 'billing:collect', 'profits:view',
     },
     'receptionist': {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
