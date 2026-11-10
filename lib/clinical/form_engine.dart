@@ -486,4 +486,64 @@ class FormCatalog {
           ),
         ],
       );
+
+  /// Orthopedic & Musculoskeletal Clinical Evaluation Form
+  static FormSchema get orthoExam => const FormSchema(
+        sections: [
+          FormSection(
+            id: 'injury_and_trauma',
+            title: 'تاريخ الإصابة وآلية الرض العظمي',
+            items: [
+              FormFieldItem(
+                id: 'trauma_mechanism',
+                label: 'آلية الرض أو سبب الشكوى',
+                type: FormItemType.choice,
+                required: true,
+                options: [
+                  'سقوط من علو / التواء',
+                  'حادث سير / تصادم',
+                  'إصابة رياضية',
+                  'ألم تنكسي تدريجي دون رض',
+                  'طلق ناري / شظايا',
+                ],
+              ),
+              FormFieldItem(
+                id: 'weight_bearing',
+                label: 'القدرة على المشي وتحمل الوزن',
+                type: FormItemType.choice,
+                required: true,
+                options: ['يتحمل الوزن كلياً', 'يتحمل جزئياً بمساعدة', 'عاجز عن المشي وتحمل الوزن'],
+              ),
+            ],
+          ),
+          FormSection(
+            id: 'physical_exam',
+            title: 'الفحص السريري العظمي والعصبي الوعائي',
+            items: [
+              FormFieldItem(
+                id: 'deformity_present',
+                label: 'وجود تشوه أو انحراف عظمي واضح',
+                type: FormItemType.boolean,
+              ),
+              FormFieldItem(
+                id: 'open_wound',
+                label: 'وجود جرح مفتوح مقابل الكسر (كسر مفتوح)',
+                type: FormItemType.boolean,
+              ),
+              FormFieldItem(
+                id: 'neurovascular_intact',
+                label: 'سلامة التروية الشريانية والأعصاب الطرفية',
+                type: FormItemType.boolean,
+                required: true,
+              ),
+              FormFieldItem(
+                id: 'rom_restriction',
+                label: 'تحديد أو عجز في مجال حركة المفصل (ROM)',
+                type: FormItemType.choice,
+                options: ['حركة حرة كاملة', 'تحدد خفيف مع ألم', 'تحدد شديد', 'انعدام الحركة تماماً'],
+              ),
+            ],
+          ),
+        ],
+      );
 }

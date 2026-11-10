@@ -29,7 +29,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 7;
+  static const latestSchemaVersion = 8;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -110,6 +110,7 @@ class ClinicDatabase {
       if (v < 5) _upgradeToV5();
       if (v < 6) _upgradeToV6();
       if (v < 7) _upgradeToV7();
+      if (v < 8) _upgradeToV8();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -471,6 +472,114 @@ class ClinicDatabase {
     db.execute("ALTER TABLE expenses ADD COLUMN vendor TEXT NOT NULL DEFAULT ''");
     db.execute("ALTER TABLE expenses ADD COLUMN invoice_no TEXT NOT NULL DEFAULT ''");
     db.execute("ALTER TABLE expenses ADD COLUMN attachment_id TEXT NOT NULL DEFAULT ''");
+  }
+
+  // ---------------------------------------------------------------- v8 (orthopedics specialty module)
+
+  void _upgradeToV8() {
+    // REQ-MOD-002 / REQ-MOD-005: Orthopedics & Musculoskeletal Module
+    db.execute(
+      'CREATE TABLE orthopedic_bones('
+      'id TEXT PRIMARY KEY,'
+      'patient_id TEXT NOT NULL,'
+      'bone_id TEXT NOT NULL,'
+      'bone_name TEXT NOT NULL,'
+      'region TEXT NOT NULL,'
+      'condition_type TEXT NOT NULL,'
+      'classification TEXT NOT NULL DEFAULT \'\','
+      'rom_degrees TEXT NOT NULL DEFAULT \'\','
+      'healing_stage TEXT NOT NULL DEFAULT \'acute\','
+      'notes TEXT NOT NULL DEFAULT \'\','
+      'status TEXT NOT NULL DEFAULT \'active\','
+      'created_by TEXT NOT NULL,'
+      'created_at TEXT NOT NULL,'
+      'updated_at TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX ortho_bone_patient ON orthopedic_bones(patient_id, bone_id, status)');
+
+    db.execute(
+      'CREATE TABLE orthopedic_procedures('
+      'id TEXT PRIMARY KEY,'
+      'patient_id TEXT NOT NULL,'
+      'bone_id TEXT NOT NULL,'
+      'procedure_type TEXT NOT NULL,'
+      'title TEXT NOT NULL,'
+      'implant_type TEXT NOT NULL DEFAULT \'\','
+      'cost_minor INTEGER NOT NULL DEFAULT 0,'
+      'addon_price_minor INTEGER NOT NULL DEFAULT 0,'
+      'addon_name TEXT NOT NULL DEFAULT \'\','
+      'invoice_id TEXT NOT NULL DEFAULT \'\','
+      'notes TEXT NOT NULL DEFAULT \'\','
+      'performed_by TEXT NOT NULL,'
+      'performed_at TEXT NOT NULL,'
+      'created_at TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX ortho_proc_patient ON orthopedic_procedures(patient_id, bone_id)');
+
+    db.execute(
+      'CREATE TABLE orthopedic_consumables('
+      'id TEXT PRIMARY KEY,'
+      'patient_id TEXT NOT NULL,'
+      'procedure_id TEXT NOT NULL DEFAULT \'\','
+      'bone_id TEXT NOT NULL,'
+      'material_name TEXT NOT NULL,'
+      'qty REAL NOT NULL DEFAULT 1.0,'
+      'unit TEXT NOT NULL DEFAULT \'قطعة\','
+      'unit_cost_minor INTEGER NOT NULL DEFAULT 0,'
+      'total_cost_minor INTEGER NOT NULL DEFAULT 0,'
+      'created_by TEXT NOT NULL,'
+      'created_at TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX ortho_consumable_bone ON orthopedic_consumables(patient_id, bone_id)');
+
+    _seedOrthopedicCatalog();
+    _seedOrthopedicForms();
+  }
+
+  void _seedOrthopedicCatalog() {
+    const items = <(String, String, int)>[
+      ('ORTHO-CONSULT', 'استشارة وكشف عظمية', 2500),
+      ('ORTHO-CAST-S', 'جبيرة طرف علوي (Fiberglass)', 6000),
+      ('ORTHO-CAST-L', 'جبيرة طرف سفلي / ساق', 9000),
+      ('ORTHO-REDUCTION', 'رد كسر أو خلع مغلق', 15000),
+      ('ORTHO-ORIF-PLATE', 'رد مفتوح وتثبيت داخلي بصفائح وبراغي', 65000),
+      ('ORTHO-IM-NAIL', 'تثبيت نخاعي مقفل (IM Nail)', 85000),
+      ('ORTHO-ARTHRO-KNEE', 'تنظير مفصل الركبة وإصلاح غضروف', 95000),
+      ('ORTHO-THR', 'تبديل مفصل ورك كامل (Total Hip Replacement)', 220000),
+      ('ORTHO-TKR', 'تبديل مفصل ركبة كامل (Total Knee Replacement)', 250000),
+      ('ORTHO-HARDWARE-REM', 'إزالة صفائح أو براغي عظمية', 30000),
+      ('ORTHO-INJECTION', 'حقن مفصلي موضعي', 8000),
+      ('ORTHO-XRAY-BONES', 'صورة أشعة عظمية تشخيصية', 3000),
+    ];
+    for (final (code, name, price) in items) {
+      db.execute(
+        'INSERT OR IGNORE INTO service_catalog(id,code,name,specialty,default_price_minor,active) VALUES(?,?,?,?,?,1)',
+        ['svc-$code', code, name, 'orthopedics', price],
+      );
+    }
+  }
+
+  void _seedOrthopedicForms() {
+    final now = DateTime.now().toUtc().toIso8601String();
+    db.execute(
+      'INSERT OR IGNORE INTO clinical_form_definitions(id,specialty,code,title,description,version,schema_json,is_active,created_by,created_at,updated_at) VALUES(?,?,?,?,?,1,?,1,\'system\',?,?)',
+      [
+        'form-ortho-exam',
+        'orthopedics',
+        'ORTHO-EXAM',
+        'تقييم وفحص جهاز الحركية والعظام',
+        'فحص آلية الرض والكسور، سلامة التروية والأعصاب، ومجال حركة المفاصل.',
+        FormCatalog.orthoExam.toJsonString(),
+        now,
+        now,
+      ],
+    );
   }
 
   void _seedFormCatalog() {

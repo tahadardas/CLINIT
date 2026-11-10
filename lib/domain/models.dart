@@ -456,6 +456,158 @@ class ProcedureConsumable {
       );
 }
 
+class OrthopedicBoneRecord {
+  const OrthopedicBoneRecord({
+    required this.id,
+    required this.patientId,
+    required this.boneId,
+    required this.boneName,
+    required this.region,
+    required this.conditionType,
+    this.classification = '',
+    this.romDegrees = '',
+    this.healingStage = 'acute',
+    this.notes = '',
+    this.status = 'active',
+    required this.createdBy,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String patientId;
+  final String boneId;
+  final String boneName;
+  final String region;
+  final String conditionType;
+  final String classification;
+  final String romDegrees;
+  final String healingStage;
+  final String notes;
+  final String status;
+  final String createdBy;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  String get conditionLabel => OrthopedicRules.conditionLabel(conditionType);
+  String get healingStageLabel => OrthopedicRules.healingStageLabel(healingStage);
+  String get statusLabel => OrthopedicRules.statusLabel(status);
+
+  factory OrthopedicBoneRecord.fromRow(Map<String, Object?> r) => OrthopedicBoneRecord(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        boneId: _str(r['bone_id']),
+        boneName: _str(r['bone_name']),
+        region: _str(r['region']),
+        conditionType: _str(r['condition_type']),
+        classification: _str(r['classification']),
+        romDegrees: _str(r['rom_degrees']),
+        healingStage: _str(r['healing_stage']).isEmpty ? 'acute' : _str(r['healing_stage']),
+        notes: _str(r['notes']),
+        status: _str(r['status']).isEmpty ? 'active' : _str(r['status']),
+        createdBy: _str(r['created_by']),
+        createdAt: _dtReq(r['created_at']),
+        updatedAt: _dtReq(r['updated_at']),
+      );
+}
+
+class OrthopedicProcedure {
+  const OrthopedicProcedure({
+    required this.id,
+    required this.patientId,
+    required this.boneId,
+    required this.procedureType,
+    required this.title,
+    this.implantType = '',
+    this.costMinor = 0,
+    this.addonPriceMinor = 0,
+    this.addonName = '',
+    this.invoiceId = '',
+    this.notes = '',
+    required this.performedBy,
+    required this.performedAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String patientId;
+  final String boneId;
+  final String procedureType;
+  final String title;
+  final String implantType;
+  final int costMinor;
+  final int addonPriceMinor;
+  final String addonName;
+  final String invoiceId;
+  final String notes;
+  final String performedBy;
+  final DateTime performedAt;
+  final DateTime createdAt;
+
+  int get totalChargedMinor => costMinor + addonPriceMinor;
+  String get procedureTypeLabel => OrthopedicRules.procedureTypeLabel(procedureType);
+  String get implantTypeLabel => OrthopedicRules.implantTypeLabel(implantType);
+
+  factory OrthopedicProcedure.fromRow(Map<String, Object?> r) => OrthopedicProcedure(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        boneId: _str(r['bone_id']),
+        procedureType: _str(r['procedure_type']),
+        title: _str(r['title']),
+        implantType: _str(r['implant_type']),
+        costMinor: (r['cost_minor'] as int?) ?? 0,
+        addonPriceMinor: (r['addon_price_minor'] as int?) ?? 0,
+        addonName: _str(r['addon_name']),
+        invoiceId: _str(r['invoice_id']),
+        notes: _str(r['notes']),
+        performedBy: _str(r['performed_by']),
+        performedAt: _dtReq(r['performed_at']),
+        createdAt: _dtReq(r['created_at']),
+      );
+}
+
+class OrthopedicConsumable {
+  const OrthopedicConsumable({
+    required this.id,
+    required this.patientId,
+    this.procedureId = '',
+    required this.boneId,
+    required this.materialName,
+    this.qty = 1.0,
+    this.unit = 'قطعة',
+    this.unitCostMinor = 0,
+    this.totalCostMinor = 0,
+    required this.createdBy,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String patientId;
+  final String procedureId;
+  final String boneId;
+  final String materialName;
+  final double qty;
+  final String unit;
+  final int unitCostMinor;
+  final int totalCostMinor;
+  final String createdBy;
+  final DateTime createdAt;
+
+  factory OrthopedicConsumable.fromRow(Map<String, Object?> r) => OrthopedicConsumable(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        procedureId: _str(r['procedure_id']),
+        boneId: _str(r['bone_id']),
+        materialName: _str(r['material_name']),
+        qty: (r['qty'] as num?)?.toDouble() ?? 1.0,
+        unit: _str(r['unit']),
+        unitCostMinor: (r['unit_cost_minor'] as int?) ?? 0,
+        totalCostMinor: (r['total_cost_minor'] as int?) ?? 0,
+        createdBy: _str(r['created_by']),
+        createdAt: _dtReq(r['created_at']),
+      );
+}
+
 class ClinicalReferral {
   const ClinicalReferral({
     required this.id,

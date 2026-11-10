@@ -1394,11 +1394,18 @@
     },
     {
       "id": "REQ-MOD-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/clinical/specialty/specialty_module.dart",
+        "lib/domain/rules.dart",
+        "lib/clinical/form_engine.dart"
+      ],
+      "test_evidence": [
+        "test/orthopedics_test.dart",
+        "test/orthopedics_widget_test.dart"
+      ],
       "assigned_phase": "P0-P7",
-      "notes": ""
+      "notes": "SpecialtyModule specification, DentalSpecialtyModule and OrthopedicsSpecialtyModule with SpecialtyRegistry."
     },
     {
       "id": "REQ-MOD-003",
@@ -1426,11 +1433,22 @@
     },
     {
       "id": "REQ-MOD-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/clinical/anatomical_skeleton.dart",
+        "lib/screens/orthopedics_page.dart",
+        "lib/storage/store_orthopedics.dart",
+        "lib/storage/database.dart",
+        "lib/domain/models.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/orthopedics_test.dart",
+        "test/orthopedics_widget_test.dart",
+        "test/database_test.dart"
+      ],
       "assigned_phase": "P0-P7",
-      "notes": ""
+      "notes": "Full Orthopedic specialty module with interactive skeletal chart, bone dossiers, fractures, surgeries, implants, and profitability."
     },
     {
       "id": "REQ-MOD-006",

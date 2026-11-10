@@ -15,6 +15,7 @@ import 'database.dart';
 part 'store_admin.dart';
 part 'store_clinical.dart';
 part 'store_finance.dart';
+part 'store_orthopedics.dart';
 part 'store_sync.dart';
 
 /// Single source of truth for the clinic. Every mutating use case runs inside one

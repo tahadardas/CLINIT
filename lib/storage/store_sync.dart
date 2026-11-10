@@ -17,6 +17,8 @@ class SyncApplyResult {
 extension ClinicStoreSync on ClinicStore {
   static const _clinicalAggregates = <String>{
     'encounter', 'encounter_amendment', 'dental_finding', 'dental_procedure',
+    'dental_lab_order', 'procedure_consumable',
+    'orthopedic_bone', 'orthopedic_procedure', 'orthopedic_consumable',
     'prescription', 'patient_allergy', 'patient_condition', 'patient_medication',
     'patient_history', 'attachment',
   };
@@ -30,6 +32,9 @@ extension ClinicStoreSync on ClinicStore {
     'dental_procedure': 'dental_procedures',
     'dental_lab_order': 'dental_lab_orders',
     'procedure_consumable': 'procedure_consumables',
+    'orthopedic_bone': 'orthopedic_bones',
+    'orthopedic_procedure': 'orthopedic_procedures',
+    'orthopedic_consumable': 'orthopedic_consumables',
     'prescription': 'prescriptions',
     'invoice': 'invoices',
     'payment': 'payments',

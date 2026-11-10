@@ -117,6 +117,152 @@ class DentalRules {
       surfaces == null ? false : (surfaces['whole'] == 'missing');
 }
 
+class OrthopedicRules {
+  OrthopedicRules._();
+
+  static const regions = <String, String>{
+    'all': 'كامل الهيكل العظمي',
+    'skull': 'الجمجمة والوجه',
+    'spine': 'العمود الفقري',
+    'thorax': 'القفص الصدري والكتف',
+    'upper_limb': 'الطرف العلوي',
+    'pelvis': 'الحوض',
+    'lower_limb': 'الطرف السفلي',
+    'joints': 'المفاصل الرئيسية',
+  };
+
+  static const conditions = <String, String>{
+    'normal': 'سليم وطبيعي',
+    'fracture': 'كسر عظمي',
+    'dislocation': 'خلع مفصلي',
+    'osteoarthritis': 'تنكس / فصال عظمي',
+    'contusion': 'رضة / كدمة عظمية',
+    'deformity': 'تشوه خلقي / مكتسب',
+    'osteoporosis': 'هشاشة عظام',
+    'sprain': 'أذية أو تمزق رباطي',
+  };
+
+  static String conditionLabel(String code) => conditions[code] ?? code;
+
+  static const healingStages = <String, String>{
+    'acute': 'حاد (مرحلة الإصابة)',
+    'soft_callus': 'دشبذ لين مبكر (2-3 أسابيع)',
+    'hard_callus': 'دشبذ صلب (4-8 أسابيع)',
+    'consolidated': 'التئام وتصلب كامل',
+    'non_union': 'تأخر / عدم التئام',
+    'mal_union': 'سوء اندمال مع انحراف',
+  };
+
+  static String healingStageLabel(String code) => healingStages[code] ?? code;
+
+  static const statuses = <String, String>{
+    'active': 'نشط وقيد العلاج',
+    'healing': 'في مرحلة الالتئام',
+    'resolved': 'شفي بالكامل',
+    'chronic': 'حالة مزمنة مستقرة',
+  };
+
+  static String statusLabel(String code) => statuses[code] ?? code;
+
+  static const procedureTypes = <String, String>{
+    'consultation': 'استشارة وكشف سريري',
+    'closed_reduction': 'رد كسر أو خلع مغلق',
+    'casting': 'تجبير وجبيرة طبية',
+    'orif': 'رد مفتوح وتثبيت داخلي (ORIF)',
+    'im_nail': 'تثبيت نخاعي مقفل (IM Nail)',
+    'arthroplasty': 'تبديل مفصل (Arthroplasty)',
+    'arthroscopy': 'تنظير مفصل وإصلاح غضروف',
+    'hardware_removal': 'إزالة صفائح وبراغي عظمية',
+    'joint_injection': 'حقن مفصلي علاجي',
+    'physiotherapy': 'تأهيل وعلاج فيزيائي',
+  };
+
+  static String procedureTypeLabel(String code) => procedureTypes[code] ?? code;
+
+  static const implantTypes = <String, String>{
+    'none': 'دون زرعات أو تثبيت',
+    'plate_screws': 'شريحة وبراغي (Plates & Screws)',
+    'im_nail': 'سفود نخاعي مقفل (IM Nail)',
+    'k_wire': 'أسلاك كرشنر (K-Wires)',
+    'prosthesis': 'مفصل اصطناعي (Prosthesis)',
+    'cast': 'جبيرة ألياف زجاجية / جبس',
+    'external_fixator': 'مثبت خارجي (External Fixator)',
+  };
+
+  static String implantTypeLabel(String code) => implantTypes[code] ?? code;
+
+  /// Complete anatomical bone catalog with Arabic, Latin, and region mapping.
+  static const bones = <String, ({String nameAr, String nameEn, String region})>{
+    // Skull & Spine
+    'cranium': (nameAr: 'الجمجمة (القحف)', nameEn: 'Cranium / Skull', region: 'skull'),
+    'facial_bones': (nameAr: 'عظام الوجه والأنف', nameEn: 'Facial Bones', region: 'skull'),
+    'mandible': (nameAr: 'عظم الفك السفلي', nameEn: 'Mandible', region: 'skull'),
+    'cervical_spine': (nameAr: 'الفقرات الرقبية (C1-C7)', nameEn: 'Cervical Spine', region: 'spine'),
+    'thoracic_spine': (nameAr: 'الفقرات الصدرية (T1-T12)', nameEn: 'Thoracic Spine', region: 'spine'),
+    'lumbar_spine': (nameAr: 'الفقرات القطنية (L1-L5)', nameEn: 'Lumbar Spine', region: 'spine'),
+    'sacrum_coccyx': (nameAr: 'العجز والعصعص', nameEn: 'Sacrum & Coccyx', region: 'spine'),
+
+    // Thorax & Shoulders
+    'clavicle_r': (nameAr: 'الترقوة اليمنى', nameEn: 'Right Clavicle', region: 'thorax'),
+    'clavicle_l': (nameAr: 'الترقوة اليسرى', nameEn: 'Left Clavicle', region: 'thorax'),
+    'scapula_r': (nameAr: 'لوح الكتف الأيمن', nameEn: 'Right Scapula', region: 'thorax'),
+    'scapula_l': (nameAr: 'لوح الكتف الأيسر', nameEn: 'Left Scapula', region: 'thorax'),
+    'sternum': (nameAr: 'عظم القص', nameEn: 'Sternum', region: 'thorax'),
+    'ribs_r': (nameAr: 'الأضلاع اليمنى', nameEn: 'Right Ribs', region: 'thorax'),
+    'ribs_l': (nameAr: 'الأضلاع اليسرى', nameEn: 'Left Ribs', region: 'thorax'),
+
+    // Upper Limbs
+    'humerus_r': (nameAr: 'عضد أيمن', nameEn: 'Right Humerus', region: 'upper_limb'),
+    'radius_r': (nameAr: 'كعبرة يمنى', nameEn: 'Right Radius', region: 'upper_limb'),
+    'ulna_r': (nameAr: 'زند أيمن', nameEn: 'Right Ulna', region: 'upper_limb'),
+    'carpals_r': (nameAr: 'رسغ اليد اليمنى', nameEn: 'Right Carpal Bones', region: 'upper_limb'),
+    'hand_r': (nameAr: 'أمشاط وسلاميات اليد اليمنى', nameEn: 'Right Metacarpals & Phalanges', region: 'upper_limb'),
+
+    'humerus_l': (nameAr: 'عضد أيسر', nameEn: 'Left Humerus', region: 'upper_limb'),
+    'radius_l': (nameAr: 'كعبرة يسرى', nameEn: 'Left Radius', region: 'upper_limb'),
+    'ulna_l': (nameAr: 'زند أيسر', nameEn: 'Left Ulna', region: 'upper_limb'),
+    'carpals_l': (nameAr: 'رسغ اليد اليسرى', nameEn: 'Left Carpal Bones', region: 'upper_limb'),
+    'hand_l': (nameAr: 'أمشاط وسلاميات اليد اليسرى', nameEn: 'Left Metacarpals & Phalanges', region: 'upper_limb'),
+
+    // Pelvis
+    'pelvis_r': (nameAr: 'عظم الحوض الأيمن', nameEn: 'Right Hemipelvis / Ilium', region: 'pelvis'),
+    'pelvis_l': (nameAr: 'عظم الحوض الأيسر', nameEn: 'Left Hemipelvis / Ilium', region: 'pelvis'),
+
+    // Lower Limbs
+    'femur_r': (nameAr: 'عظم الفخذ الأيمن', nameEn: 'Right Femur', region: 'lower_limb'),
+    'patella_r': (nameAr: 'صابونة الركبة اليمنى (الرضفة)', nameEn: 'Right Patella', region: 'lower_limb'),
+    'tibia_r': (nameAr: 'ظنبوب أيمن (القصبة)', nameEn: 'Right Tibia', region: 'lower_limb'),
+    'fibula_r': (nameAr: 'شظية يمنى', nameEn: 'Right Fibula', region: 'lower_limb'),
+    'tarsals_r': (nameAr: 'عظام الكاحل والعقب الأيمن', nameEn: 'Right Tarsus & Calcaneus', region: 'lower_limb'),
+    'foot_r': (nameAr: 'أمشاط وسلاميات القدم اليمنى', nameEn: 'Right Metatarsals & Phalanges', region: 'lower_limb'),
+
+    'femur_l': (nameAr: 'عظم الفخذ الأيسر', nameEn: 'Left Femur', region: 'lower_limb'),
+    'patella_l': (nameAr: 'صابونة الركبة اليسرى (الرضفة)', nameEn: 'Left Patella', region: 'lower_limb'),
+    'tibia_l': (nameAr: 'ظنبوب أيسر (القصبة)', nameEn: 'Left Tibia', region: 'lower_limb'),
+    'fibula_l': (nameAr: 'شظية يسرى', nameEn: 'Left Fibula', region: 'lower_limb'),
+    'tarsals_l': (nameAr: 'عظام الكاحل والعقب الأيسر', nameEn: 'Left Tarsus & Calcaneus', region: 'lower_limb'),
+    'foot_l': (nameAr: 'أمشاط وسلاميات القدم اليسرى', nameEn: 'Left Metatarsals & Phalanges', region: 'lower_limb'),
+
+    // Major Joints
+    'joint_shoulder_r': (nameAr: 'مفصل الكتف الأيمن', nameEn: 'Right Shoulder Joint', region: 'joints'),
+    'joint_shoulder_l': (nameAr: 'مفصل الكتف الأيسر', nameEn: 'Left Shoulder Joint', region: 'joints'),
+    'joint_elbow_r': (nameAr: 'مفصل المرفق الأيمن', nameEn: 'Right Elbow Joint', region: 'joints'),
+    'joint_elbow_l': (nameAr: 'مفصل المرفق الأيسر', nameEn: 'Left Elbow Joint', region: 'joints'),
+    'joint_wrist_r': (nameAr: 'مفصل الرسغ الأيمن', nameEn: 'Right Wrist Joint', region: 'joints'),
+    'joint_wrist_l': (nameAr: 'مفصل الرسغ الأيسر', nameEn: 'Left Wrist Joint', region: 'joints'),
+    'joint_hip_r': (nameAr: 'مفصل الورك الأيمن', nameEn: 'Right Hip Joint', region: 'joints'),
+    'joint_hip_l': (nameAr: 'مفصل الورك الأيسر', nameEn: 'Left Hip Joint', region: 'joints'),
+    'joint_knee_r': (nameAr: 'مفصل الركبة الأيمن', nameEn: 'Right Knee Joint', region: 'joints'),
+    'joint_knee_l': (nameAr: 'مفصل الركبة الأيسر', nameEn: 'Left Knee Joint', region: 'joints'),
+    'joint_ankle_r': (nameAr: 'مفصل الكاحل الأيمن', nameEn: 'Right Ankle Joint', region: 'joints'),
+    'joint_ankle_l': (nameAr: 'مفصل الكاحل الأيسر', nameEn: 'Left Ankle Joint', region: 'joints'),
+  };
+
+  static String boneName(String id) => bones[id]?.nameAr ?? id;
+  static String boneNameEn(String id) => bones[id]?.nameEn ?? id;
+  static String boneRegion(String id) => bones[id]?.region ?? 'other';
+}
+
 abstract class DentalFindingLike {
   int get tooth;
   String get surface;
@@ -334,6 +480,7 @@ const resources = <String, String>{
   'patients': 'المرضى',
   'appointments': 'المواعيد',
   'dental': 'مخطط الأسنان',
+  'orthopedics': 'طب العظام والمفاصل',
   'encounters': 'الزيارات الطبية',
   'prescriptions': 'الوصفات الطبية',
   'billing': 'الفواتير والدفعات',
@@ -364,6 +511,7 @@ class AccessRules {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
       'appointments:view', 'appointments:create', 'appointments:edit',
       'dental:view', 'dental:create', 'dental:edit',
+      'orthopedics:view', 'orthopedics:create', 'orthopedics:edit',
       'encounters:view', 'encounters:create', 'encounters:edit', 'encounters:sign',
       'prescriptions:view', 'prescriptions:create', 'prescriptions:sign',
       'billing:view', 'billing:create', 'billing:collect', 'profits:view', 'profits:create', 'profits:edit',
