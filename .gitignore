@@ -21,3 +21,5 @@ android/*.keystore
 *.db-wal
 *.db-shm
 flutter_*.log
+.kotlin/
+end/
