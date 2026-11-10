@@ -70,6 +70,7 @@ class DentalRules {
     'restoration_composite': 'حشوة كومبوزيت',
     'restoration_amalgam': 'حشوة أملغم',
     'crown': 'تاج / تلبيسة',
+    'veneer': 'فينير',
     'bridge_abutment': 'دعامة جسر',
     'endodontic': 'معالجة عصب',
     'missing': 'مفقود',
@@ -85,7 +86,7 @@ class DentalRules {
 
   /// Highest priority condition wins when a tooth has multiple findings.
   static const conditionPriority = <String>[
-    'implant', 'crown', 'endodontic', 'restoration_composite', 'restoration_amalgam',
+    'implant', 'crown', 'veneer', 'endodontic', 'restoration_composite', 'restoration_amalgam',
     'caries', 'fracture', 'periodontal', 'sealant', 'impacted', 'extraction', 'missing', 'healthy',
   ];
 

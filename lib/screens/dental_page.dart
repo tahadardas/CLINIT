@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../clinical/anatomical_odontogram.dart';
 import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
-import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
 class DentalPage extends StatefulWidget {
@@ -17,6 +17,9 @@ class DentalPage extends StatefulWidget {
 class _DentalPageState extends State<DentalPage> {
   final _search = TextEditingController();
   Patient? _patient;
+  int? _selectedTooth;
+  final Map<int, Set<String>> _sessionTreatments = {};
+  final List<DentalTreatmentRecord> _sessionRecords = [];
 
   @override
   void dispose() {
@@ -59,6 +62,30 @@ class _DentalPageState extends State<DentalPage> {
                         .toList(),
                   ),
           ),
+          const SizedBox(height: 24),
+          SectionCard(
+            title: 'المخطط السني التفاعلي (عرض تشريحي مباشر)',
+            subtitle: 'يمكنك تجربة المخطط والأدوات التفاعلية وسجل المعالجات مباشرة',
+            child: AnatomicalOdontogramView(
+              treatments: _sessionTreatments,
+              selectedTooth: _selectedTooth,
+              onToothSelect: (tooth) => setState(() => _selectedTooth = tooth),
+              onToothAction: (tooth, tool) => _handleDemoAction(tooth, tool),
+              onReset: () => setState(() {
+                _sessionTreatments.clear();
+                _sessionRecords.clear();
+              }),
+            ),
+          ),
+          const SizedBox(height: 16),
+          DentalTreatmentLogCard(
+            records: _sessionRecords,
+            onReset: () => setState(() {
+              _sessionTreatments.clear();
+              _sessionRecords.clear();
+            }),
+            onRecordTap: (rec) => setState(() => _selectedTooth = rec.tooth),
+          ),
         ],
       );
     }
@@ -66,6 +93,8 @@ class _DentalPageState extends State<DentalPage> {
     final chart = store.chartFor(_patient!.id);
     final procedures = store.procedures(_patient!.id);
     final summary = store.planSummary(_patient!.id);
+    final treatments = _buildPatientTreatments(store, _patient!.id, chart);
+    final treatmentRecords = _buildTreatmentRecords(store, _patient!.id, procedures);
 
     return ListView(
       padding: const EdgeInsets.all(24),
@@ -74,7 +103,10 @@ class _DentalPageState extends State<DentalPage> {
           children: [
             IconButton(
               icon: const Icon(Icons.arrow_forward),
-              onPressed: () => setState(() => _patient = null),
+              onPressed: () => setState(() {
+                _patient = null;
+                _selectedTooth = null;
+              }),
             ),
             Expanded(
               child: Text('مخطط الأسنان — ${_patient!.name}', style: Theme.of(context).textTheme.titleLarge),
@@ -88,12 +120,28 @@ class _DentalPageState extends State<DentalPage> {
           ],
         ),
         const SizedBox(height: 16),
-        _Odontogram(
-          chart: chart,
-          onToothTap: (tooth) => _toothDialog(context, store, tooth),
+        SectionCard(
+          title: 'المخطط السني',
+          subtitle: 'مخطط تشريحي تفاعلي للأقواس العلوية والسفلية — اختر المعالجة من الشريط وطبقها مباشرة على السن',
+          child: AnatomicalOdontogramView(
+            treatments: treatments,
+            selectedTooth: _selectedTooth,
+            onToothSelect: (tooth) {
+              setState(() => _selectedTooth = tooth);
+            },
+            onToothAction: (tooth, tool) => _handleToothAction(store, tooth, tool),
+            onReset: () => _resetTreatments(store),
+            canEdit: store.can('dental', 'edit'),
+          ),
         ),
         const SizedBox(height: 16),
-        const _Legend(),
+        DentalTreatmentLogCard(
+          records: treatmentRecords,
+          onReset: () => _resetTreatments(store),
+          onRecordTap: (rec) {
+            setState(() => _selectedTooth = rec.tooth);
+          },
+        ),
         const SizedBox(height: 16),
         SectionCard(
           title: 'خطة العلاج',
@@ -173,152 +221,198 @@ class _DentalPageState extends State<DentalPage> {
     );
     if (created == true && mounted) setState(() {});
   }
-}
 
-class _Odontogram extends StatelessWidget {
-  const _Odontogram({required this.chart, required this.onToothTap});
-
-  final Map<int, Map<String, String>> chart;
-  final void Function(int tooth) onToothTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SectionCard(
-      title: 'المخطط السني',
-      subtitle: 'اضغط على سن لعرض حالته أو تسجيل كشف',
-      child: Column(
-        children: [
-          Text('الفك العلوي', style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 8),
-          _archRow(context, DentalRules.upperPermanent),
-          const SizedBox(height: 4),
-          _archRow(context, DentalRules.upperPrimary, primary: true),
-          const Divider(height: 24),
-          _archRow(context, DentalRules.lowerPrimary, primary: true),
-          const SizedBox(height: 4),
-          _archRow(context, DentalRules.lowerPermanent),
-          const SizedBox(height: 8),
-          Text('الفك السفلي', style: Theme.of(context).textTheme.labelSmall),
-        ],
-      ),
-    );
+  Map<int, Set<String>> _buildPatientTreatments(
+    ClinicStore store,
+    String patientId,
+    Map<int, Map<String, String>> chart,
+  ) {
+    final map = <int, Set<String>>{};
+    for (final entry in chart.entries) {
+      for (final cond in entry.value.values) {
+        if (cond != 'healthy') {
+          map.putIfAbsent(entry.key, () => <String>{}).add(cond);
+        }
+      }
+    }
+    for (final entry in _sessionTreatments.entries) {
+      map.putIfAbsent(entry.key, () => <String>{}).addAll(entry.value);
+    }
+    return map;
   }
 
-  Widget _archRow(BuildContext context, List<int> teeth, {bool primary = false}) {
-    final t = context.tokens;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: teeth.map((tooth) {
-        final surfaces = chart[tooth];
-        final condition = DentalRules.dominantCondition(surfaces);
-        final missing = DentalRules.isMissing(surfaces);
-        final color = _conditionColor(condition, t);
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Tooltip(
-            message: '${DentalRules.description(tooth)}\n${condition != null ? DentalRules.conditionLabel(condition) : 'سليم'}',
-            child: InkWell(
-              onTap: () => onToothTap(tooth),
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                width: primary ? 28 : 34,
-                height: primary ? 32 : 38,
-                decoration: BoxDecoration(
-                  color: missing ? t.canvas : color.withValues(alpha: 0.15),
-                  border: Border.all(color: missing ? t.border : color, width: 1.5),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (missing)
-                      Icon(Icons.close, size: 14, color: t.inkMuted)
-                    else if (condition != null && condition != 'healthy')
-                      Icon(_conditionIcon(condition), size: 14, color: color),
-                    Text(
-                      '$tooth',
-                      style: TextStyle(fontSize: primary ? 9 : 11, color: t.ink, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+  List<DentalTreatmentRecord> _buildTreatmentRecords(
+    ClinicStore store,
+    String patientId,
+    List<DentalProcedure> procedures,
+  ) {
+    final list = <DentalTreatmentRecord>[];
+    for (final rec in _sessionRecords) {
+      list.add(rec);
+    }
+    for (final p in procedures) {
+      if (p.status != 'cancelled') {
+        final tool = _procedureToTool(p.procedureName);
+        list.add(DentalTreatmentRecord(
+          id: p.id,
+          date: p.plannedAt.toIso8601String().substring(0, 10),
+          tool: tool,
+          tooth: p.tooth,
+        ));
+      }
+    }
+    return list;
+  }
+
+  DentalChartTool _procedureToTool(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('حشوة') || lower.contains('filling') || lower.contains('composite')) return DentalChartTool.filling;
+    if (lower.contains('تاج') || lower.contains('crown')) return DentalChartTool.crown;
+    if (lower.contains('عصب') || lower.contains('لب') || lower.contains('endo')) return DentalChartTool.endo;
+    if (lower.contains('زرع') || lower.contains('implant')) return DentalChartTool.implant;
+    if (lower.contains('فينير') || lower.contains('veneer')) return DentalChartTool.veneer;
+    if (lower.contains('قلع') || lower.contains('extract')) return DentalChartTool.extraction;
+    return DentalChartTool.filling;
+  }
+
+  void _handleDemoAction(int tooth, DentalChartTool tool) {
+    if (tool == DentalChartTool.inspect) {
+      showSnack(context, 'السن $tooth — ${DentalRules.description(tooth)}');
+      return;
+    }
+    final now = DateTime.now().toIso8601String().substring(0, 10);
+    if (tool == DentalChartTool.erase) {
+      _sessionTreatments.remove(tooth);
+      _sessionRecords.insert(
+        0,
+        DentalTreatmentRecord(
+          id: 'demo_${DateTime.now().millisecondsSinceEpoch}',
+          date: now,
+          tool: tool,
+          tooth: tooth,
+          isRemoval: true,
+        ),
+      );
+    } else {
+      _sessionTreatments.putIfAbsent(tooth, () => <String>{}).add(tool.conditionCode);
+      _sessionRecords.insert(
+        0,
+        DentalTreatmentRecord(
+          id: 'demo_${DateTime.now().millisecondsSinceEpoch}',
+          date: now,
+          tool: tool,
+          tooth: tooth,
+        ),
+      );
+    }
+    setState(() {});
+  }
+
+  void _handleToothAction(ClinicStore store, int tooth, DentalChartTool tool) {
+    if (_patient == null) return;
+    if (tool == DentalChartTool.inspect) {
+      _toothDialog(context, store, tooth);
+      return;
+    }
+
+    final now = DateTime.now().toIso8601String().substring(0, 10);
+    if (tool == DentalChartTool.erase) {
+      try {
+        store.addFinding(
+          patientId: _patient!.id,
+          tooth: tooth,
+          surface: 'whole',
+          condition: 'healthy',
+        );
+        _sessionTreatments.remove(tooth);
+        _sessionRecords.insert(
+          0,
+          DentalTreatmentRecord(
+            id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
+            date: now,
+            tool: tool,
+            tooth: tooth,
+            isRemoval: true,
           ),
         );
-      }).toList(),
-    );
-  }
+        setState(() {});
+        showSnack(context, 'تمت إزالة المعالجة من السن $tooth');
+      } catch (e) {
+        showSnack(context, describeError(e), error: true);
+      }
+      return;
+    }
 
-  Color _conditionColor(String? condition, ClinicTokens t) {
-    switch (condition) {
-      case 'caries':
-        return t.error;
-      case 'restoration_composite':
-      case 'restoration_amalgam':
-        return t.info;
-      case 'crown':
-      case 'bridge_abutment':
-        return t.warning;
-      case 'endodontic':
-        return const Color(0xFF7C3AED);
-      case 'implant':
-        return t.primary;
-      case 'missing':
-      case 'extraction':
-        return t.inkMuted;
-      default:
-        return t.success;
+    try {
+      store.addFinding(
+        patientId: _patient!.id,
+        tooth: tooth,
+        surface: 'whole',
+        condition: tool.conditionCode,
+      );
+      final priceMinor = _defaultPriceForTool(tool);
+      store.addProcedure(
+        patientId: _patient!.id,
+        tooth: tooth,
+        surface: 'whole',
+        procedureName: tool.label,
+        priceMinor: priceMinor,
+      );
+      _sessionTreatments.putIfAbsent(tooth, () => <String>{}).add(tool.conditionCode);
+      _sessionRecords.insert(
+        0,
+        DentalTreatmentRecord(
+          id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
+          date: now,
+          tool: tool,
+          tooth: tooth,
+        ),
+      );
+      setState(() {});
+      showSnack(context, 'تم تطبيق ${tool.label} على السن $tooth بنجاح');
+    } catch (e) {
+      showSnack(context, describeError(e), error: true);
     }
   }
 
-  IconData _conditionIcon(String condition) {
-    switch (condition) {
-      case 'caries':
-        return Icons.brightness_1;
-      case 'restoration_composite':
-      case 'restoration_amalgam':
-        return Icons.square;
-      case 'crown':
-        return Icons.workspace_premium;
-      case 'endodontic':
-        return Icons.vertical_align_bottom;
-      case 'implant':
-        return Icons.hardware;
+  int _defaultPriceForTool(DentalChartTool tool) {
+    switch (tool) {
+      case DentalChartTool.filling:
+        return 5000;
+      case DentalChartTool.crown:
+        return 15000;
+      case DentalChartTool.endo:
+        return 12000;
+      case DentalChartTool.implant:
+        return 45000;
+      case DentalChartTool.veneer:
+        return 20000;
+      case DentalChartTool.extraction:
+        return 4000;
       default:
-        return Icons.circle_outlined;
+        return 5000;
     }
   }
-}
 
-class _Legend extends StatelessWidget {
-  const _Legend();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final items = <(String, Color, IconData)>[
-      ('سليم', t.success, Icons.circle_outlined),
-      ('تسوس', t.error, Icons.brightness_1),
-      ('حشوة', t.info, Icons.square),
-      ('تاج', t.warning, Icons.workspace_premium),
-      ('لب', const Color(0xFF7C3AED), Icons.vertical_align_bottom),
-      ('زرعة', t.primary, Icons.hardware),
-      ('مفقود', t.inkMuted, Icons.close),
-    ];
-    return Wrap(
-      spacing: 16,
-      runSpacing: 8,
-      children: items
-          .map((i) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(i.$3, size: 14, color: i.$2),
-                  const SizedBox(width: 4),
-                  Text(i.$1, style: TextStyle(fontSize: 12, color: t.inkMuted)),
-                ],
-              ))
-          .toList(),
-    );
+  void _resetTreatments(ClinicStore store) {
+    if (_patient != null) {
+      for (final tooth in DentalRules.permanent) {
+        try {
+          store.addFinding(
+            patientId: _patient!.id,
+            tooth: tooth,
+            surface: 'whole',
+            condition: 'healthy',
+          );
+        } catch (_) {}
+      }
+    }
+    setState(() {
+      _sessionTreatments.clear();
+      _sessionRecords.clear();
+      _selectedTooth = null;
+    });
+    showSnack(context, 'تمت إعادة تعيين المخطط السني بنجاح');
   }
 }
 
