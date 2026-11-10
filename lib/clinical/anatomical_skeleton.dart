@@ -56,7 +56,7 @@ class _AnatomicalSkeletonViewState extends State<AnatomicalSkeletonView> {
     }
     final record = _boneRecordMap[boneId];
     if (record == null) {
-      return const Color(0xFFE2E8F0); // Natural bone slate
+      return const Color(0xFFCBD5E1); // Clean anatomical bone slate
     }
     return switch (record.conditionType) {
       'fracture' => const Color(0xFFEF4444), // Fracture crimson
@@ -66,7 +66,7 @@ class _AnatomicalSkeletonViewState extends State<AnatomicalSkeletonView> {
       'deformity' => const Color(0xFFEC4899), // Pink
       'osteoporosis' => const Color(0xFFEAB308), // Yellow amber
       'sprain' => const Color(0xFF14B8A6), // Cyan teal
-      _ => const Color(0xFFE2E8F0),
+      _ => const Color(0xFFCBD5E1),
     };
   }
 
@@ -365,7 +365,8 @@ class _SvgPathScanner {
 
   double _nextDouble() {
     final len = data.length;
-    while (_index < len && data.codeUnitAt(_index) <= 32) {
+    // Skip whitespace AND commas (ASCII 44)
+    while (_index < len && (data.codeUnitAt(_index) <= 32 || data.codeUnitAt(_index) == 44)) {
       _index++;
     }
     if (_index >= len) return 0.0;
@@ -390,7 +391,7 @@ class _SvgPathScanner {
     final len = data.length;
     while (_index < len) {
       final c = data.codeUnitAt(_index);
-      if (c <= 32) {
+      if (c <= 32 || c == 44) {
         _index++;
         continue;
       }
@@ -596,12 +597,12 @@ class _RealisticSkeletonPainter extends CustomPainter {
         ? const Color(0xFF115E59).withValues(alpha: opacity)
         : (isHovered
             ? const Color(0xFF0284C7).withValues(alpha: opacity)
-            : const Color(0xFF475569).withValues(alpha: 0.85 * opacity));
+            : const Color(0xFF334155).withValues(alpha: 0.9 * opacity));
 
     final strokePaint = Paint()
       ..color = strokeColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = isSelected ? 2.5 : (isHovered ? 2.0 : 0.9)
+      ..strokeWidth = isSelected ? 2.5 : (isHovered ? 2.0 : 1.2)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
