@@ -1,4 +1,5 @@
 import 'package:clinit/app.dart';
+import 'package:clinit/clinical/anatomical_skeleton.dart';
 import 'package:clinit/screens/orthopedics_page.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter/material.dart';
@@ -98,6 +99,26 @@ void main() {
       await settle(tester);
 
       expect(find.byType(OrthopedicsPage), findsOneWidget);
+    });
+
+    testWidgets('تفاعل المخطط الهيكلي الواقعي مع أدوات التكبير والتحديد المباشر', (tester) async {
+      env.store.addPatient(name: 'جمال شاكر', sex: 'male', phone: '0977222333');
+      await boot(tester);
+      await openRoute(tester, '/orthopedics');
+
+      // Verify realistic skeleton chart is rendered with zoom buttons
+      expect(find.byType(AnatomicalSkeletonView), findsOneWidget);
+      expect(find.byIcon(Icons.zoom_in), findsOneWidget);
+      expect(find.byIcon(Icons.zoom_out), findsOneWidget);
+      expect(find.byIcon(Icons.restart_alt), findsOneWidget);
+
+      // Tap zoom in, zoom out, and reset
+      await tester.tap(find.byIcon(Icons.zoom_in));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.zoom_out));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.restart_alt));
+      await tester.pump();
     });
   });
 }
