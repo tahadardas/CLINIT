@@ -70,6 +70,8 @@ extension ClinicStoreAdmin on ClinicStore {
   void updateClinicInfo({
     String? name,
     String? currency,
+    double? conversionFactor,
+    String? exchangeRateExplanation,
     String? timezone,
     String? phone,
     String? address,
@@ -79,10 +81,77 @@ extension ClinicStoreAdmin on ClinicStore {
     if (currency != null && !MoneyRules.currencies.containsKey(currency)) {
       throw ArgumentError('عملة غير مدعومة؛ يقبل النظام العملات ذات المنزلتين العشريتين فقط');
     }
+
+    final currentCurrency = this.currency;
+    final isChangingCurrency = currency != null && currency != currentCurrency;
+
+    if (isChangingCurrency) {
+      if (conversionFactor == null || conversionFactor <= 0 || conversionFactor.isNaN || conversionFactor.isInfinite) {
+        throw ArgumentError('تغيير عملة العيادة يتطلب إدخال سعر صرف صالح أكبر من الصفر لتحويل السجلات المالية');
+      }
+    }
+
     database.transaction(() {
       if (name != null && name.trim().length >= 3) {
         database.execute("UPDATE settings SET v=? WHERE k='clinic_name'", [name.trim()]);
       }
+
+      if (isChangingCurrency) {
+        final factor = conversionFactor!;
+        final explanation = exchangeRateExplanation ?? 'معامل التحويل: $factor';
+
+        void convertTableColumn(String table, String column) {
+          try {
+            final rows = database.query('SELECT id, $column FROM $table');
+            for (final r in rows) {
+              final id = r['id'] as String;
+              final val = r[column];
+              if (val is int) {
+                final newVal = (val * factor).round();
+                database.execute('UPDATE $table SET $column=? WHERE id=?', [newVal, id]);
+              }
+            }
+          } catch (_) {
+            // Table or column not present in current schema version
+          }
+        }
+
+        // Convert all financial records across all clinic tables
+        convertTableColumn('invoices', 'total_minor');
+        convertTableColumn('invoices', 'paid_minor');
+        convertTableColumn('invoice_lines', 'price_minor');
+        convertTableColumn('invoice_lines', 'discount_minor');
+        convertTableColumn('payments', 'amount_minor');
+        convertTableColumn('refunds', 'amount_minor');
+        convertTableColumn('expenses', 'amount_minor');
+        convertTableColumn('service_catalog', 'default_price_minor');
+        convertTableColumn('service_price_history', 'old_price_minor');
+        convertTableColumn('service_price_history', 'new_price_minor');
+        convertTableColumn('discount_approvals', 'requested_minor');
+        convertTableColumn('discount_approvals', 'approved_minor');
+        convertTableColumn('cash_shifts', 'opening_minor');
+        convertTableColumn('cash_shifts', 'expected_minor');
+        convertTableColumn('cash_shifts', 'counted_minor');
+        convertTableColumn('shifts', 'cash_counted_minor');
+        convertTableColumn('shifts', 'expected_cash_minor');
+        convertTableColumn('shifts', 'difference_minor');
+        convertTableColumn('dental_lab_orders', 'cost_minor');
+        convertTableColumn('procedure_consumables', 'cost_minor');
+        convertTableColumn('treatment_plans', 'price_minor');
+        convertTableColumn('orthopedic_procedures', 'cost_minor');
+        convertTableColumn('orthopedic_consumables', 'cost_minor');
+
+        try {
+          database.execute('UPDATE service_price_history SET currency=?', [currency]);
+        } catch (_) {}
+
+        audit(
+          'currency.converted',
+          clinicId,
+          details: 'من $currentCurrency إلى $currency عبر $explanation (المعامل: $factor)',
+        );
+      }
+
       for (final e in {
         'currency': currency,
         'timezone': timezone,
