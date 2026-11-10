@@ -41,6 +41,17 @@ class DentalTreatmentRecord {
   String get displayName => isRemoval ? 'أُزيل · ${tool.label}' : tool.label;
 }
 
+/// Dental numbering systems supported in the interactive odontogram.
+enum DentalNumberingSystem {
+  fdi('نظام FDI الدولي (11-48)', 'FDI (11-48)'),
+  palmer('ترقيم بالمر الطبي (1-8)', 'بالمر (1-8)'),
+  universal('الترقيم العام الأمريكي (1-32)', 'أمريكي (1-32)');
+
+  const DentalNumberingSystem(this.label, this.shortCode);
+  final String label;
+  final String shortCode;
+}
+
 /// Interactive Anatomical Odontogram component with realistic 32-tooth rendering,
 /// active tool palette, clinical validation tooltips, and treatment history log.
 class AnatomicalOdontogramView extends StatefulWidget {
@@ -53,6 +64,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
     this.onReset,
     this.canEdit = true,
     this.labPendingTeeth = const <int>{},
+    this.initialNumberingSystem = DentalNumberingSystem.fdi,
   });
 
   /// Mapping from tooth number -> Set of applied conditions/tools.
@@ -63,6 +75,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
   final VoidCallback? onReset;
   final bool canEdit;
   final Set<int> labPendingTeeth;
+  final DentalNumberingSystem initialNumberingSystem;
 
   @override
   State<AnatomicalOdontogramView> createState() => _AnatomicalOdontogramViewState();
@@ -70,6 +83,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
 
 class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   DentalChartTool _activeTool = DentalChartTool.inspect;
+  late DentalNumberingSystem _numberingSystem = widget.initialNumberingSystem;
   String? _smartAdviceMessage;
   Timer? _adviceTimer;
 
@@ -134,6 +148,9 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
               child: Column(
                 children: [
+                  // Numbering system switcher and anatomical orientation header
+                  _buildNumberingHeader(t),
+                  const SizedBox(height: 12),
                   // Upper Arch (18..28)
                   _buildArch(
                     teeth: DentalRules.upperPermanent,
@@ -280,36 +297,118 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
     );
   }
 
+  Widget _buildNumberingHeader(ClinicTokens t) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.pin_outlined, size: 15, color: t.inkMuted),
+                  const SizedBox(width: 4),
+                  Text(
+                    'الترقيم:',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: t.inkMuted),
+                  ),
+                ],
+              ),
+              ...DentalNumberingSystem.values.map((sys) {
+                final isSelected = _numberingSystem == sys;
+                return InkWell(
+                  onTap: () => setState(() => _numberingSystem = sys),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isSelected ? const Color(0xFF0F766E) : t.canvas,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: isSelected ? const Color(0xFF0F766E) : t.border),
+                    ),
+                    child: Text(
+                      sys.shortCode,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        color: isSelected ? Colors.white : t.ink,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: t.canvas,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: t.border.withValues(alpha: 0.6)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('يمين (Right)', style: TextStyle(fontSize: 10.5, color: t.inkMuted, fontWeight: FontWeight.w600)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('• خط التماثل •', style: TextStyle(fontSize: 9.5, color: t.inkMuted)),
+                  ),
+                  Text('يسار (Left)', style: TextStyle(fontSize: 10.5, color: t.inkMuted, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildArch({
     required List<int> teeth,
     required bool isUpper,
     required int? selectedTooth,
   }) {
     // 16 teeth per arch with a clear midline break in the middle (8 on right, 8 on left)
+    // Patient right (quadrant 1 or 4) on screen left, patient left (quadrant 2 or 3) on screen right.
+    // Explicit LTR directionality guarantees anatomical left-to-right continuity matching clinical standards and Tabsem.
     final rightQuadrant = teeth.sublist(0, 8);
     final leftQuadrant = teeth.sublist(8);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ...rightQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
-            // Central midline spacing
-            Container(
-              width: 12,
-              alignment: Alignment.center,
-              child: Container(
-                width: 1.5,
-                height: 48,
-                color: Colors.grey.withValues(alpha: 0.25),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ...rightQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
+              // Central midline spacing
+              Container(
+                width: 12,
+                alignment: Alignment.center,
+                child: Container(
+                  width: 1.5,
+                  height: 48,
+                  color: Colors.grey.withValues(alpha: 0.25),
+                ),
               ),
-            ),
-            ...leftQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
-          ],
+              ...leftQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
+            ],
+          ),
         ),
       ),
     );
@@ -318,51 +417,55 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   Widget _buildToothItem(int tooth, bool isUpper, bool isSelected) {
     final conditions = widget.treatments[tooth] ?? const <String>{};
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.5),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _handleToothTap(tooth),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // For upper arch, tooth number is on top
-              if (isUpper) ...[
-                _buildToothNumberBadge(tooth, isSelected),
-                const SizedBox(height: 4),
-              ],
+    return Tooltip(
+      message: 'السن ${DentalRules.palmerNumber(tooth)} (FDI: $tooth) — ${DentalRules.description(tooth)}',
+      waitDuration: const Duration(milliseconds: 300),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2.5),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _handleToothTap(tooth),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // For upper arch, tooth number is on top
+                if (isUpper) ...[
+                  _buildToothNumberBadge(tooth, isSelected),
+                  const SizedBox(height: 4),
+                ],
 
-              // Anatomical Tooth Canvas
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: isSelected ? Border.all(color: const Color(0xFF0284C7), width: 1.5) : null,
-                  color: isSelected ? const Color(0xFF0284C7).withValues(alpha: 0.08) : Colors.transparent,
-                ),
-                child: SizedBox(
-                  width: _toothWidth(tooth),
-                  height: 72,
-                  child: CustomPaint(
-                    painter: AnatomicalToothPainter(
-                      tooth: tooth,
-                      isUpper: isUpper,
-                      conditions: conditions,
-                      isSelected: isSelected,
+                // Anatomical Tooth Canvas
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: isSelected ? Border.all(color: const Color(0xFF0284C7), width: 1.5) : null,
+                    color: isSelected ? const Color(0xFF0284C7).withValues(alpha: 0.08) : Colors.transparent,
+                  ),
+                  child: SizedBox(
+                    width: _toothWidth(tooth),
+                    height: 72,
+                    child: CustomPaint(
+                      painter: AnatomicalToothPainter(
+                        tooth: tooth,
+                        isUpper: isUpper,
+                        conditions: conditions,
+                        isSelected: isSelected,
+                      ),
                     ),
                   ),
                 ),
-              ),
 
-              // For lower arch, tooth number is on bottom
-              if (!isUpper) ...[
-                const SizedBox(height: 4),
-                _buildToothNumberBadge(tooth, isSelected),
+                // For lower arch, tooth number is on bottom
+                if (!isUpper) ...[
+                  const SizedBox(height: 4),
+                  _buildToothNumberBadge(tooth, isSelected),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -372,27 +475,58 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   Widget _buildToothNumberBadge(int tooth, bool isSelected) {
     final hasLab = widget.labPendingTeeth.contains(tooth);
 
-    final label = Row(
+    final String primaryNum;
+    final String secondaryNum;
+
+    switch (_numberingSystem) {
+      case DentalNumberingSystem.fdi:
+        primaryNum = '$tooth';
+        secondaryNum = '${DentalRules.palmerNumber(tooth)}';
+        break;
+      case DentalNumberingSystem.palmer:
+        primaryNum = '${DentalRules.palmerNumber(tooth)}';
+        secondaryNum = '$tooth';
+        break;
+      case DentalNumberingSystem.universal:
+        primaryNum = '${DentalRules.universalNumber(tooth)}';
+        secondaryNum = '$tooth';
+        break;
+    }
+
+    final label = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              primaryNum,
+              style: TextStyle(
+                fontSize: isSelected ? 10 : 11,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                color: isSelected ? Colors.white : const Color(0xFF475569),
+              ),
+            ),
+            if (hasLab) ...[
+              const SizedBox(width: 2),
+              Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+            ],
+          ],
+        ),
         Text(
-          '$tooth',
+          _numberingSystem == DentalNumberingSystem.fdi ? '#$secondaryNum' : '($secondaryNum)',
           style: TextStyle(
-            fontSize: isSelected ? 10 : 11,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : const Color(0xFF475569),
+            fontSize: 7.5,
+            fontWeight: FontWeight.w600,
+            color: isSelected ? Colors.white70 : const Color(0xFF94A3B8),
           ),
         ),
-        if (hasLab) ...[
-          const SizedBox(width: 2),
-          Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
-        ],
       ],
     );
 
     if (isSelected) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         decoration: BoxDecoration(
           color: const Color(0xFF0284C7),
           borderRadius: BorderRadius.circular(10),

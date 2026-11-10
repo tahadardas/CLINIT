@@ -145,5 +145,42 @@ void main() {
 
       expect(resetTriggered, isTrue);
     });
+
+    testWidgets('المخطط التشريحي يحافظ على التوجيه السريري الصحيح ويبدأ بترقيم السن 1 بدقة', (tester) async {
+      final treatments = <int, Set<String>>{};
+      await tester.pumpWidget(buildHarness(
+        treatments: treatments,
+        onToothAction: (_, _) {},
+      ));
+      await tester.pumpAndSettle();
+
+      // Verify orientation: tooth 18 is to the left of tooth 11, and 11 is to the left of 21, and 21 is to the left of 28
+      final pos18 = tester.getCenter(find.text('18'));
+      final pos11 = tester.getCenter(find.text('11'));
+      final pos21 = tester.getCenter(find.text('21'));
+      final pos28 = tester.getCenter(find.text('28'));
+
+      expect(pos18.dx, lessThan(pos11.dx), reason: 'السن 18 يجب أن يكون أقصى اليسار سريرياً بالنسبة للمشاهد');
+      expect(pos11.dx, lessThan(pos21.dx), reason: 'السن 11 القاطع المركزي يسبق 21 عند خط المنتصف');
+      expect(pos21.dx, lessThan(pos28.dx), reason: 'السن 21 يسبق 28 باتجاه أقصى اليمين');
+
+      // Verify Palmer index #1 is displayed on the 4 central incisors
+      expect(find.text('#1'), findsNWidgets(4));
+      expect(find.text('#8'), findsNWidgets(4));
+
+      // Switch to Palmer notation (1-8)
+      await tester.tap(find.text('بالمر (1-8)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('(11)'), findsOneWidget);
+      expect(find.text('(21)'), findsOneWidget);
+      expect(find.text('(48)'), findsOneWidget);
+
+      // Switch to Universal American notation (1-32)
+      await tester.tap(find.text('أمريكي (1-32)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('(18)'), findsOneWidget);
+    });
   });
 }
