@@ -37,6 +37,7 @@ class ClinicRoute {
     required this.builder,
     this.action = 'view',
     this.badge,
+    this.specialtyModule,
   });
 
   final String id;
@@ -47,8 +48,17 @@ class ClinicRoute {
   final String group;
   final ClinicPageBuilder builder;
   final int Function(AppController controller)? badge;
+  final String? specialtyModule;
 
-  bool visibleTo(AppController controller) => controller.store.can(resource, action);
+  bool visibleTo(AppController controller) {
+    if (specialtyModule != null) {
+      final active = controller.store.activeSpecialty;
+      if (active != 'all' && active != 'multi' && active != specialtyModule) {
+        return false;
+      }
+    }
+    return controller.store.can(resource, action);
+  }
 }
 
 const routeGroups = <String>['الرئيسية', 'العيادة', 'المالية', 'الإدارة'];
@@ -110,6 +120,7 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'dental',
     group: 'العيادة',
     builder: (_) => const DentalPage(),
+    specialtyModule: 'dental',
   ),
   ClinicRoute(
     id: '/dental-labs',
@@ -118,6 +129,7 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'dental',
     group: 'العيادة',
     builder: (_) => const DentalLabsPage(),
+    specialtyModule: 'dental',
   ),
   ClinicRoute(
     id: '/orthopedics',
@@ -126,6 +138,7 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'orthopedics',
     group: 'العيادة',
     builder: (_) => const OrthopedicsPage(),
+    specialtyModule: 'orthopedics',
   ),
   ClinicRoute(
     id: '/forms',

@@ -43,12 +43,13 @@ class TestEnv {
     return TestEnv._(dir, gateway, store);
   }
 
-  Future<void> configure() async {
+  Future<void> configure({String specialty = 'dental'}) async {
     await store.configureClinic(
       clinicName: 'عيادة الاختبار',
       ownerName: 'طبيب الاختبار',
       password: password,
       currency: 'USD',
+      specialty: specialty,
     );
   }
 

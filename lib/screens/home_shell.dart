@@ -121,6 +121,26 @@ class _Sidebar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.sidebarMuted),
                         ),
+                        const SizedBox(height: 3),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: t.sidebarSelected.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            store.activeSpecialty == 'dental'
+                                ? 'عيادة الأسنان 🦷'
+                                : (store.activeSpecialty == 'orthopedics'
+                                    ? 'عيادة العظام 🦴'
+                                    : 'مجمع العيادات 🏥'),
+                            style: TextStyle(
+                              color: t.sidebarInk,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -302,6 +322,10 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           ),
+          if (!showMenu) ...[
+            const SizedBox(width: 8),
+            _SpecialtySelector(controller: controller),
+          ],
           const SizedBox(width: 8),
           const SyncStatus(compact: true),
           const SizedBox(width: 4),
@@ -355,6 +379,144 @@ class _TopBar extends StatelessWidget {
         );
         if (confirmed) controller.signOut();
     }
+  }
+}
+
+class _SpecialtySelector extends StatelessWidget {
+  const _SpecialtySelector({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = controller.store;
+    final active = store.activeSpecialty;
+
+    final (label, icon, color) = switch (active) {
+      'dental' => ('عيادة الأسنان', Icons.medical_services_outlined, const Color(0xFF0F766E)),
+      'orthopedics' => ('عيادة العظام', Icons.accessibility_new_rounded, const Color(0xFF164E63)),
+      _ => ('مجمع العيادات', Icons.local_hospital_outlined, const Color(0xFF0284C7)),
+    };
+
+    final isCompact = !context.isWide && !context.isTablet;
+
+    return PopupMenuButton<String>(
+      tooltip: 'تبديل قسم / تخصص العيادة',
+      initialValue: active,
+      onSelected: (val) {
+        store.setActiveSpecialty(val);
+        if (val == 'orthopedics') {
+          controller.openRoute('/orthopedics');
+        } else if (val == 'dental') {
+          controller.openRoute('/dental');
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          enabled: false,
+          child: Text(
+            'اختيار قسم العيادة النشط',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'dental',
+          child: Row(
+            children: [
+              const Icon(Icons.medical_services_outlined, color: Color(0xFF0F766E), size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('عيادة طب وجراحة الأسنان 🦷', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('مخطط الأسنان، المعالجات، ومخابر الأسنان', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  ],
+                ),
+              ),
+              if (active == 'dental')
+                const Icon(Icons.check_circle, color: Color(0xFF0F766E), size: 16),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'orthopedics',
+          child: Row(
+            children: [
+              const Icon(Icons.accessibility_new_rounded, color: Color(0xFF164E63), size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('عيادة جراحة العظام والمفاصل 🦴', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('المخطط الهيكلي، تشخيص الكسور، والعمليات', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  ],
+                ),
+              ),
+              if (active == 'orthopedics')
+                const Icon(Icons.check_circle, color: Color(0xFF164E63), size: 16),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'all',
+          child: Row(
+            children: [
+              const Icon(Icons.local_hospital_outlined, color: Color(0xFF0284C7), size: 18),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('مجمع عيادات (كافة الأقسام) 🏥', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('عرض عيادة الأسنان وعيادة العظام معاً', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  ],
+                ),
+              ),
+              if (active == 'all' || active == 'multi')
+                const Icon(Icons.check_circle, color: Color(0xFF0284C7), size: 16),
+            ],
+          ),
+        ),
+      ],
+      child: isCompact
+          ? Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: color.withValues(alpha: 0.35)),
+              ),
+              child: Icon(icon, color: color, size: 18),
+            )
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: color.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color, size: 16),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.arrow_drop_down, color: color, size: 18),
+                ],
+              ),
+            ),
+    );
   }
 }
 

@@ -73,7 +73,8 @@ class _PricingPageState extends State<PricingPage> {
                 value: _specialty.isEmpty ? null : _specialty,
                 items: const [
                   DropdownMenuItem(value: '', child: Text('كافة التخصصات')),
-                  DropdownMenuItem(value: 'dental', child: Text('طب الأسنان')),
+                  DropdownMenuItem(value: 'dental', child: Text('طب الأسنان 🦷')),
+                  DropdownMenuItem(value: 'orthopedics', child: Text('جراحة العظام 🦴')),
                   DropdownMenuItem(value: 'general', child: Text('عام')),
                 ],
                 onChanged: (v) => setState(() => _specialty = v ?? ''),
@@ -93,7 +94,13 @@ class _PricingPageState extends State<PricingPage> {
                   columns: [
                     GridColumn(label: 'الرمز', flex: 2, cell: (_, s) => LtrText(s.code)),
                     GridColumn(label: 'اسم الخدمة / المعالجة', flex: 4, cell: (_, s) => Text(s.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                    GridColumn(label: 'التخصص', flex: 2, cell: (_, s) => Text(s.specialty == 'dental' ? 'طب أسنان' : s.specialty)),
+                    GridColumn(
+                      label: 'التخصص',
+                      flex: 2,
+                      cell: (_, s) => Text(s.specialty == 'dental'
+                          ? 'طب أسنان 🦷'
+                          : (s.specialty == 'orthopedics' ? 'عظام ومفاصل 🦴' : s.specialty)),
+                    ),
                     GridColumn(
                       label: 'السعر الأساسي المعتمد',
                       flex: 3,
@@ -210,7 +217,8 @@ class _PricingPageState extends State<PricingPage> {
                     label: 'التخصص',
                     value: specialty,
                     items: const [
-                      DropdownMenuItem(value: 'dental', child: Text('طب أسنان')),
+                      DropdownMenuItem(value: 'dental', child: Text('طب أسنان 🦷')),
+                      DropdownMenuItem(value: 'orthopedics', child: Text('جراحة عظام ومفاصل 🦴')),
                       DropdownMenuItem(value: 'general', child: Text('عام')),
                     ],
                     onChanged: (v) => setDialogState(() => specialty = v ?? 'dental'),

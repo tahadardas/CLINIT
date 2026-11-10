@@ -14,7 +14,7 @@ void main() {
   setUp(() async {
     env = await TestEnv.create();
     controller = null;
-    await env.configure();
+    await env.configure(specialty: 'orthopedics');
   });
 
   tearDown(() async {

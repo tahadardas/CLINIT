@@ -67,7 +67,14 @@ extension ClinicStoreAdmin on ClinicStore {
     updated();
   }
 
-  void updateClinicInfo({String? name, String? currency, String? timezone, String? phone, String? address}) {
+  void updateClinicInfo({
+    String? name,
+    String? currency,
+    String? timezone,
+    String? phone,
+    String? address,
+    String? specialty,
+  }) {
     require('settings', 'edit');
     if (currency != null && !MoneyRules.currencies.containsKey(currency)) {
       throw ArgumentError('عملة غير مدعومة؛ يقبل النظام العملات ذات المنزلتين العشريتين فقط');
@@ -76,7 +83,13 @@ extension ClinicStoreAdmin on ClinicStore {
       if (name != null && name.trim().length >= 3) {
         database.execute("UPDATE settings SET v=? WHERE k='clinic_name'", [name.trim()]);
       }
-      for (final e in {'currency': currency, 'timezone': timezone, 'clinic_phone': phone, 'clinic_address': address}.entries) {
+      for (final e in {
+        'currency': currency,
+        'timezone': timezone,
+        'clinic_phone': phone,
+        'clinic_address': address,
+        'specialty': specialty,
+      }.entries) {
         if (e.value != null) {
           database.execute(
             'INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',

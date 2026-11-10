@@ -196,7 +196,9 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
               value: _specialty,
               required: true,
               items: const [
-                DropdownMenuItem(value: 'dental', child: Text('طب وجراحة الأسنان (Dental)')),
+                DropdownMenuItem(value: 'dental', child: Text('طب وجراحة الأسنان (Dental) 🦷')),
+                DropdownMenuItem(value: 'orthopedics', child: Text('جراحة العظام والمفاصل (Orthopedics) 🦴')),
+                DropdownMenuItem(value: 'all', child: Text('مجمع عيادات متعدد التخصصات (Dental + Ortho) 🏥')),
                 DropdownMenuItem(value: 'general', child: Text('طب عام وممارس عام (General Practice)')),
                 DropdownMenuItem(value: 'pediatric', child: Text('طب الأطفال (Pediatrics)')),
                 DropdownMenuItem(value: 'dermatology', child: Text('الجلدية والتجميل (Dermatology)')),

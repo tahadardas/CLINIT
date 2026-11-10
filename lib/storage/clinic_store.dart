@@ -36,6 +36,8 @@ class ClinicStore extends ChangeNotifier {
   String get ownerName => getSetting('owner_name') ?? '';
   String get currency => getSetting('currency') ?? 'USD';
   String get timezone => getSetting('timezone') ?? 'local';
+  String get clinicSpecialty => getSetting('specialty') ?? 'all';
+  String get activeSpecialty => getSetting('active_specialty') ?? clinicSpecialty;
   int get policyVersion => int.tryParse(getSetting('policy_version') ?? '1') ?? 1;
   bool get configured => clinicName.isNotEmpty;
   bool get syncEnabled => getSetting('sync_enabled') == '1';
@@ -91,6 +93,15 @@ class ClinicStore extends ChangeNotifier {
       [key, value],
     );
     updated();
+  }
+
+  void setActiveSpecialty(String specialty) {
+    setSetting('active_specialty', specialty);
+  }
+
+  bool isSpecialtyActive(String moduleId) {
+    final active = activeSpecialty;
+    return active == 'all' || active == 'multi' || active == moduleId;
   }
 
   // ------------------------------------------------------------------ session

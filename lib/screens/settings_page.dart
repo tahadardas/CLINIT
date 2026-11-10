@@ -17,6 +17,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   String _currency = 'USD';
+  String _specialty = 'all';
   bool _initialized = false;
 
   @override
@@ -28,6 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _phone.text = store.clinicPhone;
       _address.text = store.clinicAddress;
       _currency = store.currency;
+      _specialty = store.clinicSpecialty;
       _initialized = true;
     }
   }
@@ -77,6 +79,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     .map((e) => DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})')))
                     .toList(),
                 onChanged: (v) => setState(() => _currency = v ?? 'USD'),
+              ),
+              const SizedBox(height: 12),
+              SmartSelect<String>(
+                label: 'التخصص الطبي المعتمد للعيادة',
+                value: _specialty,
+                enabled: canEdit,
+                items: const [
+                  DropdownMenuItem(value: 'dental', child: Text('عيادة طب وجراحة الأسنان فقط 🦷')),
+                  DropdownMenuItem(value: 'orthopedics', child: Text('عيادة جراحة العظام والمفاصل فقط 🦴')),
+                  DropdownMenuItem(value: 'all', child: Text('مجمع عيادات متعدد التخصصات (الأسنان + العظام) 🏥')),
+                ],
+                onChanged: (v) => setState(() => _specialty = v ?? 'all'),
               ),
               const SizedBox(height: 16),
               Text('معرف العيادة: ${store.clinicId}', style: theme.textTheme.bodySmall),
@@ -131,7 +145,9 @@ class _SettingsPageState extends State<SettingsPage> {
         currency: _currency,
         phone: _phone.text,
         address: _address.text,
+        specialty: _specialty,
       );
+      store.setActiveSpecialty(_specialty);
       showSnack(context, 'تم حفظ الإعدادات');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
