@@ -427,7 +427,23 @@ class LanDiscovery {
   Future<void> start() async {
     if (_running) return;
     _address = await primaryLanAddress();
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, kMdnsPort, reuseAddress: true, reusePort: true);
+    RawDatagramSocket socket;
+    try {
+      socket = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        kMdnsPort,
+        reuseAddress: true,
+        reusePort: !Platform.isWindows,
+      );
+    } catch (_) {
+      // Fallback to ephemeral port if 5353 is restricted or locked by another service.
+      socket = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        0,
+        reuseAddress: true,
+        reusePort: !Platform.isWindows,
+      );
+    }
     socket.broadcastEnabled = true;
     try {
       socket.joinMulticast(InternetAddress(kMdnsGroup));
