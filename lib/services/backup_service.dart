@@ -198,7 +198,11 @@ class BackupService {
           final ref = r['storage_ref'] as String;
           if (!seen.add(ref)) continue;
           final f = File('$dir${Platform.pathSeparator}$ref');
-          if (await f.exists()) sources.add((kind: 'attachment', name: ref, file: f));
+          if (await f.exists()) {
+            sources.add((kind: 'attachment', name: ref, file: f));
+          } else {
+            throw StateError('ملف مرفق مسجل مفقود على القرص ($ref)؛ توقفت النسخة لمنع التجزؤ');
+          }
         }
       }
 
@@ -320,9 +324,7 @@ class BackupService {
       store.recordBackupRun(trigger: trigger, fileRef: '', status: 'failed', sizeBytes: 0, error: e.toString());
       rethrow;
     } finally {
-      try {
-        await temp.delete(recursive: true);
-      } catch (_) {}
+      await _secureZeroAndDelete(temp);
     }
   }
 
@@ -507,9 +509,7 @@ class BackupService {
         db.close();
       }
     } finally {
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
+      await _secureZeroAndDelete(dir);
     }
   }
 
@@ -540,6 +540,7 @@ class BackupService {
     String path,
     String passphrase, {
     required DatabaseGateway gateway,
+    bool allowDifferentClinic = false,
     void Function(double)? onProgress,
   }) async {
     store.require('backup', 'create');
@@ -549,6 +550,9 @@ class BackupService {
       await _verifyEntries(opened);
       if (opened.manifest.schemaVersion > ClinicDatabase.latestSchemaVersion) {
         throw StateError('مخطط النسخة أحدث من هذا البرنامج؛ يمنع الاستعادة');
+      }
+      if (!allowDifferentClinic && store.configured && store.clinicId.isNotEmpty && opened.manifest.clinicId.isNotEmpty && opened.manifest.clinicId != store.clinicId) {
+        throw StateError('معرف العيادة في النسخة (${opened.manifest.clinicId}) لا يطابق العيادة الحالية (${store.clinicId})');
       }
       staging = await Directory.systemTemp.createTemp('clinit_stage_');
       final restoredDb = File('${staging.path}${Platform.pathSeparator}clinit.db');
@@ -568,21 +572,40 @@ class BackupService {
       final archiveSize = await File(path).length();
       final actorId = store.currentUserId;
       store.database.close();
-      await restoredDb.copy(livePath);
-      for (final suffix in ['-wal', '-shm']) {
-        final f = File('$livePath$suffix');
-        if (await f.exists()) await f.delete();
-      }
-      await gateway.writeSecret(DatabaseKeys.dbKey, opened.dbKey);
 
       var attachments = 0;
-      for (final entry in opened.manifest.entries.where((e) => e.kind == 'attachment')) {
-        final target = File('$attachmentDir${Platform.pathSeparator}${entry.name}');
-        await _extractEntry(opened, entry, target);
-        if (await _fileSha256(target) != entry.sha256) {
-          throw StateError('بصمة المرفق ${entry.name} غير مطابقة بعد الاستعادة');
+      try {
+        await restoredDb.copy(livePath);
+        for (final suffix in ['-wal', '-shm']) {
+          final f = File('$livePath$suffix');
+          if (await f.exists()) await f.delete();
         }
-        attachments++;
+        await gateway.writeSecret(DatabaseKeys.dbKey, opened.dbKey);
+
+        for (final entry in opened.manifest.entries.where((e) => e.kind == 'attachment')) {
+          final target = File('$attachmentDir${Platform.pathSeparator}${entry.name}');
+          await _extractEntry(opened, entry, target);
+          if (await _fileSha256(target) != entry.sha256) {
+            throw StateError('بصمة المرفق ${entry.name} غير مطابقة بعد الاستعادة');
+          }
+          attachments++;
+        }
+
+        // Post-restore verification
+        final probeLive = ClinicDatabase.openAt(livePath, opened.dbKey);
+        final postProblems = probeLive.integrityProblems();
+        probeLive.close();
+        if (postProblems.isNotEmpty) {
+          throw StateError('فشل التحقق من سلامة قاعدة البيانات بعد التبديل: ${postProblems.join('، ')}');
+        }
+      } catch (swapError) {
+        // Safe rollback from snapshot
+        try {
+          if (await safety.exists()) {
+            await safety.copy(livePath);
+          }
+        } catch (_) {}
+        rethrow;
       }
 
       // The old connection is closed: the ledger and audit entry belong to the restored database.
@@ -622,14 +645,40 @@ class BackupService {
     } finally {
       await opened.dispose();
       if (staging != null) {
-        try {
-          await staging.delete(recursive: true);
-        } catch (_) {}
+        await _secureZeroAndDelete(staging);
       }
     }
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /// Securely overwrites file contents with zeros before unlinking to protect decrypted data.
+  static Future<void> _secureZeroAndDelete(FileSystemEntity entity) async {
+    try {
+      if (entity is File && await entity.exists()) {
+        final len = await entity.length();
+        final raf = await entity.open(mode: FileMode.write);
+        try {
+          final zeros = Uint8List(min(len, 64 * 1024));
+          var remaining = len;
+          while (remaining > 0) {
+            final writeLen = min(remaining, zeros.length);
+            await raf.writeFrom(zeros, 0, writeLen);
+            remaining -= writeLen;
+          }
+          await raf.flush();
+        } finally {
+          await raf.close();
+        }
+        await entity.delete();
+      } else if (entity is Directory && await entity.exists()) {
+        await for (final child in entity.list(recursive: false)) {
+          await _secureZeroAndDelete(child);
+        }
+        await entity.delete();
+      }
+    } catch (_) {}
+  }
 
   static Future<SecretKey> _deriveKey(String passphrase, List<int> salt, {int iterations = kdfIterations}) =>
       Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: iterations, bits: 256)
@@ -661,7 +710,7 @@ class _OpenedArchive {
 
   Future<void> dispose() async {
     try {
-      await payload.parent.delete(recursive: true);
+      await BackupService._secureZeroAndDelete(payload.parent);
     } catch (_) {}
   }
 }

@@ -343,6 +343,15 @@ class MoneyRules {
     return (m.group(1) == '-' ? -1 : 1) * (whole * 100 + int.parse(fraction));
   }
 
+  static int? tryParseMinor(String? input) {
+    if (input == null || input.trim().isEmpty) return null;
+    try {
+      return parseMinor(input);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static String format(int minor, {String currency = ''}) {
     final n = minor.abs();
     final whole = (n ~/ 100).toString();

@@ -218,7 +218,7 @@ class _InvoiceFormDialogState extends State<_InvoiceFormDialog> {
                         .map((l) => InvoiceLineInput(
                               description: l.description.text.trim(),
                               quantity: int.tryParse(l.qty.text) ?? 1,
-                              unitMinor: ((double.tryParse(l.price.text) ?? 0) * 100).round(),
+                              unitMinor: MoneyRules.tryParseMinor(l.price.text) ?? 0,
                               serviceId: l.serviceId ?? '',
                             ))
                         .toList();
@@ -451,7 +451,7 @@ class _CollectDialogState extends State<_CollectDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
         FilledButton(
           onPressed: () {
-            final value = ((double.tryParse(_amount.text) ?? 0) * 100).round();
+            final value = MoneyRules.tryParseMinor(_amount.text) ?? 0;
             Navigator.pop(context, value);
           },
           child: const Text('تأكيد التحصيل'),

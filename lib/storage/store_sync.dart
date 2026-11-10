@@ -20,7 +20,7 @@ extension ClinicStoreSync on ClinicStore {
     'dental_lab_order', 'procedure_consumable',
     'orthopedic_bone', 'orthopedic_procedure', 'orthopedic_consumable',
     'prescription', 'patient_allergy', 'patient_condition', 'patient_medication',
-    'patient_history', 'attachment',
+    'patient_history', 'form_response', 'attachment',
   };
 
   static const _syncTables = <String, String>{
@@ -47,7 +47,13 @@ extension ClinicStoreSync on ClinicStore {
     'patient_condition': 'patient_conditions',
     'patient_medication': 'patient_medications',
     'patient_history': 'patient_history',
+    'waiting_queue': 'waiting_queue',
+    'cash_shift': 'cash_shifts',
+    'form_response': 'clinical_form_responses',
   };
+
+  bool get hasPendingOutbox =>
+      database.query("SELECT 1 FROM outbox WHERE delivery_state IN ('pending','failed') LIMIT 1").isNotEmpty;
 
   // ------------------------------------------------------------------ trust
 
@@ -288,19 +294,33 @@ extension ClinicStoreSync on ClinicStore {
     required String peerDeviceId,
   }) async {
     final type = envelope['aggregate_type'] as String? ?? '';
-    if (clinical) return envelope;
-    if (_clinicalAggregates.contains(type)) return null;
-    if (type != 'patient') return envelope;
     final payload = Map<String, Object?>.from(envelope['payload'] as Map<String, Object?>? ?? {});
     var redacted = false;
-    for (final k in const ['allergies', 'history', 'blood_type', 'notes']) {
-      if ((payload[k]?.toString() ?? '').isNotEmpty) {
-        payload[k] = '';
-        redacted = true;
+
+    // Password credentials must never be broadcast to peer devices
+    if (type == 'user') {
+      for (final k in const ['pass_hash', 'pass_salt', 'pass_iterations']) {
+        if (payload.containsKey(k)) {
+          payload.remove(k);
+          redacted = true;
+        }
       }
     }
+
+    if (!clinical) {
+      if (_clinicalAggregates.contains(type)) return null;
+      if (type == 'patient') {
+        for (final k in const ['allergies', 'history', 'blood_type', 'notes']) {
+          if ((payload[k]?.toString() ?? '').isNotEmpty) {
+            payload[k] = '';
+            redacted = true;
+          }
+        }
+      }
+    }
+
     if (!redacted) return envelope;
-    // The original signature covers the clinical fields, so a redacted copy is re-issued
+    // The original signature covers the redacted fields, so a redacted copy is re-issued
     // and signed by this device instead of forwarding a signature that cannot verify.
     final sourceOpId = envelope['op_id'] as String? ?? '';
     final digest = await Sha256().hash(utf8.encode('$sourceOpId|$peerDeviceId|redacted'));
@@ -383,6 +403,19 @@ extension ClinicStoreSync on ClinicStore {
     final payload = Map<String, Object?>.from(wire['payload'] as Map<String, Object?>? ?? {});
     final epoch = (wire['coordinator_epoch'] as num?)?.toInt() ?? 0;
 
+    // Reject empty actor or unauthorized transmission
+    if (actorId.isEmpty) {
+      reject('معرّف فاعل العملية (actor_user_id) مفقود؛ تم رفض العملية');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'missing_actor');
+    }
+
+    // Inbound clinical scope enforcement
+    final originClinical = deviceClinicalAccess(origin);
+    if (!originClinical && _clinicalAggregates.contains(type)) {
+      reject('الجهاز الناقل لا يملك نطاق الوصول السريري');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_scope_denied');
+    }
+
     // Fencing: a deposed coordinator must not keep committing after a new term (REQ-SYN-011).
     if (epoch > 0 && epoch < coordinatorEpoch && type != 'coordinator') {
       reject('حقبة منسق قديمة؛ الجهاز الناقل معزول');
@@ -406,6 +439,30 @@ extension ClinicStoreSync on ClinicStore {
     if (entityId.isEmpty) {
       reject('معرّف الكيان مفقود');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'entity');
+    }
+
+    // Protect user credentials and owner account from remote manipulation
+    if (type == 'user') {
+      if (payload['role'] == 'owner' || entityId == 'owner') {
+        reject('لا يمكن تعديل أو ترقية حساب المالك عبر المزامنة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'owner_tampering');
+      }
+      payload.remove('pass_hash');
+      payload.remove('pass_salt');
+      payload.remove('pass_iterations');
+      // Set non-loginable sentinel credentials so synced user accounts satisfy SQLite NOT NULL
+      // without exposing actual password secrets to peer machines.
+      payload['pass_hash'] = '!synced_user_no_remote_auth!';
+      payload['pass_salt'] = '!synced!';
+      payload['pass_iterations'] = PasswordService.defaultIterations;
+    }
+
+    if (type == 'device' && action == 'revoke') {
+      final actorRow = database.query('SELECT role FROM users WHERE id=?', [actorId]);
+      if (actorRow.isEmpty || actorRow.first['role'] != 'owner') {
+        reject('إلغاء اعتماد الأجهزة يتطلب تفويض المالك حصراً');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'unauthorized_revoke');
+      }
     }
 
     var outcome = SyncOutcome.applied;
@@ -438,6 +495,46 @@ extension ClinicStoreSync on ClinicStore {
             'INSERT INTO $table(${names.join(',')}) VALUES(${List.filled(names.length, '?').join(',')})',
             insertFields.values.toList(),
           );
+          // Domain handler for invoice lines
+          if (type == 'invoice' && payload.containsKey('lines') && payload['lines'] is List) {
+            final rawLines = (payload['lines'] as List).cast<Map<String, dynamic>>();
+            for (final l in rawLines) {
+              database.execute(
+                'INSERT OR REPLACE INTO invoice_lines(id,invoice_id,description,qty,unit_minor,discount_minor,service_id,tax_bp,line_total_minor) VALUES(?,?,?,?,?,?,?,?,?)',
+                [
+                  l['id'] ?? newId,
+                  entityId,
+                  (l['description'] ?? '').toString().trim(),
+                  (l['qty'] as num?)?.toInt() ?? 1,
+                  (l['unit_minor'] as num?)?.toInt() ?? 0,
+                  (l['discount_minor'] as num?)?.toInt() ?? 0,
+                  l['service_id']?.toString() ?? '',
+                  (l['tax_bp'] as num?)?.toInt() ?? 0,
+                  (l['line_total_minor'] as num?)?.toInt() ?? 0,
+                ],
+              );
+            }
+          }
+          // Domain handler for prescription items
+          if (type == 'prescription' && payload.containsKey('items') && payload['items'] is List) {
+            final rawItems = (payload['items'] as List).cast<Map<String, dynamic>>();
+            for (final it in rawItems) {
+              database.execute(
+                'INSERT OR REPLACE INTO prescription_items(id,prescription_id,medication,strength,dose,route,frequency,duration,instructions) VALUES(?,?,?,?,?,?,?,?,?)',
+                [
+                  it['id'] ?? newId,
+                  entityId,
+                  (it['medication'] ?? '').toString().trim(),
+                  it['strength']?.toString() ?? '',
+                  it['dose']?.toString() ?? '',
+                  it['route']?.toString() ?? '',
+                  it['frequency']?.toString() ?? '',
+                  it['duration']?.toString() ?? '',
+                  it['instructions']?.toString() ?? '',
+                ],
+              );
+            }
+          }
         }
       } else if (action == 'delete') {
         // Clinical and financial rows are never hard-deleted by replication.
@@ -461,7 +558,33 @@ extension ClinicStoreSync on ClinicStore {
             'UPDATE $table SET ${names.map((n) => '$n=?').join(',')} WHERE id=?',
             [...fields.values, entityId],
           );
+          if (type == 'invoice' && payload.containsKey('lines') && payload['lines'] is List) {
+            database.execute('DELETE FROM invoice_lines WHERE invoice_id=?', [entityId]);
+            final rawLines = (payload['lines'] as List).cast<Map<String, dynamic>>();
+            for (final l in rawLines) {
+              database.execute(
+                'INSERT OR REPLACE INTO invoice_lines(id,invoice_id,description,qty,unit_minor,discount_minor,service_id,tax_bp,line_total_minor) VALUES(?,?,?,?,?,?,?,?,?)',
+                [
+                  l['id'] ?? newId,
+                  entityId,
+                  (l['description'] ?? '').toString().trim(),
+                  (l['qty'] as num?)?.toInt() ?? 1,
+                  (l['unit_minor'] as num?)?.toInt() ?? 0,
+                  (l['discount_minor'] as num?)?.toInt() ?? 0,
+                  l['service_id']?.toString() ?? '',
+                  (l['tax_bp'] as num?)?.toInt() ?? 0,
+                  (l['line_total_minor'] as num?)?.toInt() ?? 0,
+                ],
+              );
+            }
+          }
         }
+      }
+
+      // Maintain summaries for child clinical records
+      if (type == 'patient_allergy') {
+        final pid = payload['patient_id']?.toString() ?? (local?['patient_id']?.toString() ?? '');
+        if (pid.isNotEmpty) _refreshAllergySummary(pid);
       }
 
       if (outcome == SyncOutcome.applied) {
@@ -657,7 +780,7 @@ extension ClinicStoreSync on ClinicStore {
     void Function(String) reject,
   ) {
     final incomingVersion = (payload['policy_version'] as num?)?.toInt() ?? 0;
-    if (actorId.isNotEmpty && !can('users', 'edit', userId: actorId)) {
+    if (actorId.isEmpty || !can('users', 'edit', userId: actorId)) {
       reject('الفاعل لا يملك صلاحية تعديل سياسة الصلاحيات');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_forbidden');
     }

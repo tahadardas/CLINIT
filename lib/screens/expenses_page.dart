@@ -273,8 +273,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton.icon(
               onPressed: () {
-                final val = double.tryParse(amount.text) ?? 0;
-                final minor = (val * 100).round();
+                final minor = MoneyRules.tryParseMinor(amount.text) ?? 0;
                 if (desc.text.trim().isEmpty) {
                   setDialogState(() => error = 'البيان مطلوب');
                   return;
@@ -293,7 +292,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                   );
                   Navigator.pop(ctx);
                   setState(() {});
-                  showSnack(context, 'تم تسجيل ${desc.text.trim()} بقيمة $val ${store.currency} بنجاح');
+                  showSnack(context, 'تم تسجيل ${desc.text.trim()} بقيمة ${MoneyRules.format(minor)} ${store.currency} بنجاح');
                 } catch (e) {
                   setDialogState(() => error = describeError(e));
                 }

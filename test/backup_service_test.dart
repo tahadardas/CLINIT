@@ -113,7 +113,7 @@ void main() {
     final targetBackup = BackupService(target.store);
     final livePath = target.store.database.path;
 
-    final restored = await targetBackup.restoreArchive(result.path, passphrase, gateway: target.gateway);
+    final restored = await targetBackup.restoreArchive(result.path, passphrase, gateway: target.gateway, allowDifferentClinic: true);
     expect(restored.attachmentCount, 0);
     expect(restored.databasePath, livePath);
     expect(await File(restored.safetyCopyPath).exists(), true);
@@ -144,7 +144,9 @@ void main() {
     final target = await TestEnv.create(deviceName: 'جهاز الاستعادة', seed: 11);
     addTearDown(target.dispose);
     await target.configure();
-    final restored = await BackupService(target.store).restoreArchive(result.path, passphrase, gateway: target.gateway);
+    final restored = await BackupService(target.store).restoreArchive(
+      result.path, passphrase, gateway: target.gateway, allowDifferentClinic: true,
+    );
     expect(restored.attachmentCount, 1);
 
     final key = (await target.gateway.readSecret(DatabaseKeys.dbKey))!;
@@ -162,5 +164,36 @@ void main() {
     await expectLater(backup.createArchive('short'), throwsArgumentError);
     final runs = store.backupRuns;
     expect(runs.any((r) => r.status == 'failed'), true);
+  });
+
+  test('restore rejects different clinic ID when allowDifferentClinic is false', () async {
+    await seedData();
+    final result = await backup.createArchive(passphrase);
+
+    final target = await TestEnv.create(deviceName: 'جهاز منفصل', seed: 15);
+    addTearDown(target.dispose);
+    await target.store.configureClinic(
+      clinicName: 'عيادة ثانية', ownerName: 'طبيب ثان', password: TestEnv.password,
+    );
+    final targetBackup = BackupService(target.store);
+
+    await expectLater(
+      targetBackup.restoreArchive(result.path, passphrase, gateway: target.gateway, allowDifferentClinic: false),
+      throwsA(isA<StateError>().having((e) => e.message, 'message', contains('لا يطابق العيادة الحالية'))),
+    );
+  });
+
+  test('missing referenced attachment file halts archive creation to prevent corruption', () async {
+    final patientId = await seedData();
+    // Insert an attachment reference in DB without creating the file on disk
+    store.database.execute(
+      'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+      [store.newId, patientId, 'missing.txt', 'text/plain', 'dummy-sha', 100, 'missing-file.enc', 'owner', store.now],
+    );
+
+    await expectLater(
+      backup.createArchive(passphrase),
+      throwsA(isA<StateError>().having((e) => e.message, 'message', contains('مفقود على القرص'))),
+    );
   });
 }

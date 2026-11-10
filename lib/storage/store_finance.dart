@@ -627,6 +627,21 @@ extension ClinicStoreFinance on ClinicStore {
         [id, currentUserId, now, openingMinor, openingMinor, note],
       );
       audit('shift.open', id, details: 'opening=$openingMinor');
+      enqueueOperation(
+        entity: 'cash_shift',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: {
+          'id': id,
+          'opened_by': currentUserId,
+          'opened_at': now,
+          'opening_minor': openingMinor,
+          'expected_minor': openingMinor,
+          'note': note,
+          'status': 'open',
+        },
+      );
     });
     updated();
     return currentShift()!;
@@ -649,6 +664,19 @@ extension ClinicStoreFinance on ClinicStore {
         [now, expected, countedMinor, note, shift.id],
       );
       audit('shift.close', shift.id, details: 'expected=$expected counted=$countedMinor variance=${countedMinor - expected}');
+      enqueueOperation(
+        entity: 'cash_shift',
+        entityId: shift.id,
+        action: 'update',
+        payload: {
+          'id': shift.id,
+          'closed_at': now,
+          'expected_minor': expected,
+          'counted_minor': countedMinor,
+          'note': note,
+          'status': 'closed',
+        },
+      );
     });
     updated();
     return cashShifts().firstWhere((s) => s.id == shift.id);

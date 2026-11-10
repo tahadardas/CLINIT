@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../domain/models.dart';
+import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
 
@@ -162,8 +163,7 @@ class _PricingPageState extends State<PricingPage> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton(
               onPressed: () {
-                final price = double.tryParse(priceController.text) ?? 0;
-                final priceMinor = (price * 100).round();
+                final priceMinor = MoneyRules.tryParseMinor(priceController.text) ?? 0;
                 if (priceMinor < 0) {
                   setDialogState(() => error = 'السعر لا يمكن أن يكون سالباً');
                   return;
@@ -176,7 +176,7 @@ class _PricingPageState extends State<PricingPage> {
                   );
                   Navigator.pop(ctx);
                   setState(() {});
-                  showSnack(context, 'تم تحديث سعر ${item.name} بنجاح إلى $price ${store.currency}');
+                  showSnack(context, 'تم تحديث سعر ${item.name} بنجاح إلى ${MoneyRules.format(priceMinor)} ${store.currency}');
                 } catch (e) {
                   setDialogState(() => error = describeError(e));
                 }
@@ -235,8 +235,7 @@ class _PricingPageState extends State<PricingPage> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton(
               onPressed: () {
-                final val = double.tryParse(price.text) ?? 0;
-                final minor = (val * 100).round();
+                final minor = MoneyRules.tryParseMinor(price.text) ?? 0;
                 if (code.text.trim().isEmpty || name.text.trim().isEmpty) {
                   setDialogState(() => error = 'رمز واسم الخدمة مطلوبان');
                   return;

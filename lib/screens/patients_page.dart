@@ -30,6 +30,31 @@ class _PatientsPageState extends State<PatientsPage> {
   }
 
   Future<void> _register() async {
+    final store = AppScope.read(context).store;
+    if (!store.isCommercialLicensed && store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('النسخة المجانية (25 مريضاً)'),
+          content: const Text(
+            'لقد بلغت الحد الأقصى للنسخة المجانية وهو 25 مريضاً.\n\n'
+            'كافة المرضى المسجلين (25) تظل زياراتهم ومواعيدهم وفواتيرهم وسجلاتهم تعمل بشكل كامل دون أي قيد.\n\n'
+            'لتسجيل مرضى جدد، يرجى ترقية الترخيص إلى النسخة التجارية.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                AppScope.read(context).openRoute('/settings');
+              },
+              child: const Text('ترقية الترخيص'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final created = await showDialog<Patient>(
       context: context,
       barrierDismissible: false,
@@ -43,9 +68,56 @@ class _PatientsPageState extends State<PatientsPage> {
     final store = AppScope.of(context).store;
     final rows = store.patients(search: _search.text, includeInactive: _includeInactive);
     final clinical = store.seesClinical;
+    final warning = store.freeTierWarning;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
+        if (warning != null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients
+                  ? const Color(0xFFFEF2F2)
+                  : const Color(0xFFFFFBEB),
+              border: Border.all(
+                color: store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients
+                    ? const Color(0xFFF87171)
+                    : const Color(0xFFFBBF24),
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients
+                      ? Icons.lock_outline
+                      : Icons.info_outline,
+                  color: store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients
+                      ? const Color(0xFFB91C1C)
+                      : const Color(0xFFB45309),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    warning,
+                    style: TextStyle(
+                      color: store.totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients
+                          ? const Color(0xFF991B1B)
+                          : const Color(0xFF92400E),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (!store.isCommercialLicensed)
+                  TextButton(
+                    onPressed: () => AppScope.read(context).openRoute('/settings'),
+                    child: const Text('ترقية'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         PageHeader(
           title: 'دليل المرضى',
           subtitle: '${rows.length} ملف · البحث يطبّع العربية ويقبل الهاتف ورقم الملف',

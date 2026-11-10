@@ -322,6 +322,33 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           ),
+          if (!showMenu && controller.activePatient != null) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F766E).withValues(alpha: 0.1),
+                border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.3)),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person, size: 16, color: Color(0xFF0F766E)),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${controller.activePatient!.name} (${controller.activePatient!.mrn})',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F766E)),
+                  ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    onTap: () => controller.setActivePatient(null),
+                    child: const Icon(Icons.close, size: 14, color: Color(0xFF0F766E)),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (!showMenu) ...[
             const SizedBox(width: 8),
             _SpecialtySelector(controller: controller),

@@ -112,70 +112,144 @@ class DeviceIdentity {
   }
 }
 
-/// Ephemeral authenticated encryption channel: X25519 ECDH -> HKDF-SHA256 -> AES-GCM.
-class SecureChannel {
-  SecureChannel._(this.key, this.transcriptHash);
+/// Role in the authenticated handshake.
+enum SecureChannelRole {
+  initiator,
+  responder,
+}
 
-  final SecretKey key;
+/// Ephemeral authenticated encryption channel: X25519 ECDH -> HKDF-SHA256 -> AES-GCM.
+/// Uses distinct derived keys for each direction (A->B and B->A) with role-tagged nonces
+/// and monotonic sequence verification to prevent nonce collisions and replay attacks.
+class SecureChannel {
+  SecureChannel._({
+    required this.role,
+    required this.sendKey,
+    required this.recvKey,
+    required this.transcriptHash,
+  });
+
+  final SecureChannelRole role;
+  final SecretKey sendKey;
+  final SecretKey recvKey;
   final String transcriptHash;
+
   int _sendCounter = 0;
   int _recvCounter = 0;
+  bool _isClosed = false;
+
+  bool get isClosed => _isClosed;
+  int get sendCounter => _sendCounter;
+  int get recvCounter => _recvCounter;
 
   static Future<SecureChannel> derive({
     required SimpleKeyPair localEphemeral,
     required List<int> remotePublicBytes,
     required String transcript,
+    required SecureChannelRole role,
   }) async {
     final remote = SimplePublicKey(remotePublicBytes, type: KeyPairType.x25519);
     final shared = await X25519().sharedSecretKey(keyPair: localEphemeral, remotePublicKey: remote);
     final hash = digest.sha256.convert(utf8.encode(transcript)).bytes;
     final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
-    final derived = await hkdf.deriveKey(
+
+    // Derive distinct directional keys using domain-separated HKDF info tags
+    final initToRespKey = await hkdf.deriveKey(
       secretKey: shared,
       nonce: hash,
-      info: utf8.encode('CLINIT-SYNC-CHANNEL-V1'),
+      info: utf8.encode('CLINIT-CHANNEL-V1:INITIATOR-TO-RESPONDER'),
     );
-    return SecureChannel._(derived, hexEncode(hash));
+    final respToInitKey = await hkdf.deriveKey(
+      secretKey: shared,
+      nonce: hash,
+      info: utf8.encode('CLINIT-CHANNEL-V1:RESPONDER-TO-INITIATOR'),
+    );
+
+    final SecretKey sKey;
+    final SecretKey rKey;
+    if (role == SecureChannelRole.initiator) {
+      sKey = initToRespKey;
+      rKey = respToInitKey;
+    } else {
+      sKey = respToInitKey;
+      rKey = initToRespKey;
+    }
+
+    return SecureChannel._(
+      role: role,
+      sendKey: sKey,
+      recvKey: rKey,
+      transcriptHash: hexEncode(hash),
+    );
   }
 
   Future<Map<String, String>> seal(Map<String, dynamic> message) async {
-    final nonce = _nonce(_sendCounter++);
-    final plaintext = utf8.encode(canonicalJson(message));
-    final box = await AesGcm.with256bits().encrypt(
-      plaintext,
-      secretKey: key,
-      nonce: nonce,
-      aad: utf8.encode(transcriptHash),
-    );
-    return {
-      'n': base64Encode(nonce),
-      'c': base64Encode(box.cipherText),
-      't': base64Encode(box.mac.bytes),
-    };
+    if (_isClosed) {
+      throw StateError('القناة الآمنة مغلقة');
+    }
+    try {
+      final directionByte = role == SecureChannelRole.initiator ? 0x01 : 0x02;
+      final nonce = _nonce(directionByte, _sendCounter++);
+      final plaintext = utf8.encode(canonicalJson(message));
+      final box = await AesGcm.with256bits().encrypt(
+        plaintext,
+        secretKey: sendKey,
+        nonce: nonce,
+        aad: utf8.encode(transcriptHash),
+      );
+      return {
+        'n': base64Encode(nonce),
+        'c': base64Encode(box.cipherText),
+        't': base64Encode(box.mac.bytes),
+      };
+    } catch (_) {
+      close();
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> open(Map<String, dynamic> envelope) async {
-    final nonce = base64Decode(envelope['n'] as String);
-    final expected = _nonce(_recvCounter);
-    if (!_constantTimeEquals(nonce, expected)) {
-      throw StateError('ترتيب رسائل القناة غير صحيح (احتمال إعادة إرسال)');
+    if (_isClosed) {
+      throw StateError('القناة الآمنة مغلقة');
     }
-    _recvCounter++;
-    final box = SecretBox(
-      base64Decode(envelope['c'] as String),
-      nonce: nonce,
-      mac: Mac(base64Decode(envelope['t'] as String)),
-    );
-    final plaintext = await AesGcm.with256bits().decrypt(
-      box,
-      secretKey: key,
-      aad: utf8.encode(transcriptHash),
-    );
-    return jsonDecode(utf8.decode(plaintext)) as Map<String, dynamic>;
+    try {
+      final nonceRaw = envelope['n'] as String?;
+      final cipherRaw = envelope['c'] as String?;
+      final tagRaw = envelope['t'] as String?;
+      if (nonceRaw == null || cipherRaw == null || tagRaw == null) {
+        throw StateError('حقول الظرف المشفر ناقصة');
+      }
+      final nonce = base64Decode(nonceRaw);
+      final directionByte = role == SecureChannelRole.initiator ? 0x02 : 0x01;
+      final expected = _nonce(directionByte, _recvCounter);
+      if (!_constantTimeEquals(nonce, expected)) {
+        throw StateError('ترتيب رسائل القناة غير صحيح (احتمال إعادة إرسال)');
+      }
+      final box = SecretBox(
+        base64Decode(cipherRaw),
+        nonce: nonce,
+        mac: Mac(base64Decode(tagRaw)),
+      );
+      final plaintext = await AesGcm.with256bits().decrypt(
+        box,
+        secretKey: recvKey,
+        aad: utf8.encode(transcriptHash),
+      );
+      _recvCounter++;
+      return jsonDecode(utf8.decode(plaintext)) as Map<String, dynamic>;
+    } catch (_) {
+      close();
+      rethrow;
+    }
   }
 
-  static List<int> _nonce(int counter) {
+  void close() {
+    _isClosed = true;
+  }
+
+  static List<int> _nonce(int directionByte, int counter) {
     final bytes = List<int>.filled(12, 0);
+    bytes[0] = directionByte & 0xff;
     var v = counter;
     for (var i = 11; i >= 4; i--) {
       bytes[i] = v & 0xff;

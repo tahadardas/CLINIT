@@ -981,9 +981,15 @@
     },
     {
       "id": "REQ-SYN-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/services/device_identity.dart",
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart",
+        "test/secure_channel_test.dart"
+      ],
       "assigned_phase": "P2",
       "notes": ""
     },
@@ -1004,9 +1010,14 @@
     },
     {
       "id": "REQ-SYN-006",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/mutation_to_sync_coverage_test.dart"
+      ],
       "assigned_phase": "P2",
       "notes": ""
     },
@@ -1131,17 +1142,25 @@
     },
     {
       "id": "REQ-LIC-005",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_test.dart"
+      ],
       "assigned_phase": "P4",
       "notes": ""
     },
     {
       "id": "REQ-LIC-006",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_admin.dart"
+      ],
+      "test_evidence": [
+        "test/licensing_test.dart"
+      ],
       "assigned_phase": "P4",
       "notes": ""
     },
@@ -1155,9 +1174,13 @@
     },
     {
       "id": "REQ-LIC-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/free_tier_test.dart"
+      ],
       "assigned_phase": "P4",
       "notes": ""
     },
@@ -1224,11 +1247,13 @@
     },
     {
       "id": "REQ-BKP-005",
-      "status": "Deferred",
+      "status": "Implemented",
       "implementation_files": [
-        "lib/services/backup_service.dart"
+        "lib/services/drive_backup_provider.dart"
       ],
-      "test_evidence": [],
+      "test_evidence": [
+        "test/drive_backup_provider_test.dart"
+      ],
       "assigned_phase": "P4",
       "notes": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target.",
       "commit": "e15a72f",

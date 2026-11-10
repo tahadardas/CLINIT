@@ -29,7 +29,11 @@ class _DentalPageState extends State<DentalPage> {
 
   @override
   Widget build(BuildContext context) {
-    final store = AppScope.of(context).store;
+    final controller = AppScope.of(context);
+    final store = controller.store;
+    if (_patient == null && controller.activePatient != null) {
+      _patient = controller.activePatient;
+    }
 
     if (_patient == null) {
       final patients = store.patients(search: _search.text, limit: 20);
@@ -772,9 +776,11 @@ class _ToothDialogState extends State<_ToothDialog> {
     final consumables = store.procedureConsumables(patientId: widget.patientId, tooth: tooth);
     final profitability = store.calculateToothProfitability(patientId: widget.patientId, tooth: tooth);
 
-    final basePrice = double.tryParse(_price.text) ?? 0;
-    final addonPrice = double.tryParse(_addonPrice.text) ?? 0;
-    final totalPrice = basePrice + addonPrice;
+    final baseMinor = MoneyRules.tryParseMinor(_price.text) ?? 0;
+    final addonMinor = MoneyRules.tryParseMinor(_addonPrice.text) ?? 0;
+    final basePrice = baseMinor / 100;
+    final addonPrice = addonMinor / 100;
+    final totalPrice = (baseMinor + addonMinor) / 100;
 
     return DefaultTabController(
       length: 3,
@@ -1547,11 +1553,9 @@ class _ToothDialogState extends State<_ToothDialog> {
       };
 
   void _applyTreatment(ClinicStore store) {
-    final basePrice = double.tryParse(_price.text) ?? 0;
-    final addonPrice = double.tryParse(_addonPrice.text) ?? 0;
-    final totalPrice = basePrice + addonPrice;
-    final totalPriceMinor = (totalPrice * 100).round();
-    final addonPriceMinor = (addonPrice * 100).round();
+    final basePriceMinor = MoneyRules.tryParseMinor(_price.text) ?? 0;
+    final addonPriceMinor = MoneyRules.tryParseMinor(_addonPrice.text) ?? 0;
+    final totalPriceMinor = basePriceMinor + addonPriceMinor;
     final addonName = _addonName.text.trim();
 
     setState(() {
@@ -1613,8 +1617,7 @@ class _ToothDialogState extends State<_ToothDialog> {
   }
 
   void _submitLabOrder(ClinicStore store) {
-    final cost = double.tryParse(_labCost.text) ?? 0;
-    final costMinor = (cost * 100).round();
+    final costMinor = MoneyRules.tryParseMinor(_labCost.text) ?? 0;
 
     setState(() => _savingLab = true);
     try {
@@ -1655,8 +1658,7 @@ class _ToothDialogState extends State<_ToothDialog> {
 
   void _submitConsumable(ClinicStore store) {
     final qty = double.tryParse(_materialQty.text) ?? 1.0;
-    final cost = double.tryParse(_materialCost.text) ?? 0;
-    final costMinor = (cost * 100).round();
+    final costMinor = MoneyRules.tryParseMinor(_materialCost.text) ?? 0;
 
     setState(() => _savingConsumable = true);
     try {
@@ -1939,8 +1941,7 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
                   .whereType<int>()
                   .toList();
               if (teeth.isEmpty) throw ArgumentError('أدخل رقم سن صالح (FDI)');
-              final price = double.tryParse(_price.text) ?? 0;
-              final priceMinor = (price * 100).round();
+              final priceMinor = MoneyRules.tryParseMinor(_price.text) ?? 0;
 
               store.addProcedures(
                 patientId: widget.patientId,
@@ -2106,8 +2107,7 @@ class _CollectDentalPaymentDialogState extends State<_CollectDentalPaymentDialog
             onPressed: _submitting
                 ? null
                 : () {
-                    final val = double.tryParse(_amount.text) ?? 0;
-                    final minor = (val * 100).round();
+                    final minor = MoneyRules.tryParseMinor(_amount.text) ?? 0;
                     if (minor <= 0) {
                       setState(() => _error = 'أدخل مبلغ قبض صحيح أكبر من الصفر');
                       return;

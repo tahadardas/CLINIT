@@ -969,8 +969,8 @@ class _BoneDossierDialogState extends State<_BoneDossierDialog> with SingleTicke
   void _submitProcedure(ClinicStore store) {
     final title = _procTitleCtrl.text.trim();
     if (title.isEmpty) return;
-    final cost = ((double.tryParse(_costCtrl.text.trim()) ?? 0.0) * 100).round();
-    final addon = ((double.tryParse(_addonCostCtrl.text.trim()) ?? 0.0) * 100).round();
+    final cost = MoneyRules.tryParseMinor(_costCtrl.text.trim()) ?? 0;
+    final addon = MoneyRules.tryParseMinor(_addonCostCtrl.text.trim()) ?? 0;
 
     store.addOrthopedicProcedure(
       patientId: widget.patientId,
@@ -1175,7 +1175,7 @@ class _BoneDossierDialogState extends State<_BoneDossierDialog> with SingleTicke
     final name = _matNameCtrl.text.trim();
     if (name.isEmpty) return;
     final qty = double.tryParse(_matQtyCtrl.text.trim()) ?? 1.0;
-    final cost = ((double.tryParse(_matCostCtrl.text.trim()) ?? 0.0) * 100).round();
+    final cost = MoneyRules.tryParseMinor(_matCostCtrl.text.trim()) ?? 0;
 
     store.addOrthopedicConsumable(
       patientId: widget.patientId,

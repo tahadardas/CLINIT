@@ -88,6 +88,7 @@ class SyncService extends ChangeNotifier {
   ServerSocket? _server;
   LanDiscovery? _discovery;
   Timer? _autoTimer;
+  Timer? _debounceTimer;
   bool _clientBusy = false;
   bool _serverBusy = false;
   bool _running = false;
@@ -186,11 +187,24 @@ class SyncService extends ChangeNotifier {
     _running = false;
     _autoTimer?.cancel();
     _autoTimer = null;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
     await _discovery?.stop();
     _discovery = null;
     await _server?.close();
     _server = null;
     _setState(SyncConnectionState.stopped);
+  }
+
+  /// Triggers an immediate sync after mutations with a short debounce to batch rapid changes (REQ-SYN-001).
+  void triggerSyncDebounced([Duration delay = const Duration(milliseconds: 500)]) {
+    if (!_running) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(delay, () {
+      if (_running && !isBusy) {
+        syncAll();
+      }
+    });
   }
 
   void _setState(SyncConnectionState next, {String? error}) {
@@ -520,6 +534,7 @@ class SyncService extends ChangeNotifier {
       localEphemeral: ephemeral,
       remotePublicBytes: base64Decode(ack['x_public'] as String),
       transcript: canonicalJson({'client': hello..remove('signature'), 'server': ackUnsigned}),
+      role: SecureChannelRole.initiator,
     );
     link.channel = channel;
     link.peerDeviceId = peerId;
@@ -647,6 +662,7 @@ class SyncService extends ChangeNotifier {
         localEphemeral: ephemeral,
         remotePublicBytes: base64Decode(hello['x_public'] as String),
         transcript: canonicalJson({'client': helloUnsigned, 'server': ack..remove('signature')}),
+        role: SecureChannelRole.responder,
       );
       link.peerDeviceId = peerDeviceId;
       link.peerName = hello['device_name'] as String? ?? '';
@@ -1071,6 +1087,7 @@ class _PeerLink {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    channel?.close();
     await _iterator.cancel();
     _socket.destroy();
   }

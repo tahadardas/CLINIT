@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'domain/models.dart';
 import 'platform/flutter_gateway.dart';
 import 'screens/home_shell.dart';
 import 'screens/startup_pages.dart';
@@ -36,6 +37,17 @@ class AppController extends ChangeNotifier {
   String _routeId = '/dashboard';
   String get routeId => _routeId;
 
+  String? _activePatientId;
+  String? get activePatientId => _activePatientId;
+
+  Patient? get activePatient => _activePatientId == null ? null : store.patientById(_activePatientId!);
+
+  void setActivePatient(String? id) {
+    if (_activePatientId == id) return;
+    _activePatientId = id;
+    notifyListeners();
+  }
+
   /// Shell-level navigation. Detail screens use the Navigator instead.
   void openRoute(String id) {
     if (_routeId == id) return;
@@ -51,7 +63,12 @@ class AppController extends ChangeNotifier {
   }
 
   void _forward() {
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+      if (sync.isRunning && store.hasPendingOutbox) {
+        sync.triggerSyncDebounced();
+      }
+    }
   }
 
   ThemeMode _readThemeMode() => switch (store.getSetting('ui_theme_mode')) {

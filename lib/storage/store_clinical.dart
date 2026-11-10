@@ -4,16 +4,28 @@ part of 'clinic_store.dart';
 extension ClinicStoreClinical on ClinicStore {
   // ------------------------------------------------------------------ patients
 
-  List<Patient> patients({String search = '', bool includeInactive = false, int limit = 1000}) {
+  List<Patient> patients({String search = '', bool includeInactive = false, int limit = 1000, int offset = 0}) {
     require('patients', 'view');
-    final rows = database.query(
-      'SELECT * FROM patients ${includeInactive ? '' : 'WHERE active=1'} ORDER BY created_at DESC LIMIT ?',
-      [limit],
-    );
-    var list = rows.map(Patient.fromRow).toList();
-    if (search.trim().isNotEmpty) {
-      list = list.where((p) => ArabicSearch.matches(search, [p.name, p.latinName, p.alias, p.mrn, p.phone, p.nationalId])).toList();
+    final trimmed = search.trim();
+    final List<Map<String, Object?>> rows;
+    if (trimmed.isEmpty) {
+      rows = database.query(
+        'SELECT * FROM patients ${includeInactive ? '' : 'WHERE active=1'} ORDER BY created_at DESC LIMIT ? OFFSET ?',
+        [limit, offset],
+      );
+    } else {
+      final normalized = ArabicSearch.normalize(trimmed);
+      final rawPattern = '%$trimmed%';
+      final normPattern = '%$normalized%';
+      final activeClause = includeInactive ? '' : 'active=1 AND ';
+      rows = database.query(
+        'SELECT * FROM patients WHERE $activeClause'
+        '(normalized_name LIKE ? OR normalized_name LIKE ? OR alias LIKE ? OR alias LIKE ? OR latin_name LIKE ? OR phone LIKE ? OR mrn LIKE ? OR national_id LIKE ?) '
+        'ORDER BY created_at DESC LIMIT ? OFFSET ?',
+        [normPattern, rawPattern, normPattern, rawPattern, rawPattern, rawPattern, rawPattern, rawPattern, limit, offset],
+      );
     }
+    var list = rows.map(Patient.fromRow).toList();
     if (!seesClinical) {
       list = list.map((p) => Patient(
             id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
@@ -43,17 +55,43 @@ extension ClinicStoreClinical on ClinicStore {
     );
   }
 
-  /// Preflight duplicate search before registration.
+  /// Preflight duplicate search before registration using indexed database query.
   List<Patient> duplicateCandidates({required String name, String phone = '', String birth = '', String latinName = ''}) {
     require('patients', 'view');
     final normalized = ArabicSearch.normalize(name);
-    return database.query('SELECT * FROM patients').map(Patient.fromRow).where((p) {
+    final rows = database.query(
+      'SELECT * FROM patients WHERE normalized_name=? OR (phone != \'\' AND phone=?) LIMIT 50',
+      [normalized, phone.trim()],
+    );
+    return rows.map(Patient.fromRow).where((p) {
       final sameName = ArabicSearch.normalize(p.name) == normalized;
       final sameLatin = latinName.isNotEmpty && p.latinName.isNotEmpty && p.latinName.toLowerCase() == latinName.toLowerCase();
       final samePhone = phone.isNotEmpty && p.phone.isNotEmpty && p.phone == phone;
       final sameBirth = birth.isNotEmpty && p.birth == birth;
       return (sameName && (sameBirth || samePhone)) || (samePhone && (sameName || sameLatin));
     }).toList();
+  }
+
+  static const int freeTierMaxPatients = 25;
+
+  int get totalPatientsCount {
+    final row = database.query('SELECT COUNT(*) AS c FROM patients').first;
+    return row['c'] as int;
+  }
+
+  String? get freeTierWarning {
+    if (isCommercialLicensed) return null;
+    final count = totalPatientsCount;
+    if (count >= freeTierMaxPatients) {
+      return 'تم بلوغ الحد الأقصى للنسخة المجانية ($freeTierMaxPatients مريضاً). يتطلب إنشاء ملفات جديدة ترقية الترخيص التجاري، مع استمرار كامل الوظائف للمرضى الحاليين.';
+    }
+    if (count >= 23) {
+      return 'تنبيه: اقتربت من الحد الأقصى للنسخة المجانية (مسجل $count من $freeTierMaxPatients مريضاً - تبقى ${freeTierMaxPatients - count}).';
+    }
+    if (count >= 20) {
+      return 'تنبيه: تم تسجيل $count مريضاً من أصل $freeTierMaxPatients مسموحاً في النسخة المجانية.';
+    }
+    return null;
   }
 
   Patient addPatient({
@@ -77,6 +115,12 @@ extension ClinicStoreClinical on ClinicStore {
     require('patients', 'create');
     final problem = PatientRules.validate(name: name, sex: sex, birth: birth, phone: phone);
     if (problem != null) throw ArgumentError(problem);
+
+    // Phase E: Enforce strict FREE_25 limit on unlicensed clinics
+    if (!isCommercialLicensed && totalPatientsCount >= freeTierMaxPatients) {
+      audit('license.limit_reached', clinicId, details: 'patients=$totalPatientsCount limit=$freeTierMaxPatients');
+      throw StateError('تم استنفاد الحد الأقصى للمرضى في النسخة المجانية ($freeTierMaxPatients مريضاً). لإضافة مريض جديد، يرجى ترقية الترخيص إلى النسخة التجارية.');
+    }
     final clinicalRequested = allergies.isNotEmpty || history.isNotEmpty || bloodType.isNotEmpty;
     if (clinicalRequested && !can('encounters', 'create')) {
       throw StateError('تسجيل البيانات السريرية يتطلب صلاحية طبية');
@@ -155,6 +199,41 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
+  /// Merges duplicate patient records into a primary patient record with complete audit.
+  void mergePatients({required String primaryId, required String duplicateId}) {
+    require('patients', 'edit');
+    if (primaryId == duplicateId) throw ArgumentError('لا يمكن دمج المريض في نفسه');
+    final primary = patientById(primaryId);
+    final duplicate = patientById(duplicateId);
+    if (primary == null || duplicate == null) throw StateError('أحد المريضين غير موجود');
+
+    database.transaction(() {
+      database.execute('UPDATE appointments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE encounters SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE invoices SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE prescriptions SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE attachments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE dental_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE orthopedic_bones SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE orthopedic_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      database.execute('UPDATE orthopedic_consumables SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+
+      if (primary.allergies.isEmpty && duplicate.allergies.isNotEmpty) {
+        database.execute('UPDATE patients SET allergies=? WHERE id=?', [duplicate.allergies, primaryId]);
+      }
+      if (primary.history.isEmpty && duplicate.history.isNotEmpty) {
+        database.execute('UPDATE patients SET history=? WHERE id=?', [duplicate.history, primaryId]);
+      }
+
+      database.execute('DELETE FROM patients WHERE id=?', [duplicateId]);
+
+      audit('patient.merge', primaryId, details: 'merged_duplicate=$duplicateId mrn=${duplicate.mrn}');
+      enqueueOperation(entity: 'patient', entityId: primaryId, action: 'update', baseVersion: primary.version, payload: patientPayload(primaryId));
+      enqueueOperation(entity: 'patient', entityId: duplicateId, action: 'delete', baseVersion: duplicate.version, payload: {'id': duplicateId, 'deleted': true});
+    });
+    updated();
+  }
+
   // ------------------------------------------------------------------ structured history
 
   List<Map<String, Object?>> allergiesFor(String patientId) {
@@ -174,6 +253,24 @@ extension ClinicStoreClinical on ClinicStore {
       );
       audit('patient.allergy', id, details: 'patient=$patientId status=$status');
       _refreshAllergySummary(patientId);
+      enqueueOperation(
+        entity: 'patient_allergy',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: {
+          'id': id,
+          'patient_id': patientId,
+          'substance': substance.trim(),
+          'reaction': reaction,
+          'severity': severity,
+          'status': status,
+          'recorded_by': currentUserId,
+          'created_at': now,
+          'active': 1,
+          'source_date': sourceDate,
+        },
+      );
     });
     updated();
   }
@@ -186,6 +283,12 @@ extension ClinicStoreClinical on ClinicStore {
       database.execute('UPDATE patient_allergies SET active=0 WHERE id=?', [id]);
       audit('patient.allergy.remove', id);
       _refreshAllergySummary(rows.first['patient_id'] as String);
+      enqueueOperation(
+        entity: 'patient_allergy',
+        entityId: id,
+        action: 'delete',
+        payload: {'id': id, 'active': 0},
+      );
     });
     updated();
   }
@@ -212,6 +315,23 @@ extension ClinicStoreClinical on ClinicStore {
         [id, patientId, name.trim(), status, onset, notes, currentUserId, now, sourceDate],
       );
       audit('patient.condition', id, details: 'status=$status');
+      enqueueOperation(
+        entity: 'patient_condition',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: {
+          'id': id,
+          'patient_id': patientId,
+          'name': name.trim(),
+          'status': status,
+          'onset': onset,
+          'notes': notes,
+          'recorded_by': currentUserId,
+          'created_at': now,
+          'source_date': sourceDate,
+        },
+      );
     });
     updated();
   }
@@ -231,6 +351,25 @@ extension ClinicStoreClinical on ClinicStore {
         [id, patientId, drug.trim(), dose, frequency, startDate, endDate, notes, currentUserId, now],
       );
       audit('patient.medication', id);
+      enqueueOperation(
+        entity: 'patient_medication',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: {
+          'id': id,
+          'patient_id': patientId,
+          'drug': drug.trim(),
+          'dose': dose,
+          'frequency': frequency,
+          'start_date': startDate,
+          'end_date': endDate,
+          'notes': notes,
+          'recorded_by': currentUserId,
+          'created_at': now,
+          'active': 1,
+        },
+      );
     });
     updated();
   }
@@ -240,6 +379,12 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       database.execute('UPDATE patient_medications SET active=0,end_date=? WHERE id=?', [DateFmt.date(DateTime.now()), id]);
       audit('patient.medication.stop', id);
+      enqueueOperation(
+        entity: 'patient_medication',
+        entityId: id,
+        action: 'update',
+        payload: {'id': id, 'active': 0, 'end_date': DateFmt.date(DateTime.now())},
+      );
     });
     updated();
   }
@@ -262,6 +407,14 @@ extension ClinicStoreClinical on ClinicStore {
       );
       database.execute('UPDATE patients SET history=?,updated_at=? WHERE id=?', [riskNote, now, patientId]);
       audit('patient.history', patientId);
+      final histRow = database.query('SELECT * FROM patient_history WHERE patient_id=?', [patientId]).first;
+      enqueueOperation(
+        entity: 'patient_history',
+        entityId: histRow['id'] as String,
+        action: 'update',
+        baseVersion: (histRow['version'] as num?)?.toInt() ?? 1,
+        payload: Map<String, Object?>.from(histRow),
+      );
     });
     updated();
   }
@@ -388,6 +541,13 @@ extension ClinicStoreClinical on ClinicStore {
         [newId, appointmentId, now, urgency],
       );
       audit('appointment.checkin', appointmentId, details: 'urgency=$urgency');
+      final qRow = database.query('SELECT * FROM waiting_queue WHERE appointment_id=?', [appointmentId]).first;
+      enqueueOperation(
+        entity: 'waiting_queue',
+        entityId: qRow['id'] as String,
+        action: 'update',
+        payload: Map<String, Object?>.from(qRow),
+      );
     });
     updated();
   }
@@ -479,6 +639,13 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       database.execute("UPDATE waiting_queue SET status='called',called_at=? WHERE id=?", [now, rows.first['id']]);
       audit('queue.call', rows.first['appointment_id'] as String);
+      final qRow = database.query('SELECT * FROM waiting_queue WHERE id=?', [rows.first['id']]).first;
+      enqueueOperation(
+        entity: 'waiting_queue',
+        entityId: qRow['id'] as String,
+        action: 'update',
+        payload: Map<String, Object?>.from(qRow),
+      );
     });
     updated();
   }
@@ -649,13 +816,42 @@ extension ClinicStoreClinical on ClinicStore {
         "INSERT INTO prescriptions(id,encounter_id,patient_id,issued_at,status,notes,doctor_id) VALUES(?,?,?,?,'draft',?,?)",
         [id, encounterId, patientId, now, notes, currentUserId],
       );
+      final rawItems = <Map<String, Object?>>[];
       for (final i in items) {
+        final itemId = newId;
         database.execute(
           'INSERT INTO prescription_items(id,prescription_id,medication,strength,dose,route,frequency,duration,instructions) VALUES(?,?,?,?,?,?,?,?,?)',
-          [newId, id, i['medication'], i['strength'] ?? '', i['dose'] ?? '', i['route'] ?? '', i['frequency'] ?? '', i['duration'] ?? '', i['instructions'] ?? ''],
+          [itemId, id, i['medication'], i['strength'] ?? '', i['dose'] ?? '', i['route'] ?? '', i['frequency'] ?? '', i['duration'] ?? '', i['instructions'] ?? ''],
         );
+        rawItems.add({
+          'id': itemId,
+          'prescription_id': id,
+          'medication': i['medication'],
+          'strength': i['strength'] ?? '',
+          'dose': i['dose'] ?? '',
+          'route': i['route'] ?? '',
+          'frequency': i['frequency'] ?? '',
+          'duration': i['duration'] ?? '',
+          'instructions': i['instructions'] ?? '',
+        });
       }
       audit('prescription.create', id, details: 'items=${items.length}');
+      enqueueOperation(
+        entity: 'prescription',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: {
+          'id': id,
+          'encounter_id': encounterId,
+          'patient_id': patientId,
+          'issued_at': now,
+          'status': 'draft',
+          'notes': notes,
+          'doctor_id': currentUserId,
+          'items': rawItems,
+        },
+      );
     });
     updated();
     return id;
@@ -666,6 +862,12 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       database.execute("UPDATE prescriptions SET status='signed',signed_at=? WHERE id=? AND status='draft'", [now, id]);
       audit('prescription.sign', id);
+      enqueueOperation(
+        entity: 'prescription',
+        entityId: id,
+        action: 'sign',
+        payload: {'id': id, 'status': 'signed', 'signed_at': now},
+      );
     });
     updated();
   }
@@ -1227,6 +1429,14 @@ extension ClinicStoreClinical on ClinicStore {
         ],
       );
       audit('form_response.save', id, details: 'form=$formId');
+      final respRow = database.query('SELECT * FROM clinical_form_responses WHERE id=?', [id]).first;
+      enqueueOperation(
+        entity: 'form_response',
+        entityId: id,
+        action: 'insert',
+        baseVersion: 1,
+        payload: Map<String, Object?>.from(respRow),
+      );
     });
     updated();
     return formResponses(patientId: patientId).firstWhere((r) => r.id == id);
@@ -1247,6 +1457,13 @@ extension ClinicStoreClinical on ClinicStore {
         [answersJson, now, responseId],
       );
       audit('form_response.update', responseId);
+      final respRow = database.query('SELECT * FROM clinical_form_responses WHERE id=?', [responseId]).first;
+      enqueueOperation(
+        entity: 'form_response',
+        entityId: responseId,
+        action: 'update',
+        payload: Map<String, Object?>.from(respRow),
+      );
     });
     updated();
     final r = database.query(
@@ -1271,6 +1488,13 @@ extension ClinicStoreClinical on ClinicStore {
         [now, currentUserId, now, responseId],
       );
       audit('form_response.sign', responseId);
+      final respRow = database.query('SELECT * FROM clinical_form_responses WHERE id=?', [responseId]).first;
+      enqueueOperation(
+        entity: 'form_response',
+        entityId: responseId,
+        action: 'sign',
+        payload: Map<String, Object?>.from(respRow),
+      );
     });
     updated();
     final r = database.query(

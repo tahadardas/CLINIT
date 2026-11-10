@@ -155,9 +155,9 @@ extension ClinicStoreAdmin on ClinicStore {
         [id, name.trim(), role, hash, salt, now, specialty, PasswordService.defaultIterations],
       );
       audit('user.create', id, details: 'role=$role');
+      // Passwords and salts are strictly device-local secrets and must never enter the replication outbox
       enqueueOperation(entity: 'user', entityId: id, action: 'insert', payload: {
         'id': id, 'name': name.trim(), 'role': role, 'specialty': specialty, 'active': 1,
-        'pass_hash': hash, 'pass_salt': salt, 'pass_iterations': PasswordService.defaultIterations,
         'created_at': now,
       });
     });
@@ -414,14 +414,47 @@ extension ClinicStoreAdmin on ClinicStore {
   void setLicensePublicKey(String base64Key) {
     require('licensing', 'edit');
     if (base64Decode(base64Key).length != 32) throw ArgumentError('مفتاح إصدار غير صالح');
+    final currentKey = licensePublicKey;
+    if (currentKey != null && currentKey.isNotEmpty && currentKey != base64Key) {
+      throw StateError('لا يمكن استبدال المفتاح العام المثبت عشوائياً؛ يتطلب تفويضاً موثقاً عبر rolloverLicensePublicKey');
+    }
     setSetting('license_public_key', base64Key);
     audit('license.key_install', clinicId);
+    updated();
+  }
+
+  /// Cryptographic key rollover authorized by the previous issuer key.
+  Future<void> rolloverLicensePublicKey({
+    required String newPublicKeyBase64,
+    required String rolloverProofSignatureBase64,
+  }) async {
+    require('licensing', 'edit');
+    if (base64Decode(newPublicKeyBase64).length != 32) throw ArgumentError('مفتاح إصدار جديد غير صالح');
+    final currentKey = licensePublicKey;
+    if (currentKey == null) {
+      setLicensePublicKey(newPublicKeyBase64);
+      return;
+    }
+    final message = utf8.encode('CLINIT-KEY-ROLLOVER:$currentKey->$newPublicKeyBase64');
+    final valid = await DeviceIdentity.verify(
+      publicKeyBase64: currentKey,
+      bytes: message,
+      signatureBase64: rolloverProofSignatureBase64,
+    );
+    if (!valid) {
+      throw StateError('إثبات استبدال المفتاح العام (Key Rollover) غير صالح أو غير موقع بالمفتاح المعتمد');
+    }
+    setSetting('license_public_key', newPublicKeyBase64);
+    audit('license.key_rollover', clinicId, details: '$currentKey->$newPublicKeyBase64');
+    updated();
   }
 
   Map<String, Object?>? get activeLicenseRow {
     final rows = database.query('SELECT * FROM license_certificates WHERE active=1 ORDER BY revision DESC LIMIT 1');
     return rows.isEmpty ? null : rows.first;
   }
+
+  bool get isCommercialLicensed => licenseEvaluation?.isValid ?? false;
 
   LicenseEvaluation? get licenseEvaluation {
     final row = activeLicenseRow;
@@ -523,8 +556,15 @@ extension ClinicStoreAdmin on ClinicStore {
 
   bool moduleEnabled(String module) {
     final e = licenseEvaluation;
-    if (e == null || !e.isValid) return true; // unlicensed evaluation build keeps core usable
-    return e.claims!.allowsModule(module);
+    if (e != null) {
+      if (!e.isValid) return false; // Fails safe on invalid/forged/unverified certificate
+      return e.claims!.allowsModule(module);
+    }
+    // FREE_25 evaluation tier: core clinical modules and clinic initial specialty
+    const freeModules = {'core', 'patients', 'appointments', 'clinical', 'finance', 'settings'};
+    final currentSpecialty = getSetting('specialty') ?? 'dental';
+    if (freeModules.contains(module) || module == currentSpecialty) return true;
+    return false;
   }
 
   // ------------------------------------------------------------------ backup ledger
