@@ -69,6 +69,17 @@ extension ClinicStoreFinance on ClinicStore {
     return serviceById(id)!;
   }
 
+  ServiceItem addServiceItem({
+    required String code,
+    required String name,
+    String specialty = 'dental',
+    required int defaultPriceMinor,
+  }) =>
+      addService(code: code, name: name, specialty: specialty, priceMinor: defaultPriceMinor);
+
+  void setServicePrice({required String serviceId, required int newPriceMinor, String reason = ''}) =>
+      changeServicePrice(serviceId, newPriceMinor, reason: reason);
+
   void changeServicePrice(String id, int newPriceMinor, {String reason = ''}) {
     require('billing', 'edit');
     if (newPriceMinor < 0) throw ArgumentError('السعر لا يمكن أن يكون سالباً');
@@ -488,7 +499,7 @@ extension ClinicStoreFinance on ClinicStore {
 
   // ------------------------------------------------------------------ expenses
 
-  List<Expense> expenses({DateTime? from, DateTime? to, String category = '', int limit = 500}) {
+  List<Expense> expenses({DateTime? from, DateTime? to, String category = '', String search = '', int limit = 500}) {
     require('profits', 'view');
     final where = <String>[];
     final params = <Object?>[];
@@ -504,9 +515,14 @@ extension ClinicStoreFinance on ClinicStore {
       where.add('e.incurred_at<=?');
       params.add(_dayEndUtc(to));
     }
+    if (search.trim().isNotEmpty) {
+      where.add('(e.description LIKE ? OR e.vendor LIKE ? OR e.invoice_no LIKE ?)');
+      final term = '%${search.trim()}%';
+      params.addAll([term, term, term]);
+    }
     return database.query(
       'SELECT e.*,u.name AS user_name FROM expenses e LEFT JOIN users u ON u.id=e.created_by '
-      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'} ORDER BY e.incurred_at DESC LIMIT ?',
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')} '}ORDER BY e.incurred_at DESC LIMIT ?',
       [...params, limit],
     ).map(Expense.fromRow).toList();
   }
@@ -516,6 +532,9 @@ extension ClinicStoreFinance on ClinicStore {
     required int amountMinor,
     String description = '',
     DateTime? incurredAt,
+    String vendor = '',
+    String invoiceNo = '',
+    String attachmentId = '',
   }) {
     require('profits', 'edit');
     if (category.trim().isEmpty) throw ArgumentError('تصنيف المصروف مطلوب');
@@ -524,17 +543,57 @@ extension ClinicStoreFinance on ClinicStore {
     final at = (incurredAt ?? DateTime.now()).toUtc().toIso8601String();
     database.transaction(() {
       database.execute(
-        'INSERT INTO expenses(id,category,description,amount_minor,incurred_at,created_by,created_at) VALUES(?,?,?,?,?,?,?)',
-        [id, category.trim(), description.trim(), amountMinor, at, currentUserId, now],
+        'INSERT INTO expenses(id,category,description,amount_minor,incurred_at,created_by,created_at,vendor,invoice_no,attachment_id) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [id, category.trim(), description.trim(), amountMinor, at, currentUserId, now, vendor.trim(), invoiceNo.trim(), attachmentId.trim()],
       );
-      audit('expense.create', id, details: 'category=${category.trim()} amount=$amountMinor');
+      audit('expense.create', id, details: 'category=${category.trim()} amount=$amountMinor vendor=${vendor.trim()}');
       enqueueOperation(entity: 'expense', entityId: id, action: 'insert', payload: {
         'id': id, 'category': category.trim(), 'description': description.trim(),
         'amount_minor': amountMinor, 'incurred_at': at, 'created_by': currentUserId,
+        'vendor': vendor.trim(), 'invoice_no': invoiceNo.trim(), 'attachment_id': attachmentId.trim(),
       });
     });
     updated();
     return expenses().firstWhere((e) => e.id == id);
+  }
+
+  void deleteExpense(String id) {
+    require('profits', 'edit');
+    database.transaction(() {
+      database.execute('DELETE FROM expenses WHERE id=?', [id]);
+      audit('expense.delete', id);
+      enqueueOperation(entity: 'expense', entityId: id, action: 'delete', payload: {'id': id});
+    });
+    updated();
+  }
+
+  ({
+    int collected,
+    int refunded,
+    int medicalPurchases,
+    int hospitality,
+    int labFees,
+    int generalExpenses,
+    int totalExpenses,
+    int netProfit,
+  }) clinicProfitBreakdown({DateTime? from, DateTime? to}) {
+    final report = profitReport(from: from, to: to);
+    final allExp = expenses(from: from, to: to, limit: 1000);
+    final med = allExp.where((e) => e.category == 'medical_purchases').fold(0, (s, e) => s + e.amountMinor);
+    final hosp = allExp.where((e) => e.category == 'hospitality').fold(0, (s, e) => s + e.amountMinor);
+    final lab = allExp.where((e) => e.category == 'lab_fees').fold(0, (s, e) => s + e.amountMinor);
+    final other = allExp.where((e) => e.category != 'medical_purchases' && e.category != 'hospitality' && e.category != 'lab_fees').fold(0, (s, e) => s + e.amountMinor);
+    final totalSpent = med + hosp + lab + other;
+    return (
+      collected: report.collected,
+      refunded: report.refunded,
+      medicalPurchases: med,
+      hospitality: hosp,
+      labFees: lab,
+      generalExpenses: other,
+      totalExpenses: totalSpent,
+      netProfit: report.collected - report.refunded - totalSpent,
+    );
   }
 
   // ------------------------------------------------------------------ cash shifts

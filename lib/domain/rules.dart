@@ -366,7 +366,7 @@ class AccessRules {
       'dental:view', 'dental:create', 'dental:edit',
       'encounters:view', 'encounters:create', 'encounters:edit', 'encounters:sign',
       'prescriptions:view', 'prescriptions:create', 'prescriptions:sign',
-      'billing:view', 'billing:create', 'billing:collect', 'profits:view',
+      'billing:view', 'billing:create', 'billing:collect', 'profits:view', 'profits:create', 'profits:edit',
     },
     'receptionist': {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
@@ -375,11 +375,11 @@ class AccessRules {
     },
     'accountant': {
       'dashboard:view', 'patients:view', 'appointments:view',
-      'billing:view', 'billing:create', 'billing:edit', 'profits:view',
+      'billing:view', 'billing:create', 'billing:edit', 'profits:view', 'profits:create', 'profits:edit',
     },
     'manager': {
       'dashboard:view', 'patients:view', 'appointments:view', 'appointments:create',
-      'appointments:edit', 'billing:view', 'billing:create', 'profits:view',
+      'appointments:edit', 'billing:view', 'billing:create', 'profits:view', 'profits:create', 'profits:edit',
       'users:view',
     },
   };

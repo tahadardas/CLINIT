@@ -1,5 +1,4 @@
 import 'package:clinit/app.dart';
-import 'package:clinit/screens/dental_page.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +81,7 @@ void main() {
       // In the dossier, find the delete button for findings/procedures
       final deleteButtons = find.byIcon(Icons.delete_outline);
       expect(deleteButtons, findsAtLeastNWidgets(1));
+      await tester.ensureVisible(deleteButtons.first);
       await tester.tap(deleteButtons.first);
       await settle(tester);
 

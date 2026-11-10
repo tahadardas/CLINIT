@@ -299,6 +299,9 @@ class DentalProcedure {
     required this.notes,
     this.encounterId = '',
     this.attachmentId = '',
+    this.addonName = '',
+    this.addonPriceMinor = 0,
+    this.labOrderId = '',
   });
 
   final String id;
@@ -314,6 +317,9 @@ class DentalProcedure {
   final String notes;
   final String encounterId;
   final String attachmentId;
+  final String addonName;
+  final int addonPriceMinor;
+  final String labOrderId;
 
   String get statusLabel => switch (status) {
         'planned' => 'مخطط',
@@ -337,6 +343,116 @@ class DentalProcedure {
         notes: _str(r['notes']),
         encounterId: _str(r['encounter_id']),
         attachmentId: _str(r['attachment_id']),
+        addonName: _str(r['addon_name']),
+        addonPriceMinor: (r['addon_price_minor'] as int?) ?? 0,
+        labOrderId: _str(r['lab_order_id']),
+      );
+}
+
+class DentalLabOrder {
+  const DentalLabOrder({
+    required this.id,
+    required this.patientId,
+    required this.tooth,
+    this.procedureId = '',
+    required this.labName,
+    required this.workType,
+    this.shade = '',
+    this.notes = '',
+    this.costMinor = 0,
+    required this.sentAt,
+    this.expectedAt,
+    this.receivedAt,
+    this.status = 'sent',
+    required this.createdBy,
+    required this.createdAt,
+    this.patientName = '',
+  });
+
+  final String id;
+  final String patientId;
+  final int tooth;
+  final String procedureId;
+  final String labName;
+  final String workType;
+  final String shade;
+  final String notes;
+  final int costMinor;
+  final DateTime sentAt;
+  final DateTime? expectedAt;
+  final DateTime? receivedAt;
+  final String status;
+  final String createdBy;
+  final DateTime createdAt;
+  final String patientName;
+
+  String get statusLabel => switch (status) {
+        'sent' => 'أُرسل للمخبر',
+        'in_progress' => 'قيد التصنيع',
+        'received' => 'تم الاستلام',
+        'fitted' => 'تم التركيب',
+        'cancelled' => 'ملغي',
+        _ => status,
+      };
+
+  bool get isActive => status == 'sent' || status == 'in_progress' || status == 'received';
+
+  factory DentalLabOrder.fromRow(Map<String, Object?> r) => DentalLabOrder(
+        id: _str(r['id']),
+        patientId: _str(r['patient_id']),
+        tooth: (r['tooth'] as int?) ?? 0,
+        procedureId: _str(r['procedure_id']),
+        labName: _str(r['lab_name']),
+        workType: _str(r['work_type']),
+        shade: _str(r['shade']),
+        notes: _str(r['notes']),
+        costMinor: (r['cost_minor'] as int?) ?? 0,
+        sentAt: _dtReq(r['sent_at']),
+        expectedAt: r['expected_at'] == null ? null : _dt(r['expected_at']),
+        receivedAt: r['received_at'] == null ? null : _dt(r['received_at']),
+        status: _str(r['status']),
+        createdBy: _str(r['created_by']),
+        createdAt: _dtReq(r['created_at']),
+        patientName: _str(r['patient_name']),
+      );
+}
+
+class ProcedureConsumable {
+  const ProcedureConsumable({
+    required this.id,
+    required this.procedureId,
+    required this.patientId,
+    required this.tooth,
+    required this.materialName,
+    this.qty = 1.0,
+    this.unit = 'قطعة',
+    this.costMinor = 0,
+    required this.createdAt,
+    required this.createdBy,
+  });
+
+  final String id;
+  final String procedureId;
+  final String patientId;
+  final int tooth;
+  final String materialName;
+  final double qty;
+  final String unit;
+  final int costMinor;
+  final DateTime createdAt;
+  final String createdBy;
+
+  factory ProcedureConsumable.fromRow(Map<String, Object?> r) => ProcedureConsumable(
+        id: _str(r['id']),
+        procedureId: _str(r['procedure_id']),
+        patientId: _str(r['patient_id']),
+        tooth: (r['tooth'] as int?) ?? 0,
+        materialName: _str(r['material_name']),
+        qty: (r['qty'] as num?)?.toDouble() ?? 1.0,
+        unit: _str(r['unit']),
+        costMinor: (r['cost_minor'] as int?) ?? 0,
+        createdAt: _dtReq(r['created_at']),
+        createdBy: _str(r['created_by']),
       );
 }
 
@@ -908,6 +1024,9 @@ class Expense {
     required this.incurredAt,
     required this.userName,
     required this.createdAt,
+    this.vendor = '',
+    this.invoiceNo = '',
+    this.attachmentId = '',
   });
 
   final String id;
@@ -917,6 +1036,30 @@ class Expense {
   final DateTime incurredAt;
   final String userName;
   final DateTime createdAt;
+  final String vendor;
+  final String invoiceNo;
+  final String attachmentId;
+
+  String get categoryLabel {
+    switch (category) {
+      case 'medical_purchases':
+        return 'مشتريات طبية';
+      case 'hospitality':
+        return 'ضيافة ونثريات';
+      case 'consumables':
+        return 'مستهلكات عيادة';
+      case 'lab_fees':
+        return 'أجور مخابر أسنان';
+      case 'utilities':
+        return 'فواتير وخدمات';
+      case 'rent':
+        return 'إيجار العيادة';
+      case 'maintenance':
+        return 'صيانة وتجهيزات';
+      default:
+        return category;
+    }
+  }
 
   factory Expense.fromRow(Map<String, Object?> r) => Expense(
         id: _str(r['id']),
@@ -926,6 +1069,9 @@ class Expense {
         incurredAt: _dtReq(r['incurred_at']),
         userName: _str(r['user_name']),
         createdAt: _dtReq(r['created_at']),
+        vendor: _str(r['vendor']),
+        invoiceNo: _str(r['invoice_no']),
+        attachmentId: _str(r['attachment_id']),
       );
 }
 

@@ -612,11 +612,17 @@
     },
     {
       "id": "REQ-DEN-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/dental_page.dart",
+        "lib/screens/patient_dossier_page.dart",
+        "lib/clinical/anatomical_odontogram.dart"
+      ],
+      "test_evidence": [
+        "test/dental_lab_and_expenses_test.dart"
+      ],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Comprehensive tooth dossier with chronological treatment history, radiological scan attachments, and multi-format photos."
     },
     {
       "id": "REQ-DEN-008",
@@ -636,11 +642,17 @@
     },
     {
       "id": "REQ-DEN-010",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/screens/dental_labs_page.dart",
+        "lib/screens/dental_page.dart",
+        "lib/storage/store_clinical.dart"
+      ],
+      "test_evidence": [
+        "test/dental_lab_and_expenses_test.dart"
+      ],
       "assigned_phase": "P5",
-      "notes": ""
+      "notes": "Dental lab orders tracking, tooth assignment, shade matching, cost calculations and status notifications."
     },
     {
       "id": "REQ-DEN-011",
@@ -831,11 +843,18 @@
     },
     {
       "id": "REQ-FIN-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "Implemented",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/storage/store_finance.dart",
+        "lib/screens/dental_page.dart",
+        "lib/screens/expenses_page.dart"
+      ],
+      "test_evidence": [
+        "test/dental_lab_and_expenses_test.dart"
+      ],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Clinic consumables tracking per tooth and per procedure, clinic profit and expense breakdown, and net profitability calculation."
     },
     {
       "id": "REQ-FIN-008",

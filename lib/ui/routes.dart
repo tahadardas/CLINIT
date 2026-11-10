@@ -5,13 +5,16 @@ import '../screens/billing_page.dart';
 import '../screens/backup_page.dart';
 import '../screens/audit_page.dart';
 import '../screens/dashboard_page.dart';
+import '../screens/dental_labs_page.dart';
 import '../screens/dental_page.dart';
 import '../screens/devices_page.dart';
 import '../screens/encounters_page.dart';
+import '../screens/expenses_page.dart';
 import '../screens/forms_page.dart';
 import '../screens/licensing_page.dart';
 import '../screens/patients_page.dart';
 import '../screens/prescriptions_page.dart';
+import '../screens/pricing_page.dart';
 import '../screens/queue_page.dart';
 import '../screens/reports_page.dart';
 import '../screens/schedule_page.dart';
@@ -108,6 +111,14 @@ final clinicRoutes = <ClinicRoute>[
     builder: (_) => const DentalPage(),
   ),
   ClinicRoute(
+    id: '/dental-labs',
+    title: 'معاملات المخابر',
+    icon: Icons.biotech_outlined,
+    resource: 'dental',
+    group: 'العيادة',
+    builder: (_) => const DentalLabsPage(),
+  ),
+  ClinicRoute(
     id: '/forms',
     title: 'النماذج الطبية',
     icon: Icons.assignment_outlined,
@@ -122,6 +133,22 @@ final clinicRoutes = <ClinicRoute>[
     resource: 'billing',
     group: 'المالية',
     builder: (_) => const BillingPage(),
+  ),
+  ClinicRoute(
+    id: '/pricing',
+    title: 'لائحة التسعير',
+    icon: Icons.price_change_outlined,
+    resource: 'billing',
+    group: 'المالية',
+    builder: (_) => const PricingPage(),
+  ),
+  ClinicRoute(
+    id: '/expenses',
+    title: 'المصاريف والمشتريات',
+    icon: Icons.shopping_cart_outlined,
+    resource: 'profits',
+    group: 'المالية',
+    builder: (_) => const ExpensesPage(),
   ),
   ClinicRoute(
     id: '/reports',

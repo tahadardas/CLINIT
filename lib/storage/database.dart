@@ -29,7 +29,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 6;
+  static const latestSchemaVersion = 7;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -109,6 +109,7 @@ class ClinicDatabase {
       if (v < 4) _upgradeToV4();
       if (v < 5) _upgradeToV5();
       if (v < 6) _upgradeToV6();
+      if (v < 7) _upgradeToV7();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -417,6 +418,61 @@ class ClinicDatabase {
     _seedFormCatalog();
   }
 
+  // ---------------------------------------------------------------- v7 (dental lab, consumables, expenses & addons)
+
+  void _upgradeToV7() {
+    // REQ-DENT-004: Dental Lab Orders
+    db.execute(
+      'CREATE TABLE dental_lab_orders('
+      'id TEXT PRIMARY KEY,'
+      'patient_id TEXT NOT NULL,'
+      'tooth INTEGER NOT NULL DEFAULT 0,'
+      'procedure_id TEXT NOT NULL DEFAULT \'\','
+      'lab_name TEXT NOT NULL,'
+      'work_type TEXT NOT NULL,'
+      'shade TEXT NOT NULL DEFAULT \'\','
+      'notes TEXT NOT NULL DEFAULT \'\','
+      'cost_minor INTEGER NOT NULL DEFAULT 0,'
+      'sent_at TEXT NOT NULL,'
+      'expected_at TEXT,'
+      'received_at TEXT,'
+      'status TEXT NOT NULL DEFAULT \'sent\','
+      'created_by TEXT NOT NULL,'
+      'created_at TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX lab_order_patient ON dental_lab_orders(patient_id, status)');
+
+    // REQ-DENT-005: Procedure Consumables & Material Deductions
+    db.execute(
+      'CREATE TABLE procedure_consumables('
+      'id TEXT PRIMARY KEY,'
+      'procedure_id TEXT NOT NULL,'
+      'patient_id TEXT NOT NULL,'
+      'tooth INTEGER NOT NULL DEFAULT 0,'
+      'material_name TEXT NOT NULL,'
+      'qty REAL NOT NULL DEFAULT 1.0,'
+      'unit TEXT NOT NULL DEFAULT \'قطعة\','
+      'cost_minor INTEGER NOT NULL DEFAULT 0,'
+      'created_at TEXT NOT NULL,'
+      'created_by TEXT NOT NULL,'
+      'FOREIGN KEY(patient_id) REFERENCES patients(id)'
+      ') STRICT',
+    );
+    db.execute('CREATE INDEX consumable_proc ON procedure_consumables(procedure_id, patient_id)');
+
+    // Procedure add-ons and lab links
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN addon_name TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN addon_price_minor INTEGER NOT NULL DEFAULT 0");
+    db.execute("ALTER TABLE dental_procedures ADD COLUMN lab_order_id TEXT NOT NULL DEFAULT ''");
+
+    // Expenses: purchases, vendor & invoice tracking
+    db.execute("ALTER TABLE expenses ADD COLUMN vendor TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE expenses ADD COLUMN invoice_no TEXT NOT NULL DEFAULT ''");
+    db.execute("ALTER TABLE expenses ADD COLUMN attachment_id TEXT NOT NULL DEFAULT ''");
+  }
+
   void _seedFormCatalog() {
     final now = DateTime.now().toUtc().toIso8601String();
     final forms = <(String, String, String, String, String)>[
@@ -507,6 +563,7 @@ class ClinicDatabase {
       ('DEN-CROWN', 'تاج خزفي', 35000),
       ('DEN-EXTRACT', 'قلع سن', 5000),
       ('DEN-IMPLANT', 'زرعة سنية', 90000),
+      ('DEN-VENEER', 'قشرة فينير خزفية', 20000),
       ('DEN-WHITEN', 'تبييض أسنان', 20000),
       ('DEN-XRAY', 'صورة أشعة', 2000),
     ];

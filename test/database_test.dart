@@ -68,13 +68,17 @@ void main() {
     raw.close();
 
     final db = ClinicDatabase.openAt(path, key);
-    expect(db.currentVersion, 6);
+    expect(db.currentVersion, 7);
     expect(db.query("SELECT v FROM settings WHERE k='clinic_name'").first['v'], 'عيادة الاختبار');
     expect(db.query('SELECT * FROM patients').length, 1);
     final patientColumns = db.query('PRAGMA table_info(patients)').map((r) => r['name']).toSet();
     expect(patientColumns, containsAll(['latin_name', 'alias']));
     final dentalColumns = db.query('PRAGMA table_info(dental_procedures)').map((r) => r['name']).toSet();
-    expect(dentalColumns, containsAll(['encounter_id', 'attachment_id']));
+    expect(dentalColumns, containsAll(['encounter_id', 'attachment_id', 'addon_name', 'addon_price_minor']));
+    final expenseColumns = db.query('PRAGMA table_info(expenses)').map((r) => r['name']).toSet();
+    expect(expenseColumns, containsAll(['vendor', 'invoice_no']));
+    expect(db.query('SELECT * FROM dental_lab_orders'), isEmpty);
+    expect(db.query('SELECT * FROM procedure_consumables'), isEmpty);
     expect(db.query('SELECT * FROM clinical_referrals'), isEmpty);
     expect(db.query('SELECT * FROM clinical_form_definitions').length, greaterThanOrEqualTo(3));
     expect(db.query('SELECT * FROM clinical_form_responses'), isEmpty);

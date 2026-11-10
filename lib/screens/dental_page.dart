@@ -181,6 +181,11 @@ class _DentalPageState extends State<DentalPage> {
           child: AnatomicalOdontogramView(
             treatments: treatments,
             selectedTooth: _selectedTooth,
+            labPendingTeeth: store
+                .dentalLabOrders(patientId: _patient?.id ?? '')
+                .where((o) => o.isActive)
+                .map((o) => o.tooth)
+                .toSet(),
             onToothSelect: (tooth) {
               setState(() => _selectedTooth = tooth);
             },
@@ -651,25 +656,87 @@ class _ToothDialogState extends State<_ToothDialog> {
   DentalChartTool _activeTool = DentalChartTool.crown;
   String _surface = 'whole';
   final _price = TextEditingController(text: '15000');
+  final _addonPrice = TextEditingController(text: '0');
+  final _addonName = TextEditingController();
   final _notes = TextEditingController();
   bool _syncBilling = true;
   String? _error;
   bool _saving = false;
 
+  // Dental Lab Tab Controllers
+  final _labName = TextEditingController(text: 'مخبر النخبة للتعويضات');
+  final _workType = TextEditingController(text: 'تاج زيركونيا');
+  final _shade = TextEditingController(text: 'A2');
+  final _labCost = TextEditingController(text: '5000');
+  final _expectedDate = TextEditingController();
+  final _labNotes = TextEditingController();
+  bool _savingLab = false;
+
+  // Consumables Tab Controllers
+  final _materialName = TextEditingController(text: 'كاربولة بنج ليدوكائين 2%');
+  final _materialQty = TextEditingController(text: '1');
+  final _materialUnit = TextEditingController(text: 'كاربولة');
+  final _materialCost = TextEditingController(text: '500');
+  bool _savingConsumable = false;
+
+  bool _initializedPrice = false;
+
   @override
   void initState() {
     super.initState();
-    _updateDefaultPrice(_activeTool);
+    final nextWeek = DateTime.now().add(const Duration(days: 5)).toIso8601String().substring(0, 10);
+    _expectedDate.text = nextWeek;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedPrice) {
+      _initializedPrice = true;
+      final store = AppScope.of(context).store;
+      _updateDefaultPrice(_activeTool, store);
+    }
   }
 
   @override
   void dispose() {
     _price.dispose();
+    _addonPrice.dispose();
+    _addonName.dispose();
     _notes.dispose();
+    _labName.dispose();
+    _workType.dispose();
+    _shade.dispose();
+    _labCost.dispose();
+    _expectedDate.dispose();
+    _labNotes.dispose();
+    _materialName.dispose();
+    _materialQty.dispose();
+    _materialUnit.dispose();
+    _materialCost.dispose();
     super.dispose();
   }
 
-  void _updateDefaultPrice(DentalChartTool tool) {
+  void _updateDefaultPrice(DentalChartTool tool, [ClinicStore? store]) {
+    final code = switch (tool) {
+      DentalChartTool.filling => 'DEN-FILL-C',
+      DentalChartTool.crown => 'DEN-CROWN',
+      DentalChartTool.endo => 'DEN-RCT',
+      DentalChartTool.implant => 'DEN-IMP',
+      DentalChartTool.veneer => 'DEN-VENEER',
+      DentalChartTool.extraction => 'DEN-EXT-S',
+      _ => 'DEN-FILL-C',
+    };
+
+    if (store != null) {
+      final catalog = store.serviceCatalog();
+      final match = catalog.where((s) => s.code == code).firstOrNull;
+      if (match != null) {
+        _price.text = (match.defaultPriceMinor ~/ 100).toString();
+        return;
+      }
+    }
+
     switch (tool) {
       case DentalChartTool.filling:
         _price.text = '5000';
@@ -701,260 +768,791 @@ class _ToothDialogState extends State<_ToothDialog> {
     final surfaces = ['whole', ...DentalRules.surfaces(tooth)];
     final findings = store.findings(widget.patientId).where((f) => f.tooth == tooth).toList();
     final procedures = store.procedures(widget.patientId).where((p) => p.tooth == tooth && p.status != 'cancelled').toList();
+    final labOrders = store.dentalLabOrders(patientId: widget.patientId, tooth: tooth);
+    final consumables = store.procedureConsumables(patientId: widget.patientId, tooth: tooth);
+    final profitability = store.calculateToothProfitability(patientId: widget.patientId, tooth: tooth);
 
-    return AlertDialog(
-      title: Text('السن $tooth — ${DentalRules.description(tooth)}'),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'الأسطح: ${surfaces.map(DentalRules.surfaceLabel).join('، ')}',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+    final basePrice = double.tryParse(_price.text) ?? 0;
+    final addonPrice = double.tryParse(_addonPrice.text) ?? 0;
+    final totalPrice = basePrice + addonPrice;
+
+    return DefaultTabController(
+      length: 3,
+      child: AlertDialog(
+        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        contentPadding: EdgeInsets.zero,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F766E).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
               ),
-              const SizedBox(height: 12),
-
-              // Section 1: Execute Treatment on this tooth with cost & save
-              if (store.can('dental', 'edit')) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.healing_outlined, color: Color(0xFF0F766E), size: 18),
-                          SizedBox(width: 8),
-                          Text('تنفيذ معالجة وتحديد التكلفة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          DentalChartTool.crown,
-                          DentalChartTool.filling,
-                          DentalChartTool.endo,
-                          DentalChartTool.implant,
-                          DentalChartTool.veneer,
-                          DentalChartTool.extraction,
-                        ].map((t) {
-                          final isSelected = _activeTool == t;
-                          return ChoiceChip(
-                            label: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(color: t.color, shape: BoxShape.circle),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(t.label),
-                              ],
-                            ),
-                            selected: isSelected,
-                            onSelected: (val) {
-                              if (val) {
-                                setState(() {
-                                  _activeTool = t;
-                                  _updateDefaultPrice(t);
-                                });
-                              }
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                      SmartSelect<String>(
-                        label: 'السطح',
-                        value: surfaces.contains(_surface) ? _surface : 'whole',
-                        items: surfaces.map((s) => DropdownMenuItem(value: s, child: Text(DentalRules.surfaceLabel(s)))).toList(),
-                        onChanged: (v) => setState(() => _surface = v!),
-                      ),
-                      const SizedBox(height: 8),
-                      SmartTextField(
-                        controller: _price,
-                        label: 'التكلفة (${store.currency})',
-                        required: true,
-                      ),
-                      const SizedBox(height: 8),
-                      SmartTextField(controller: _notes, label: 'ملاحظات المعالجة (اختياري)', maxLines: 1),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _syncBilling,
-                            activeColor: const Color(0xFF0F766E),
-                            onChanged: (v) => setState(() => _syncBilling = v ?? true),
-                          ),
-                          const Expanded(
-                            child: Text(
-                              'ترحيل التكلفة تلقائياً للفواتير والتحصيل المالي وقبض الدفعات',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF1E293B)),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 4),
-                        Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
-                      ],
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton.icon(
-                          onPressed: _saving ? null : () => _applyTreatment(store),
-                          icon: const Icon(Icons.check, size: 16),
-                          label: Text(_saving ? 'جاري الحفظ...' : 'حفظ معالجة السن 💾'),
-                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // Section 2: Active Findings and Procedures for this Tooth
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
+              child: const Icon(Icons.badge_outlined, color: Color(0xFF0F766E), size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('سجل المعالجات والكشوف الحالية:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  if ((findings.isNotEmpty || procedures.isNotEmpty) && store.can('dental', 'edit'))
-                    TextButton.icon(
-                      onPressed: () => _clearAllToothRecords(store),
-                      icon: const Icon(Icons.restart_alt, size: 14, color: Colors.red),
-                      label: const Text('إعادة السن لسليم (مسح شامل)', style: TextStyle(color: Colors.red, fontSize: 11)),
-                    ),
+                  Text('السن $tooth — ${DentalRules.description(tooth)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text('الأسطح: ${surfaces.map(DentalRules.surfaceLabel).join('، ')}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                 ],
               ),
-              const SizedBox(height: 6),
-
-              if (findings.isEmpty && procedures.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle_outline, color: Colors.green, size: 18),
-                      SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'السن بحالة طبيعية وسليمة — لا معالجات أو كشوف مسجلة',
-                          style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600, fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                if (findings.isNotEmpty) ...[
-                  ...findings.map((f) => Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.visibility_outlined, size: 14, color: Color(0xFF164E63)),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${f.conditionLabel} — ${f.surfaceLabel} ${f.notes.isEmpty ? '' : '(${f.notes})'}',
-                                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
-                              ),
-                            ),
-                            Text(DateFmt.date(f.createdAt), style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), textDirection: TextDirection.ltr),
-                            if (store.can('dental', 'edit'))
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
-                                tooltip: 'حذف هذا الكشف (تراجع إذا أخطأ الطبيب)',
-                                onPressed: () => _deleteFinding(store, f.id),
-                              ),
-                          ],
-                        ),
-                      )),
-                ],
-
-                if (procedures.isNotEmpty) ...[
-                  ...procedures.map((p) => Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.medical_services_outlined, size: 14, color: Color(0xFF0F766E)),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${p.procedureName} — ${DentalRules.surfaceLabel(p.surface)} (${MoneyRules.format(p.priceMinor, currency: store.currency)})',
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                              ),
-                            ),
-                            if (store.can('dental', 'edit'))
-                              IconButton(
-                                icon: const Icon(Icons.delete_forever_outlined, size: 16, color: Colors.red),
-                                tooltip: 'إلغاء وحذف هذا الإجراء (تراجع إذا أخطأ الطبيب)',
-                                onPressed: () => _deleteProcedure(store, p.id),
-                              ),
-                          ],
-                        ),
-                      )),
-                ],
-              ],
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 540,
+          height: 560,
+          child: Column(
+            children: [
+              const Material(
+                color: Color(0xFFF8FAFC),
+                child: TabBar(
+                  labelColor: Color(0xFF0F766E),
+                  unselectedLabelColor: Color(0xFF64748B),
+                  indicatorColor: Color(0xFF0F766E),
+                  tabs: [
+                    Tab(icon: Icon(Icons.healing_outlined, size: 16), text: 'المعالجة 🦷'),
+                    Tab(icon: Icon(Icons.biotech_outlined, size: 16), text: 'المخبر 🔬'),
+                    Tab(icon: Icon(Icons.science_outlined, size: 16), text: 'المستهلكات والربحية 🧪'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    // TAB 1: Procedure & Pricing
+                    _buildProcedureTab(store, surfaces, findings, procedures, basePrice, addonPrice, totalPrice),
+                    // TAB 2: Dental Lab Orders
+                    _buildLabTab(store, labOrders),
+                    // TAB 3: Consumables & Profitability
+                    _buildConsumablesTab(store, consumables, profitability),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+          if (store.can('dental', 'edit')) ...[
+            FilledButton.icon(
+              onPressed: () async {
+                final added = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => _FindingFormDialog(patientId: widget.patientId, tooth: widget.tooth),
+                );
+                if (added == true && mounted) setState(() {});
+              },
+              icon: const Icon(Icons.visibility_outlined, size: 16),
+              label: const Text('تسجيل كشف'),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+            ),
+            FilledButton.icon(
+              onPressed: _saving ? null : () => _applyTreatment(store),
+              icon: const Icon(Icons.check, size: 16),
+              label: Text(_saving ? 'جاري الحفظ...' : 'حفظ معالجة السن 💾'),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+            ),
+          ],
+        ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
-        if (store.can('dental', 'edit'))
-          FilledButton(
-            onPressed: () async {
-              final added = await showDialog<bool>(
-                context: context,
-                builder: (_) => _FindingFormDialog(patientId: widget.patientId, tooth: widget.tooth),
-              );
-              if (added == true && mounted) {
-                setState(() {});
-              }
-            },
-            child: const Text('تسجيل كشف'),
+    );
+  }
+
+  Widget _buildProcedureTab(
+    ClinicStore store,
+    List<String> surfaces,
+    List<DentalFinding> findings,
+    List<DentalProcedure> procedures,
+    double basePrice,
+    double addonPrice,
+    double totalPrice,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (store.can('dental', 'edit')) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.healing_outlined, color: Color(0xFF0F766E), size: 18),
+                      SizedBox(width: 8),
+                      Text('تنفيذ معالجة وتحديد التكلفة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      DentalChartTool.crown,
+                      DentalChartTool.filling,
+                      DentalChartTool.endo,
+                      DentalChartTool.implant,
+                      DentalChartTool.veneer,
+                      DentalChartTool.extraction,
+                    ].map((t) {
+                      final isSelected = _activeTool == t;
+                      return ChoiceChip(
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(width: 8, height: 8, decoration: BoxDecoration(color: t.color, shape: BoxShape.circle)),
+                            const SizedBox(width: 4),
+                            Text(t.label),
+                          ],
+                        ),
+                        selected: isSelected,
+                        onSelected: (val) {
+                          if (val) {
+                            setState(() {
+                              _activeTool = t;
+                              _updateDefaultPrice(t, store);
+                            });
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  SmartSelect<String>(
+                    label: 'السطح المعالج',
+                    value: surfaces.contains(_surface) ? _surface : 'whole',
+                    items: surfaces.map((s) => DropdownMenuItem(value: s, child: Text(DentalRules.surfaceLabel(s)))).toList(),
+                    onChanged: (v) => setState(() => _surface = v!),
+                  ),
+                  const SizedBox(height: 10),
+                  // Price and Add-ons Side-by-Side
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SmartTextField(
+                          controller: _price,
+                          label: 'التكلفة (${store.currency})',
+                          hint: 'السعر المعتمد من لائحة التسعير',
+                          required: true,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SmartTextField(
+                          controller: _addonPrice,
+                          label: 'إضافات فوق السعر (${store.currency})',
+                          hint: '0',
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SmartTextField(
+                    controller: _addonName,
+                    label: 'بيان/سبب الإضافة (اختياري)',
+                    hint: 'مثلاً: وتد معدني، مادة تبييض إضافية، تخدير خاص...',
+                  ),
+                  const SizedBox(height: 8),
+                  // Live Total Card
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F766E).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.25)),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        const Text('السعر الإجمالي النهائي:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F766E))),
+                        Text(
+                          '${totalPrice.toStringAsFixed(0)} ${store.currency} (أساسي: ${basePrice.toStringAsFixed(0)} + إضافات: ${addonPrice.toStringAsFixed(0)})',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F766E)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SmartTextField(controller: _notes, label: 'ملاحظات المعالجة (اختياري)', maxLines: 1),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: _syncBilling,
+                        activeColor: const Color(0xFF0F766E),
+                        onChanged: (v) => setState(() => _syncBilling = v ?? true),
+                      ),
+                      const Expanded(
+                        child: Text(
+                          'ترحيل التكلفة تلقائياً للفواتير والتحصيل المالي وقبض الدفعات',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF1E293B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 4),
+                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // Active Findings and Procedures
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              const Text('سجل المعالجات والكشوف الحالية:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              if ((findings.isNotEmpty || procedures.isNotEmpty) && store.can('dental', 'edit'))
+                TextButton.icon(
+                  onPressed: () => _clearAllToothRecords(store),
+                  icon: const Icon(Icons.restart_alt, size: 14, color: Colors.red),
+                  label: const Text('إعادة السن لسليم (مسح شامل)', style: TextStyle(color: Colors.red, fontSize: 11)),
+                ),
+            ],
           ),
+          const SizedBox(height: 6),
+
+          if (findings.isEmpty && procedures.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.green.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green.withValues(alpha: 0.2)),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.check_circle_outline, color: Colors.green, size: 18),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'السن بحالة طبيعية وسليمة — لا معالجات أو كشوف مسجلة',
+                      style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600, fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            ...findings.map((f) => Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.visibility_outlined, size: 14, color: Color(0xFF164E63)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${f.conditionLabel} — ${f.surfaceLabel} ${f.notes.isEmpty ? '' : '(${f.notes})'}',
+                          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
+                        ),
+                      ),
+                      Text(DateFmt.date(f.createdAt), style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), textDirection: TextDirection.ltr),
+                      if (store.can('dental', 'edit'))
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                          tooltip: 'حذف هذا الكشف (تراجع إذا أخطأ الطبيب)',
+                          onPressed: () => _deleteFinding(store, f.id),
+                        ),
+                    ],
+                  ),
+                )),
+            ...procedures.map((p) => Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.medical_services_outlined, size: 14, color: Color(0xFF0F766E)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.procedureName} — ${DentalRules.surfaceLabel(p.surface)} (${MoneyRules.format(p.priceMinor, currency: store.currency)})',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                            ),
+                            if (p.addonName.isNotEmpty)
+                              Text(
+                                'إضافة: ${p.addonName} (+${MoneyRules.format(p.addonPriceMinor, currency: store.currency)})',
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF0F766E)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (store.can('dental', 'edit'))
+                        IconButton(
+                          icon: const Icon(Icons.delete_forever_outlined, size: 16, color: Colors.red),
+                          tooltip: 'إلغاء وحذف هذا الإجراء (تراجع إذا أخطأ الطبيب)',
+                          onPressed: () => _deleteProcedure(store, p.id),
+                        ),
+                    ],
+                  ),
+                )),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLabTab(ClinicStore store, List<DentalLabOrder> orders) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Existing lab orders
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('أوامر مخبر الأسنان للسن ${widget.tooth} (${orders.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              if (orders.isNotEmpty)
+                Chip(
+                  label: Text(
+                    orders.any((o) => o.isActive) ? 'قيد المتابعة بالمخبر 🔬' : 'مكتملة',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  backgroundColor: orders.any((o) => o.isActive) ? const Color(0xFF7C3AED).withValues(alpha: 0.12) : Colors.green.withValues(alpha: 0.12),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          if (orders.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Text('لم يتم تحويل هذا السن إلى المخبر بعد', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+            )
+          else
+            ...orders.map((o) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _labStatusColor(o.status).withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(o.statusLabel, style: TextStyle(color: _labStatusColor(o.status), fontWeight: FontWeight.bold, fontSize: 11)),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${o.labName} — ${o.workType}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ),
+                            Text(
+                              MoneyRules.format(o.costMinor, currency: store.currency),
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            if (o.shade.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 12),
+                                child: Text('اللون (Shade): ${o.shade}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                              ),
+                            Text('الإرسال: ${DateFmt.date(o.sentAt)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            if (o.expectedAt != null) ...[
+                              const SizedBox(width: 12),
+                              Text('المتوقع: ${DateFmt.date(o.expectedAt!)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            ],
+                          ],
+                        ),
+                        if (store.can('dental', 'edit') && o.status != 'cancelled' && o.status != 'fitted') ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (o.status == 'sent')
+                                OutlinedButton.icon(
+                                  onPressed: () => _updateLabStatus(store, o.id, 'received'),
+                                  icon: const Icon(Icons.inventory_2_outlined, size: 14),
+                                  label: const Text('استلام الطبعة/التعويض 📦', style: TextStyle(fontSize: 11)),
+                                ),
+                              if (o.status == 'received')
+                                FilledButton.icon(
+                                  onPressed: () => _updateLabStatus(store, o.id, 'fitted'),
+                                  icon: const Icon(Icons.done_all, size: 14),
+                                  label: const Text('تم التركيب في فم المريض ✅', style: TextStyle(fontSize: 11)),
+                                  style: FilledButton.styleFrom(backgroundColor: Colors.green),
+                                ),
+                              TextButton.icon(
+                                onPressed: () => _updateLabStatus(store, o.id, 'cancelled'),
+                                icon: const Icon(Icons.cancel_outlined, size: 14, color: Colors.red),
+                                label: const Text('إلغاء الطلب ❌', style: TextStyle(color: Colors.red, fontSize: 11)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                )),
+
+          const SizedBox(height: 16),
+          // Form to send to lab
+          if (store.can('dental', 'edit')) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.add_task_outlined, color: Color(0xFF7C3AED), size: 18),
+                      SizedBox(width: 8),
+                      Text('إرسال طبعة أو عمل جديد إلى مخبر الأسنان', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SmartTextField(controller: _labName, label: 'اسم مخبر الأسنان', required: true),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 4,
+                    children: ['مخبر النخبة للتعويضات', 'مخبر الأندلس', 'مخبر دمشق السني'].map((s) {
+                      return ActionChip(
+                        label: Text(s, style: const TextStyle(fontSize: 10)),
+                        onPressed: () => setState(() => _labName.text = s),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SmartTextField(controller: _workType, label: 'نوع العمل / التعويض', required: true),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 120,
+                        child: SmartTextField(controller: _shade, label: 'اللون (Shade)'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 4,
+                    children: ['تاج زيركونيا', 'جسر خزف', 'طبعة تشخيصية', 'فينير إيماكس', 'طابع إفرادي'].map((s) {
+                      return ActionChip(
+                        label: Text(s, style: const TextStyle(fontSize: 10)),
+                        onPressed: () => setState(() => _workType.text = s),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SmartTextField(controller: _labCost, label: 'تكلفة المخبر (${store.currency})', required: true),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SmartTextField(controller: _expectedDate, label: 'تاريخ الاستلام المتوقع'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SmartTextField(controller: _labNotes, label: 'تعليمات إضافية للمخبر (اختياري)'),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: _savingLab ? null : () => _submitLabOrder(store),
+                      icon: const Icon(Icons.send_outlined, size: 16),
+                      label: Text(_savingLab ? 'جاري الإرسال...' : 'إرسال أمر العمل للمخبر وحفظه 🔬'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7C3AED)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConsumablesTab(ClinicStore store, List<ProcedureConsumable> consumables, ({int revenueMinor, int labCostMinor, int consumablesCostMinor, int netProfitMinor}) prof) {
+    final margin = prof.revenueMinor > 0 ? ((prof.netProfitMinor / prof.revenueMinor) * 100).toStringAsFixed(1) : '0';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Profitability Summary Card
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  const Color(0xFF0F766E).withValues(alpha: 0.1),
+                  const Color(0xFF164E63).withValues(alpha: 0.05),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('بطاقة التحليل المالي وربحية السن 📊', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF164E63))),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: prof.netProfitMinor >= 0 ? Colors.green.withValues(alpha: 0.15) : Colors.red.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'هامش الربح: $margin%',
+                        style: TextStyle(
+                          color: prof.netProfitMinor >= 0 ? Colors.green[800] : Colors.red[800],
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _profitMetric('إيراد السن', MoneyRules.format(prof.revenueMinor, currency: store.currency), Colors.teal[800]!),
+                    ),
+                    Expanded(
+                      child: _profitMetric('تكلفة المخبر', MoneyRules.format(prof.labCostMinor, currency: store.currency), Colors.purple[800]!),
+                    ),
+                    Expanded(
+                      child: _profitMetric('المستهلكات', MoneyRules.format(prof.consumablesCostMinor, currency: store.currency), Colors.orange[800]!),
+                    ),
+                    Expanded(
+                      child: _profitMetric('صافي الربح', MoneyRules.format(prof.netProfitMinor, currency: store.currency), prof.netProfitMinor >= 0 ? Colors.green[800]! : Colors.red[800]!),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Logged Consumables List
+          Text('المستهلكات والمواد المصروفة للسن ${widget.tooth} (${consumables.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(height: 8),
+
+          if (consumables.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: const Text('لم يتم تسجيل مواد مستهلكة لهذا السن بعد', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+            )
+          else
+            ...consumables.map((c) => Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.science_outlined, size: 16, color: Color(0xFF0F766E)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${c.materialName} (${c.qty} ${c.unit})',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                        ),
+                      ),
+                      Text(
+                        MoneyRules.format(c.costMinor, currency: store.currency),
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange, fontSize: 12),
+                      ),
+                      if (store.can('dental', 'edit')) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
+                          tooltip: 'حذف استهلاك هذه المادة',
+                          onPressed: () => _deleteConsumable(store, c.id),
+                        ),
+                      ],
+                    ],
+                  ),
+                )),
+
+          const SizedBox(height: 16),
+
+          // Add Consumable Form
+          if (store.can('dental', 'edit')) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.add_shopping_cart, color: Color(0xFF0F766E), size: 18),
+                      SizedBox(width: 8),
+                      Text('تسجيل إخراج مادة ومستهلكات للعملية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SmartTextField(controller: _materialName, label: 'اسم المادة المستهلكة', required: true),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      'كاربولة بنج ليدوكائين 2%',
+                      'حشوة كومبوزيت ضوئية',
+                      'مبرد روتاري NiTi',
+                      'مادة طبعة ألجينات',
+                      'معجون طبعة سيليكون',
+                      'سمنت لاصق زجاجي',
+                      'أقماع كوتا بيركا',
+                    ].map((s) {
+                      return ActionChip(
+                        label: Text(s, style: const TextStyle(fontSize: 10)),
+                        onPressed: () => setState(() => _materialName.text = s),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SmartTextField(controller: _materialQty, label: 'الكمية', required: true),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SmartTextField(controller: _materialUnit, label: 'الوحدة'),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SmartTextField(controller: _materialCost, label: 'التكلفة (${store.currency})', required: true),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: _savingConsumable ? null : () => _submitConsumable(store),
+                      icon: const Icon(Icons.check, size: 16),
+                      label: Text(_savingConsumable ? 'جاري الحفظ...' : 'تسجيل استهلاك المادة 🧪'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _profitMetric(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+        const SizedBox(height: 2),
+        Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
       ],
     );
   }
 
+  Color _labStatusColor(String status) => switch (status) {
+        'sent' => const Color(0xFF7C3AED),
+        'in_progress' => Colors.blue,
+        'received' => const Color(0xFF0F766E),
+        'fitted' => Colors.green,
+        'cancelled' => Colors.red,
+        _ => Colors.grey,
+      };
+
   void _applyTreatment(ClinicStore store) {
-    final price = double.tryParse(_price.text) ?? 0;
-    final priceMinor = (price * 100).round();
+    final basePrice = double.tryParse(_price.text) ?? 0;
+    final addonPrice = double.tryParse(_addonPrice.text) ?? 0;
+    final totalPrice = basePrice + addonPrice;
+    final totalPriceMinor = (totalPrice * 100).round();
+    final addonPriceMinor = (addonPrice * 100).round();
+    final addonName = _addonName.text.trim();
 
     setState(() {
       _saving = true;
@@ -975,18 +1573,26 @@ class _ToothDialogState extends State<_ToothDialog> {
         tooth: widget.tooth,
         surface: _surface,
         procedureName: _activeTool.label,
-        priceMinor: priceMinor,
+        priceMinor: totalPriceMinor,
+        addonName: addonName,
+        addonPriceMinor: addonPriceMinor,
         notes: _notes.text.trim(),
       );
 
-      if (_syncBilling && priceMinor > 0 && store.can('billing', 'create')) {
+      if (_syncBilling && totalPriceMinor > 0 && store.can('billing', 'create')) {
         try {
+          final billNote = [
+            if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
+            if (addonName.isNotEmpty && addonPriceMinor > 0)
+              'إضافة: $addonName (+${MoneyRules.format(addonPriceMinor, currency: store.currency)})',
+          ].join(' | ');
+
           store.billDentalProcedure(
             patientId: widget.patientId,
             tooth: widget.tooth,
             procedureName: _activeTool.label,
-            priceMinor: priceMinor,
-            notes: _notes.text.trim(),
+            priceMinor: totalPriceMinor,
+            notes: billNote,
           );
         } catch (_) {}
       }
@@ -994,13 +1600,91 @@ class _ToothDialogState extends State<_ToothDialog> {
       setState(() {
         _saving = false;
         _notes.clear();
+        _addonPrice.text = '0';
+        _addonName.clear();
       });
-      showSnack(context, 'تم حفظ معالجة ${_activeTool.label} وتوثيق التكلفة بنجاح');
+      showSnack(context, 'تم حفظ معالجة ${_activeTool.label} وتوثيق التكلفة والإضافات بنجاح');
     } catch (e) {
       setState(() {
         _saving = false;
         _error = describeError(e);
       });
+    }
+  }
+
+  void _submitLabOrder(ClinicStore store) {
+    final cost = double.tryParse(_labCost.text) ?? 0;
+    final costMinor = (cost * 100).round();
+
+    setState(() => _savingLab = true);
+    try {
+      store.addDentalLabOrder(
+        patientId: widget.patientId,
+        tooth: widget.tooth,
+        labName: _labName.text.trim(),
+        workType: _workType.text.trim(),
+        shade: _shade.text.trim(),
+        costMinor: costMinor,
+        expectedAt: _expectedDate.text.trim().isEmpty ? null : DateTime.tryParse(_expectedDate.text.trim()),
+        notes: _labNotes.text.trim(),
+      );
+      setState(() {
+        _savingLab = false;
+        _labNotes.clear();
+      });
+      showSnack(context, 'تم تحويل السن إلى المخبر بنجاح وتوثيق التكلفة');
+    } catch (e) {
+      setState(() => _savingLab = false);
+      showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  void _updateLabStatus(ClinicStore store, String orderId, String newStatus) {
+    try {
+      store.updateDentalLabOrderStatus(
+        orderId,
+        newStatus,
+        receivedAt: newStatus == 'received' ? DateTime.now() : null,
+      );
+      setState(() {});
+      showSnack(context, 'تم تحديث حالة معاملة المخبر بنجاح');
+    } catch (e) {
+      showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  void _submitConsumable(ClinicStore store) {
+    final qty = double.tryParse(_materialQty.text) ?? 1.0;
+    final cost = double.tryParse(_materialCost.text) ?? 0;
+    final costMinor = (cost * 100).round();
+
+    setState(() => _savingConsumable = true);
+    try {
+      store.addProcedureConsumable(
+        patientId: widget.patientId,
+        tooth: widget.tooth,
+        materialName: _materialName.text.trim(),
+        qty: qty,
+        unit: _materialUnit.text.trim(),
+        costMinor: costMinor,
+      );
+      setState(() {
+        _savingConsumable = false;
+      });
+      showSnack(context, 'تم توثيق استهلاك المادة بنجاح وتحديث ربحية السن');
+    } catch (e) {
+      setState(() => _savingConsumable = false);
+      showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  void _deleteConsumable(ClinicStore store, String id) {
+    try {
+      store.deleteProcedureConsumable(id);
+      setState(() {});
+      showSnack(context, 'تم حذف استهلاك المادة');
+    } catch (e) {
+      showSnack(context, describeError(e), error: true);
     }
   }
 

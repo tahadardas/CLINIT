@@ -28,6 +28,8 @@ extension ClinicStoreSync on ClinicStore {
     'encounter_amendment': 'encounter_amendments',
     'dental_finding': 'dental_findings',
     'dental_procedure': 'dental_procedures',
+    'dental_lab_order': 'dental_lab_orders',
+    'procedure_consumable': 'procedure_consumables',
     'prescription': 'prescriptions',
     'invoice': 'invoices',
     'payment': 'payments',

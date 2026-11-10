@@ -52,6 +52,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
     this.onToothSelect,
     this.onReset,
     this.canEdit = true,
+    this.labPendingTeeth = const <int>{},
   });
 
   /// Mapping from tooth number -> Set of applied conditions/tools.
@@ -61,6 +62,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
   final void Function(int tooth)? onToothSelect;
   final VoidCallback? onReset;
   final bool canEdit;
+  final Set<int> labPendingTeeth;
 
   @override
   State<AnatomicalOdontogramView> createState() => _AnatomicalOdontogramViewState();
@@ -368,6 +370,26 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   }
 
   Widget _buildToothNumberBadge(int tooth, bool isSelected) {
+    final hasLab = widget.labPendingTeeth.contains(tooth);
+
+    final label = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$tooth',
+          style: TextStyle(
+            fontSize: isSelected ? 10 : 11,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+            color: isSelected ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+        if (hasLab) ...[
+          const SizedBox(width: 2),
+          Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+        ],
+      ],
+    );
+
     if (isSelected) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -382,25 +404,23 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
             ),
           ],
         ),
-        child: Text(
-          '$tooth',
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
+        child: label,
       );
     }
 
-    return Text(
-      '$tooth',
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: Color(0xFF475569),
-      ),
-    );
+    if (hasLab) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        decoration: BoxDecoration(
+          color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.3), width: 0.8),
+        ),
+        child: label,
+      );
+    }
+
+    return label;
   }
 
   Widget _buildLegend() {
@@ -411,6 +431,7 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
       ('زراعة', Color(0xFF475569)),
       ('فينير', Color(0xFF6366F1)),
       ('قلع', Color(0xFFEF4444)),
+      ('في المخبر 🔬', Color(0xFF7C3AED)),
     ];
 
     return Wrap(

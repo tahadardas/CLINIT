@@ -846,6 +846,46 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
     }
   }
 
+  Future<void> _openImage(BuildContext context, String attachmentId, String filename) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _ImageViewerDialog(attachmentId: attachmentId, filename: filename),
+    );
+  }
+
+  Future<void> _deleteAttachment(BuildContext context, String attachmentId, String filename) async {
+    final ok = await confirmAction(
+      context,
+      title: 'حذف المرفق',
+      message: 'هل أنت متأكد من حذف المرفق "$filename" من ملف المريض؟',
+      confirmLabel: 'حذف المرفق',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      final store = AppScope.of(context).store;
+      store.deleteAttachment(attachmentId);
+      if (context.mounted) {
+        setState(() {});
+        showSnack(context, 'تم حذف المرفق بنجاح');
+      }
+    } catch (e) {
+      if (context.mounted) showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  Future<void> _addAttachmentDialog(BuildContext context) async {
+    final added = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AddAttachmentDialog(patient: widget.patient),
+    );
+    if (added == true && mounted && context.mounted) {
+      setState(() {});
+      showSnack(context, 'تم حفظ المرفق في ملف المريض بنجاح');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
@@ -861,9 +901,9 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
             Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium),
             if (store.can('patients', 'edit'))
               FilledButton.icon(
-                onPressed: _busy ? null : () => _addSyntheticDicom(context),
+                onPressed: _busy ? null : () => _addAttachmentDialog(context),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: const Text('إضافة صورة أشعة DICOM'),
+                label: const Text('إضافة صورة أو ملف من الكمبيوتر 📁'),
               ),
           ],
         ),
@@ -877,6 +917,13 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                   Icon(Icons.perm_media_outlined, size: 48, color: t.inkMuted),
                   const SizedBox(height: 8),
                   Text('لا توجد ملفات أو صور أشعة مرفقة لهذا المريض', style: TextStyle(color: t.inkMuted)),
+                  const SizedBox(height: 12),
+                  if (store.can('patients', 'edit'))
+                    OutlinedButton.icon(
+                      onPressed: () => _addAttachmentDialog(context),
+                      icon: const Icon(Icons.file_upload_outlined),
+                      label: const Text('اختيار ملف أو صورة من الكمبيوتر'),
+                    ),
                 ],
               ),
             ),
@@ -889,6 +936,12 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
             final size = r['size_bytes'] as int? ?? 0;
             final date = r['created_at'] as String? ?? '';
             final isDicom = mime == 'application/dicom' || filename.toLowerCase().endsWith('.dcm');
+            final isImage = mime.startsWith('image/') ||
+                filename.toLowerCase().endsWith('.png') ||
+                filename.toLowerCase().endsWith('.jpg') ||
+                filename.toLowerCase().endsWith('.jpeg') ||
+                filename.toLowerCase().endsWith('.webp') ||
+                filename.toLowerCase().endsWith('.bmp');
 
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
@@ -897,53 +950,553 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: (isDicom ? Colors.indigo : t.primary).withValues(alpha: 0.1),
+                    color: (isDicom
+                            ? Colors.indigo
+                            : isImage
+                                ? const Color(0xFF0F766E)
+                                : t.primary)
+                        .withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    isDicom ? Icons.medical_services_outlined : Icons.insert_drive_file_outlined,
-                    color: isDicom ? Colors.indigo : t.primary,
+                    isDicom
+                        ? Icons.medical_services_outlined
+                        : isImage
+                            ? Icons.image_outlined
+                            : Icons.insert_drive_file_outlined,
+                    color: isDicom
+                        ? Colors.indigo
+                        : isImage
+                            ? const Color(0xFF0F766E)
+                            : t.primary,
                   ),
                 ),
                 title: Text(filename, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${(size / 1024).toStringAsFixed(1)} KB · $mime · ${date.length >= 10 ? date.substring(0, 10) : date}'),
-                trailing: isDicom
-                    ? ElevatedButton.icon(
+                subtitle: Text(
+                  '${(size / 1024).toStringAsFixed(1)} KB · ${mime.isEmpty ? 'ملف طبي' : mime} · ${date.length >= 10 ? date.substring(0, 10) : date}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isDicom)
+                      ElevatedButton.icon(
                         onPressed: _busy ? null : () => _openDicom(context, id, filename),
                         icon: const Icon(Icons.visibility_outlined, size: 16),
-                        label: const Text('عرض الأشعة'),
+                        label: const Text('عرض الأشعة DICOM 🔬'),
                       )
-                    : null,
-                onTap: isDicom ? () => _openDicom(context, id, filename) : null,
+                    else if (isImage)
+                      ElevatedButton.icon(
+                        onPressed: () => _openImage(context, id, filename),
+                        icon: const Icon(Icons.zoom_in, size: 16),
+                        label: const Text('عرض وتحليل الصورة 👁️'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F766E),
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    if (store.can('patients', 'edit')) ...[
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                        tooltip: 'حذف المرفق',
+                        onPressed: () => _deleteAttachment(context, id, filename),
+                      ),
+                    ],
+                  ],
+                ),
+                onTap: isDicom
+                    ? () => _openDicom(context, id, filename)
+                    : isImage
+                        ? () => _openImage(context, id, filename)
+                        : null,
               ),
             );
           }),
       ],
     );
   }
+}
 
-  Future<void> _addSyntheticDicom(BuildContext context) async {
-    final store = AppScope.of(context).store;
-    setState(() => _busy = true);
+/// Advanced Interactive Image Viewer for Medical and Dental Photography & Radiography.
+class _ImageViewerDialog extends StatefulWidget {
+  const _ImageViewerDialog({required this.attachmentId, required this.filename});
+
+  final String attachmentId;
+  final String filename;
+
+  @override
+  State<_ImageViewerDialog> createState() => _ImageViewerDialogState();
+}
+
+class _ImageViewerDialogState extends State<_ImageViewerDialog> {
+  Uint8List? _bytes;
+  String? _error;
+  bool _loading = true;
+  bool _invert = false;
+  bool _grayscale = false;
+  final TransformationController _controller = TransformationController();
+
+  static const List<double> _negativeMatrix = <double>[
+    -1, 0, 0, 0, 255,
+    0, -1, 0, 0, 255,
+    0, 0, -1, 0, 255,
+    0, 0, 0, 1, 0,
+  ];
+
+  static const List<double> _grayscaleMatrix = <double>[
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadImage();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadImage() async {
     try {
-      final tmp = Directory.systemTemp.createTempSync('clinit_dicom_');
-      final path = '${tmp.path}${Platform.pathSeparator}xray_${DateTime.now().millisecondsSinceEpoch}.dcm';
-      final bytes = DicomParser.createSyntheticDicom(
-        patientName: widget.patient.name,
-        patientId: widget.patient.mrn,
-        modality: 'PX',
-        rows: 128,
-        cols: 128,
-      );
-      File(path).writeAsBytesSync(bytes);
-      await store.addAttachment(patientId: widget.patient.id, filePath: path);
-      if (!context.mounted) return;
-      showSnack(context, 'تمت إضافة صورة الأشعة DICOM بنجاح');
+      final store = AppScope.of(context).store;
+      final raw = await store.readAttachment(widget.attachmentId);
+      if (mounted) {
+        setState(() {
+          _bytes = Uint8List.fromList(raw);
+          _loading = false;
+        });
+      }
     } catch (e) {
-      if (!context.mounted) return;
-      showSnack(context, 'خطأ في إضافة المرفق: $e', error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _error = describeError(e);
+          _loading = false;
+        });
+      }
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator(color: Colors.teal));
+    } else if (_error != null) {
+      body = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.broken_image_outlined, size: 48, color: Colors.red),
+              const SizedBox(height: 8),
+              Text('تعذر قراءة الصورة: $_error', style: const TextStyle(color: Colors.white70)),
+            ],
+          ),
+        ),
+      );
+    } else if (_bytes != null) {
+      Widget img = Image.memory(_bytes!, fit: BoxFit.contain);
+      if (_invert) {
+        img = ColorFiltered(colorFilter: const ColorFilter.matrix(_negativeMatrix), child: img);
+      }
+      if (_grayscale) {
+        img = ColorFiltered(colorFilter: const ColorFilter.matrix(_grayscaleMatrix), child: img);
+      }
+      body = InteractiveViewer(
+        transformationController: _controller,
+        minScale: 0.5,
+        maxScale: 8.0,
+        child: Center(child: img),
+      );
+    } else {
+      body = const SizedBox.shrink();
+    }
+
+    return Dialog.fullscreen(
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF164E63),
+          foregroundColor: Colors.white,
+          title: Row(
+            children: [
+              const Icon(Icons.photo_library_outlined, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.filename,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(_invert ? Icons.invert_colors_off : Icons.invert_colors),
+              tooltip: _invert ? 'إلغاء وضع الأشعة المعكوس' : 'وضع الأشعة المعكوس (Negative / X-Ray)',
+              onPressed: () => setState(() => _invert = !_invert),
+            ),
+            IconButton(
+              icon: Icon(_grayscale ? Icons.color_lens_outlined : Icons.filter_b_and_w),
+              tooltip: _grayscale ? 'عرض الألوان الطبيعية' : 'تدرج رمادي عالي التباين (Grayscale)',
+              onPressed: () => setState(() => _grayscale = !_grayscale),
+            ),
+            IconButton(
+              icon: const Icon(Icons.restart_alt),
+              tooltip: 'إعادة ضبط التكبير والتموضع',
+              onPressed: () => _controller.value = Matrix4.identity(),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'إغلاق',
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+        body: body,
+      ),
+    );
+  }
+}
+
+/// Dialog for picking files from computer or simulating DICOM X-Ray.
+class _AddAttachmentDialog extends StatefulWidget {
+  const _AddAttachmentDialog({required this.patient});
+
+  final Patient patient;
+
+  @override
+  State<_AddAttachmentDialog> createState() => _AddAttachmentDialogState();
+}
+
+class _AddAttachmentDialogState extends State<_AddAttachmentDialog> {
+  final _pathController = TextEditingController();
+  String? _selectedFolder;
+  List<File> _folderFiles = [];
+  bool _syntheticDicom = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // Default to workspace 'image' folder if it exists
+    final imgDir = Directory('${Directory.current.path}${Platform.pathSeparator}image');
+    if (imgDir.existsSync()) {
+      _loadFolder(imgDir.path);
+    } else {
+      _loadFolder(Directory.current.path);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pathController.dispose();
+    super.dispose();
+  }
+
+  void _loadFolder(String path) {
+    try {
+      final dir = Directory(path);
+      if (dir.existsSync()) {
+        final list = dir
+            .listSync()
+            .whereType<File>()
+            .where((f) {
+              final ext = f.path.split('.').last.toLowerCase();
+              return {'png', 'jpg', 'jpeg', 'webp', 'bmp', 'dcm', 'pdf'}.contains(ext);
+            })
+            .toList();
+        setState(() {
+          _selectedFolder = path;
+          _folderFiles = list;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      setState(() => _error = 'تعذر استعراض المجلد: $e');
+    }
+  }
+
+  Future<void> _submit(BuildContext context) async {
+    final store = AppScope.of(context).store;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      if (_syntheticDicom) {
+        final tmp = Directory.systemTemp.createTempSync('clinit_dicom_');
+        final path = '${tmp.path}${Platform.pathSeparator}xray_${DateTime.now().millisecondsSinceEpoch}.dcm';
+        final bytes = DicomParser.createSyntheticDicom(
+          patientName: widget.patient.name,
+          patientId: widget.patient.mrn,
+          modality: 'PX',
+          rows: 128,
+          cols: 128,
+        );
+        File(path).writeAsBytesSync(bytes);
+        await store.addAttachment(patientId: widget.patient.id, filePath: path);
+      } else {
+        final filePath = _pathController.text.trim();
+        if (filePath.isEmpty) {
+          throw Exception('يرجى تحديد أو اختيار مسار الملف من الكمبيوتر');
+        }
+        final file = File(filePath);
+        if (!file.existsSync()) {
+          throw Exception('الملف المحدد غير موجود على مسار الكمبيوتر');
+        }
+        await store.addAttachment(patientId: widget.patient.id, filePath: filePath);
+      }
+
+      if (context.mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      setState(() {
+        _saving = false;
+        _error = describeError(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentPath = _pathController.text.trim();
+    final fileSelected = File(currentPath).existsSync();
+
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.computer, color: Color(0xFF164E63), size: 24),
+          SizedBox(width: 8),
+          Text('إضافة صورة أو مرفق من الكمبيوتر 📁', style: TextStyle(fontSize: 16)),
+        ],
+      ),
+      content: SizedBox(
+        width: 580,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Switch between local computer file and synthetic DICOM
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    label: Text('ملف من الكمبيوتر / المخبر 💻'),
+                    icon: Icon(Icons.file_open_outlined),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text('توليد أشعة DICOM تجريبية 🔬'),
+                    icon: Icon(Icons.auto_awesome),
+                  ),
+                ],
+                selected: {_syntheticDicom},
+                onSelectionChanged: (val) {
+                  setState(() => _syntheticDicom = val.first);
+                },
+              ),
+              const SizedBox(height: 16),
+
+              if (!_syntheticDicom) ...[
+                // Quick Folder Shortcuts
+                const Text('مجلدات سريعة على الجهاز:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.folder_special, size: 16, color: Color(0xFF0F766E)),
+                      label: const Text('مجلد صور العيادة (image/)'),
+                      onPressed: () {
+                        final p = '${Directory.current.path}${Platform.pathSeparator}image';
+                        _loadFolder(p);
+                      },
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.folder_open, size: 16),
+                      label: const Text('مجلد العمل الرئيسي'),
+                      onPressed: () => _loadFolder(Directory.current.path),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.access_time, size: 16),
+                      label: const Text('المجلد المؤقت (Temp)'),
+                      onPressed: () => _loadFolder(Directory.systemTemp.path),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
+                // Manual Path Input
+                SmartTextField(
+                  controller: _pathController,
+                  label: 'مسار الملف الكامل على القرص',
+                  hint: 'مثال: D:\\CLINIT_Flutter_Dart\\image\\photo.jpg',
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 10),
+
+                // Files in current directory
+                if (_selectedFolder != null) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'ملفات المجلد: $_selectedFolder',
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text('(${_folderFiles.length} ملف مدعوم)', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    height: 160,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xFFF8FAFC),
+                    ),
+                    child: _folderFiles.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'لا توجد صور أو ملفات مدعومة في هذا المجلد',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: _folderFiles.length,
+                            separatorBuilder: (ctx, i) => const Divider(height: 1),
+                            itemBuilder: (context, i) {
+                              final f = _folderFiles[i];
+                              final fname = f.uri.pathSegments.last;
+                              final isSelected = _pathController.text == f.path;
+                              final ext = fname.split('.').last.toLowerCase();
+                              final isImg = {'jpg', 'jpeg', 'png', 'webp', 'bmp'}.contains(ext);
+                              final isDcm = ext == 'dcm';
+
+                              return ListTile(
+                                dense: true,
+                                selected: isSelected,
+                                selectedTileColor: const Color(0xFF0F766E).withValues(alpha: 0.1),
+                                leading: Icon(
+                                  isDcm
+                                      ? Icons.medical_services_outlined
+                                      : isImg
+                                          ? Icons.image_outlined
+                                          : Icons.description_outlined,
+                                  color: isSelected
+                                      ? const Color(0xFF0F766E)
+                                      : const Color(0xFF64748B),
+                                  size: 20,
+                                ),
+                                title: Text(
+                                  fname,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  ),
+                                ),
+                                trailing: Text(
+                                  '${(f.lengthSync() / 1024).toStringAsFixed(1)} KB',
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                ),
+                                onTap: () {
+                                  setState(() {
+                                    _pathController.text = f.path;
+                                  });
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+
+                if (fileSelected) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.green.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle_outline, color: Colors.green, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'الملف محدد وجاهز للإضافة والتشفير (${(File(currentPath).lengthSync() / 1024).toStringAsFixed(1)} KB)',
+                            style: const TextStyle(color: Colors.green, fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ] else ...[
+                // Synthetic DICOM generator description
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.indigo.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.indigo.withValues(alpha: 0.2)),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.biotech, color: Colors.indigo, size: 20),
+                          SizedBox(width: 8),
+                          Text('مولّد أشعة الأسنان DICOM الرقمي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.indigo)),
+                        ],
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'سيتم توليد ملف أشعة سنيّة DICOM مطابق لمعايير DICOM PX 128x128 مشفر محلياً ومربوط باسم المريض ورقمه الطبي، لعرضه في عارض الأشعة المدمج بأدوات التكبير والنافذة والقياسات.',
+                        style: TextStyle(fontSize: 12, color: Color(0xFF334155)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton.icon(
+          onPressed: _saving || (!_syntheticDicom && !fileSelected) ? null : () => _submit(context),
+          icon: const Icon(Icons.save_alt, size: 16),
+          label: Text(_saving ? 'جاري الإضافة...' : 'إضافة المرفق وحفظه 📥'),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+        ),
+      ],
+    );
   }
 }

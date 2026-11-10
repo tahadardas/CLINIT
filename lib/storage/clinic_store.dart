@@ -425,11 +425,22 @@ class ClinicStore extends ChangeNotifier {
     return bytes;
   }
 
+  void deleteAttachment(String id) {
+    require('patients', 'edit');
+    database.transaction(() {
+      database.execute('DELETE FROM attachments WHERE id=?', [id]);
+      audit('attachment.delete', id);
+    });
+    updated();
+  }
+
   String _mimeFor(String name) {
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
     return switch (ext) {
       'png' => 'image/png',
       'jpg' || 'jpeg' => 'image/jpeg',
+      'webp' => 'image/webp',
+      'bmp' => 'image/bmp',
       'pdf' => 'application/pdf',
       'dcm' => 'application/dicom',
       'txt' => 'text/plain',

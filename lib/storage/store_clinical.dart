@@ -748,6 +748,9 @@ extension ClinicStoreClinical on ClinicStore {
     String notes = '',
     String encounterId = '',
     String attachmentId = '',
+    String addonName = '',
+    int addonPriceMinor = 0,
+    String labOrderId = '',
   }) {
     addProcedures(
       patientId: patientId,
@@ -759,6 +762,9 @@ extension ClinicStoreClinical on ClinicStore {
       notes: notes,
       encounterId: encounterId,
       attachmentId: attachmentId,
+      addonName: addonName,
+      addonPriceMinor: addonPriceMinor,
+      labOrderId: labOrderId,
     );
   }
 
@@ -772,6 +778,9 @@ extension ClinicStoreClinical on ClinicStore {
     String notes = '',
     String encounterId = '',
     String attachmentId = '',
+    String addonName = '',
+    int addonPriceMinor = 0,
+    String labOrderId = '',
   }) {
     require('dental', 'edit');
     if (teeth.isEmpty) throw ArgumentError('يجب تحديد سن واحد على الأقل');
@@ -785,15 +794,16 @@ extension ClinicStoreClinical on ClinicStore {
       for (final tooth in teeth) {
         final id = newId;
         database.execute(
-          'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,encounter_id,attachment_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, encounterId, attachmentId, now],
+          'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,encounter_id,attachment_id,created_at,addon_name,addon_price_minor,lab_order_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+          [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, encounterId, attachmentId, now, addonName, addonPriceMinor, labOrderId],
         );
-        audit('dental.procedure', id, details: 'tooth=$tooth status=$status encounter=$encounterId');
+        audit('dental.procedure', id, details: 'tooth=$tooth status=$status encounter=$encounterId addon=$addonName');
         enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'insert', payload: {
           'id': id, 'patient_id': patientId, 'tooth': tooth, 'surface': surface,
           'procedure_name': procedureName.trim(), 'status': status, 'price_minor': priceMinor,
           'doctor_id': currentUserId, 'created_at': now, 'notes': notes,
           'encounter_id': encounterId, 'attachment_id': attachmentId,
+          'addon_name': addonName, 'addon_price_minor': addonPriceMinor, 'lab_order_id': labOrderId,
         });
       }
     });
@@ -865,6 +875,192 @@ extension ClinicStoreClinical on ClinicStore {
       completed: rows.where((p) => p.status == 'completed').length,
       plannedMinor: rows.where((p) => p.status == 'planned' || p.status == 'in_progress').fold(0, (s, p) => s + p.priceMinor),
       completedMinor: rows.where((p) => p.status == 'completed').fold(0, (s, p) => s + p.priceMinor),
+    );
+  }
+
+  // ------------------------------------------------------------------ dental lab orders (REQ-DENT-004)
+
+  List<DentalLabOrder> dentalLabOrders({String patientId = '', int? tooth, String status = '', String labName = ''}) {
+    require('dental', 'view');
+    final where = <String>[];
+    final params = <Object?>[];
+    if (patientId.isNotEmpty) {
+      where.add('o.patient_id=?');
+      params.add(patientId);
+    }
+    if (tooth != null) {
+      where.add('o.tooth=?');
+      params.add(tooth);
+    }
+    if (status.isNotEmpty) {
+      where.add('o.status=?');
+      params.add(status);
+    }
+    if (labName.isNotEmpty) {
+      where.add('o.lab_name LIKE ?');
+      params.add('%$labName%');
+    }
+    final rows = database.query(
+      'SELECT o.*,p.name AS patient_name FROM dental_lab_orders o '
+      'JOIN patients p ON p.id=o.patient_id '
+      '${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')} '}ORDER BY o.created_at DESC',
+      params,
+    );
+    return rows.map(DentalLabOrder.fromRow).toList();
+  }
+
+  DentalLabOrder addDentalLabOrder({
+    required String patientId,
+    required int tooth,
+    String procedureId = '',
+    required String labName,
+    required String workType,
+    String shade = '',
+    String notes = '',
+    int costMinor = 0,
+    DateTime? expectedAt,
+  }) {
+    require('dental', 'edit');
+    if (labName.trim().isEmpty) throw ArgumentError('اسم المخبر مطلوب');
+    if (workType.trim().isEmpty) throw ArgumentError('نوع العمل السني مطلوب');
+    final id = newId;
+    final expAt = expectedAt?.toUtc().toIso8601String();
+    database.transaction(() {
+      database.execute(
+        'INSERT INTO dental_lab_orders(id,patient_id,tooth,procedure_id,lab_name,work_type,shade,notes,cost_minor,sent_at,expected_at,status,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, patientId, tooth, procedureId, labName.trim(), workType.trim(), shade.trim(), notes.trim(), costMinor, now, expAt, 'sent', currentUserId, now],
+      );
+      if (procedureId.isNotEmpty) {
+        database.execute('UPDATE dental_procedures SET lab_order_id=? WHERE id=?', [id, procedureId]);
+      }
+      // If there is an associated lab cost, log it as a clinic expense
+      if (costMinor > 0 && can('profits', 'create')) {
+        final expId = newId;
+        database.execute(
+          'INSERT INTO expenses(id,category,description,amount_minor,incurred_at,created_by,created_at,vendor,invoice_no) VALUES(?,?,?,?,?,?,?,?,?)',
+          [expId, 'lab_fees', 'أجور مخبر سن $tooth — $workType', costMinor, now, currentUserId, now, labName.trim(), 'LAB-$id'],
+        );
+      }
+      audit('dental.lab_order.create', id, details: 'lab=$labName tooth=$tooth work=$workType cost=$costMinor');
+      enqueueOperation(entity: 'dental_lab_order', entityId: id, action: 'insert', payload: {
+        'id': id, 'patient_id': patientId, 'tooth': tooth, 'procedure_id': procedureId,
+        'lab_name': labName.trim(), 'work_type': workType.trim(), 'shade': shade.trim(),
+        'notes': notes.trim(), 'cost_minor': costMinor, 'sent_at': now, 'expected_at': expAt,
+        'status': 'sent', 'created_by': currentUserId, 'created_at': now,
+      });
+    });
+    updated();
+    return dentalLabOrders().firstWhere((o) => o.id == id);
+  }
+
+  void updateDentalLabOrderStatus(String id, String status, {DateTime? receivedAt, int? finalCostMinor}) {
+    require('dental', 'edit');
+    if (!const ['sent', 'in_progress', 'received', 'fitted', 'cancelled'].contains(status)) {
+      throw ArgumentError('حالة غير صالحة لمعاملة المخبر');
+    }
+    database.transaction(() {
+      final rec = (status == 'received' || status == 'fitted')
+          ? (receivedAt ?? DateTime.now()).toUtc().toIso8601String()
+          : null;
+      if (finalCostMinor != null) {
+        database.execute('UPDATE dental_lab_orders SET status=?,received_at=?,cost_minor=? WHERE id=?', [status, rec, finalCostMinor, id]);
+      } else {
+        database.execute('UPDATE dental_lab_orders SET status=?,received_at=? WHERE id=?', [status, rec, id]);
+      }
+      audit('dental.lab_order.status', id, details: status);
+      enqueueOperation(entity: 'dental_lab_order', entityId: id, action: 'update', payload: {'id': id, 'status': status});
+    });
+    updated();
+  }
+
+  void deleteDentalLabOrder(String id) {
+    require('dental', 'edit');
+    database.transaction(() {
+      database.execute("UPDATE dental_lab_orders SET status='cancelled' WHERE id=?", [id]);
+      audit('dental.lab_order.delete', id);
+      enqueueOperation(entity: 'dental_lab_order', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
+    });
+    updated();
+  }
+
+  // ------------------------------------------------------------------ procedure consumables (REQ-DENT-005)
+
+  List<ProcedureConsumable> procedureConsumables({required String patientId, int? tooth, String? procedureId}) {
+    require('dental', 'view');
+    final where = <String>['patient_id=?'];
+    final params = <Object?>[patientId];
+    if (tooth != null) {
+      where.add('tooth=?');
+      params.add(tooth);
+    }
+    if (procedureId != null && procedureId.isNotEmpty) {
+      where.add('procedure_id=?');
+      params.add(procedureId);
+    }
+    final rows = database.query(
+      'SELECT * FROM procedure_consumables WHERE ${where.join(' AND ')} ORDER BY created_at DESC',
+      params,
+    );
+    return rows.map(ProcedureConsumable.fromRow).toList();
+  }
+
+  ProcedureConsumable addProcedureConsumable({
+    required String patientId,
+    String procedureId = '',
+    required int tooth,
+    required String materialName,
+    double qty = 1.0,
+    String unit = 'قطعة',
+    int costMinor = 0,
+  }) {
+    require('dental', 'edit');
+    if (materialName.trim().isEmpty) throw ArgumentError('اسم المادة المستهلكة مطلوب');
+    final id = newId;
+    database.transaction(() {
+      database.execute(
+        'INSERT INTO procedure_consumables(id,procedure_id,patient_id,tooth,material_name,qty,unit,cost_minor,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [id, procedureId, patientId, tooth, materialName.trim(), qty, unit.trim(), costMinor, now, currentUserId],
+      );
+      audit('dental.consumable.add', id, details: 'tooth=$tooth material=$materialName cost=$costMinor');
+      enqueueOperation(entity: 'procedure_consumable', entityId: id, action: 'insert', payload: {
+        'id': id, 'procedure_id': procedureId, 'patient_id': patientId, 'tooth': tooth,
+        'material_name': materialName.trim(), 'qty': qty, 'unit': unit.trim(), 'cost_minor': costMinor,
+        'created_at': now, 'created_by': currentUserId,
+      });
+    });
+    updated();
+    return procedureConsumables(patientId: patientId).firstWhere((c) => c.id == id);
+  }
+
+  void deleteProcedureConsumable(String id) {
+    require('dental', 'edit');
+    database.transaction(() {
+      database.execute('DELETE FROM procedure_consumables WHERE id=?', [id]);
+      audit('dental.consumable.delete', id);
+      enqueueOperation(entity: 'procedure_consumable', entityId: id, action: 'delete', payload: {'id': id});
+    });
+    updated();
+  }
+
+  ({int revenueMinor, int labCostMinor, int consumablesCostMinor, int netProfitMinor}) calculateToothProfitability({
+    required String patientId,
+    required int tooth,
+  }) {
+    final procs = procedures(patientId).where((p) => p.tooth == tooth && p.status != 'cancelled');
+    final revenue = procs.fold<int>(0, (s, p) => s + p.priceMinor);
+
+    final labs = dentalLabOrders(patientId: patientId).where((o) => o.tooth == tooth && o.status != 'cancelled');
+    final labCost = labs.fold<int>(0, (s, o) => s + o.costMinor);
+
+    final mats = procedureConsumables(patientId: patientId, tooth: tooth);
+    final matCost = mats.fold<int>(0, (s, m) => s + m.costMinor);
+
+    final net = revenue - labCost - matCost;
+    return (
+      revenueMinor: revenue,
+      labCostMinor: labCost,
+      consumablesCostMinor: matCost,
+      netProfitMinor: net,
     );
   }
 
