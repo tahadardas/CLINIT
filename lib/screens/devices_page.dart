@@ -59,7 +59,10 @@ class _DevicesPageState extends State<DevicesPage> {
                 Text(sync.lastError, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
               if (canEdit) ...[
                 const SizedBox(height: 12),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Switch(
                       value: store.syncEnabled,
@@ -68,9 +71,7 @@ class _DevicesPageState extends State<DevicesPage> {
                         setState(() {});
                       },
                     ),
-                    const SizedBox(width: 8),
                     const Text('تفعيل المزامنة التلقائية'),
-                    const Spacer(),
                     if (sync.isRunning)
                       OutlinedButton(
                         onPressed: () async {

@@ -64,7 +64,7 @@ class _DentalPageState extends State<DentalPage> {
             children: [
               const Icon(Icons.medical_services_outlined, color: Color(0xFF164E63), size: 28),
               const SizedBox(width: 12),
-              Text('عيادة ومخطط الأسنان', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+              Flexible(child: Text('عيادة ومخطط الأسنان', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
             ],
           ),
           const SizedBox(height: 16),
@@ -185,7 +185,7 @@ class _DentalPageState extends State<DentalPage> {
                 if (store.can('dental', 'edit'))
                   AdaptiveAction(label: 'إجراء جديد', icon: Icons.add, primary: true, onPressed: () => _addProcedure(context, store)),
                 if (store.can('billing', 'create'))
-                  AdaptiveAction(label: 'قبض دفعة', icon: Icons.point_of_sale, onPressed: () => _collectPayment(context, store)),
+                  AdaptiveAction(label: 'قبض دفعة 💳', icon: Icons.point_of_sale, tonal: true, onPressed: () => _collectPayment(context, store)),
               ],
             ),
           ],

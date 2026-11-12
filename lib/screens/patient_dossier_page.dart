@@ -18,7 +18,6 @@ import 'encounters_page.dart';
 import 'patient_lab_tab.dart';
 import 'patients_page.dart';
 import 'schedule_page.dart';
-import '../ui/adaptive.dart';
 
 /// Patient dossier: a fixed identity header with priority alerts, then tabs that
 /// only exist when the role may read them (docs/07 §4-ج).
@@ -205,7 +204,9 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
       ),
       body: Column(
         children: [
-          Container(
+          Flexible(
+           child: SingleChildScrollView(
+           child: Container(
             width: double.infinity,
             color: t.card,
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -246,6 +247,8 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
                 ],
               ],
             ),
+          ),
+          ),
           ),
           TabBar(
             isScrollable: true,
@@ -709,7 +712,8 @@ class _FinanceTab extends StatelessWidget {
       children: [
         SectionCard(
           title: 'الرصيد',
-          child: Row(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('المستحق على المريض: ', style: TextStyle(color: context.tokens.inkMuted)),
               MoneyText(outstanding, currency: store.currency),
@@ -975,12 +979,12 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium),
+            Expanded(child: Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium)),
             if (store.can('patients', 'edit'))
               FilledButton.icon(
                 onPressed: _busy ? null : () => _addAttachmentDialog(context),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: const Text('إضافة صورة أو ملف من الكمبيوتر 📁'),
+                label: Text(isCompact(context) ? 'إضافة ملف' : 'إضافة صورة أو ملف من الكمبيوتر 📁'),
               ),
           ],
         ),

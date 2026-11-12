@@ -47,16 +47,26 @@ class _PricingPageState extends State<PricingPage> {
               ),
             ),
             if (store.can('billing', 'edit'))
-              FilledButton.icon(
-                onPressed: () => _addServiceDialog(context, store),
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة خدمة جديدة'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
-              ),
+              isCompact(context)
+                  ? IconButton.filled(
+                      onPressed: () => _addServiceDialog(context, store),
+                      icon: const Icon(Icons.add),
+                      tooltip: 'إضافة خدمة جديدة',
+                      style: IconButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => _addServiceDialog(context, store),
+                      icon: const Icon(Icons.add),
+                      label: const Text('إضافة خدمة جديدة'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+                    ),
           ],
         ),
         const SizedBox(height: 16),
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
               width: fieldWidth(context, 320),
@@ -67,7 +77,7 @@ class _PricingPageState extends State<PricingPage> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-            const SizedBox(width: 16),
+            
             SizedBox(
               width: fieldWidth(context, 180),
               child: SmartSelect<String>(

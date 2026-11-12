@@ -101,7 +101,10 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
         const SizedBox(height: 16),
 
         // Filters
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
               width: fieldWidth(context, 320),
@@ -112,7 +115,7 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-            const SizedBox(width: 16),
+            
             SizedBox(
               width: fieldWidth(context, 200),
               child: SmartSelect<String>(
@@ -167,8 +170,8 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
                     GridColumn(
                       label: '',
                       flex: 3,
-                      cell: (ctx, o) => Row(
-                        mainAxisSize: MainAxisSize.min,
+                      cell: (ctx, o) => Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           if (o.status == 'sent' || o.status == 'in_progress')
                             TextButton.icon(
@@ -238,12 +241,14 @@ class _LabMetricCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: color.withValues(alpha: 0.12),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
+          if (!isCompact(context)) ...[
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: color.withValues(alpha: 0.12),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,6 +260,7 @@ class _LabMetricCard extends StatelessWidget {
                   value,
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
                   textDirection: TextDirection.ltr,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

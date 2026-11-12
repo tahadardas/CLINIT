@@ -37,15 +37,20 @@ class _BillingPageState extends State<BillingPage> {
           children: [
             Expanded(child: Text('الفواتير والتحصيل', style: Theme.of(context).textTheme.titleLarge)),
             if (store.can('billing', 'create'))
-              FilledButton.icon(
-                onPressed: () => _createInvoice(context),
-                icon: const Icon(Icons.add),
-                label: const Text('فاتورة جديدة'),
-              ),
+              isCompact(context)
+                  ? IconButton.filled(onPressed: () => _createInvoice(context), icon: const Icon(Icons.add), tooltip: 'فاتورة جديدة')
+                  : FilledButton.icon(
+                      onPressed: () => _createInvoice(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('فاتورة جديدة'),
+                    ),
           ],
         ),
         const SizedBox(height: 16),
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
               width: fieldWidth(context, 280),
@@ -55,7 +60,7 @@ class _BillingPageState extends State<BillingPage> {
                 onChanged: (v) => setState(() => _filter = v.trim()),
               ),
             ),
-            const SizedBox(width: 16),
+            
             SizedBox(
               width: fieldWidth(context, 160),
               child: SmartSelect<String>(

@@ -356,7 +356,9 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: t.border.withValues(alpha: 0.6)),
               ),
-              child: Row(
+              child: FittedBox(
+               fit: BoxFit.scaleDown,
+               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('يمين (Right)', style: TextStyle(fontSize: 10.5, color: t.inkMuted, fontWeight: FontWeight.w600)),
@@ -366,6 +368,7 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                   ),
                   Text('يسار (Left)', style: TextStyle(fontSize: 10.5, color: t.inkMuted, fontWeight: FontWeight.w600)),
                 ],
+               ),
               ),
             ),
           ),

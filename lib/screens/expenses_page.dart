@@ -53,12 +53,19 @@ class _ExpensesPageState extends State<ExpensesPage> {
               ),
             ),
             if (store.can('profits', 'create'))
-              FilledButton.icon(
-                onPressed: () => _addExpenseDialog(context, store),
-                icon: const Icon(Icons.add),
-                label: const Text('تسجيل فاتورة شراء / مصروف'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
-              ),
+              isCompact(context)
+                  ? IconButton.filled(
+                      onPressed: () => _addExpenseDialog(context, store),
+                      icon: const Icon(Icons.add),
+                      tooltip: 'تسجيل فاتورة شراء / مصروف',
+                      style: IconButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => _addExpenseDialog(context, store),
+                      icon: const Icon(Icons.add),
+                      label: Text(MediaQuery.sizeOf(context).width < 900 ? 'تسجيل مصروف' : 'تسجيل فاتورة شراء / مصروف'),
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+                    ),
           ],
         ),
         const SizedBox(height: 16),
@@ -106,7 +113,10 @@ class _ExpensesPageState extends State<ExpensesPage> {
         const SizedBox(height: 16),
 
         // Filters
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SizedBox(
               width: fieldWidth(context, 320),
@@ -117,7 +127,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-            const SizedBox(width: 16),
+            
             SizedBox(
               width: fieldWidth(context, 220),
               child: SmartSelect<String>(
@@ -336,12 +346,14 @@ class _MetricCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: color.withValues(alpha: 0.12),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
+          if (!isCompact(context)) ...[
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: color.withValues(alpha: 0.12),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

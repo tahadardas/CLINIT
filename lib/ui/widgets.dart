@@ -93,10 +93,13 @@ class StatusChip extends StatelessWidget {
         children: [
           Icon(icon ?? p.icon, size: compact ? 13 : 15, color: p.foreground),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: (compact ? Theme.of(context).textTheme.labelSmall : Theme.of(context).textTheme.labelMedium)
-                ?.copyWith(color: p.foreground, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: (compact ? Theme.of(context).textTheme.labelSmall : Theme.of(context).textTheme.labelMedium)
+                  ?.copyWith(color: p.foreground, fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -116,14 +119,16 @@ class EmptyState extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 44, color: t.inkMuted.withValues(alpha: 0.55)),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: t.inkMuted)),
-            if (action != null) ...[const SizedBox(height: 16), action!],
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 44, color: t.inkMuted.withValues(alpha: 0.55)),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: t.inkMuted)),
+              if (action != null) ...[const SizedBox(height: 16), action!],
+            ],
+          ),
         ),
       ),
     );
@@ -271,7 +276,10 @@ class SectionCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (actions != null) ...[const SizedBox(width: 12), ...actions!],
+                if (actions != null) ...[
+                  const SizedBox(width: 12),
+                  Flexible(child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: actions!)),
+                ],
               ],
             ),
             const SizedBox(height: 14),

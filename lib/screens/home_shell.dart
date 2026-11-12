@@ -297,7 +297,7 @@ class _TopBar extends StatelessWidget {
     final t = context.tokens;
     final user = controller.store.currentUser;
     return Container(
-      height: 64,
+      constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: t.card,
@@ -325,7 +325,10 @@ class _TopBar extends StatelessWidget {
           ),
           if (!showMenu && controller.activePatient != null) ...[
             const SizedBox(width: 8),
-            Container(
+            Flexible(
+              child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F766E).withValues(alpha: 0.1),
@@ -349,21 +352,31 @@ class _TopBar extends StatelessWidget {
                 ],
               ),
             ),
+            ),
+            ),
           ],
           if (!showMenu) ...[
             const SizedBox(width: 8),
-            _SpecialtySelector(controller: controller),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _SpecialtySelector(controller: controller))),
           ],
           const SizedBox(width: 8),
-          const SyncStatus(compact: true),
-          const SizedBox(width: 4),
-          IconButton(
-            onPressed: () => controller.setThemeMode(
-              controller.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+          Flexible(
+            flex: 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: const SyncStatus(compact: true),
             ),
-            icon: Icon(controller.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-            tooltip: controller.themeMode == ThemeMode.dark ? 'الوضع الفاتح' : 'الوضع الداكن',
           ),
+          const SizedBox(width: 4),
+          if (!showMenu)
+            IconButton(
+              onPressed: () => controller.setThemeMode(
+                controller.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+              ),
+              icon: Icon(controller.themeMode == ThemeMode.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+              tooltip: controller.themeMode == ThemeMode.dark ? 'الوضع الفاتح' : 'الوضع الداكن',
+            ),
           PopupMenuButton<String>(
             tooltip: 'الحساب',
             icon: Icon(Icons.account_circle_outlined, color: t.primary),
@@ -381,6 +394,11 @@ class _TopBar extends StatelessWidget {
               ),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'password', child: Text('تغيير كلمة المرور')),
+              if (showMenu)
+                PopupMenuItem(
+                  value: 'theme_toggle',
+                  child: Text(controller.themeMode == ThemeMode.dark ? 'الوضع الفاتح' : 'الوضع الداكن'),
+                ),
               const PopupMenuItem(value: 'theme_system', child: Text('مظهر النظام')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'logout', child: Text('تسجيل الخروج')),
@@ -396,6 +414,8 @@ class _TopBar extends StatelessWidget {
     switch (value) {
       case 'password':
         await showDialog<void>(context: context, builder: (_) => const _ChangePasswordDialog());
+      case 'theme_toggle':
+        controller.setThemeMode(controller.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
       case 'theme_system':
         controller.setThemeMode(ThemeMode.system);
       case 'logout':

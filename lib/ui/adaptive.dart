@@ -23,12 +23,15 @@ double dialogWidth(BuildContext context, {double max = 560}) {
 }
 
 class AdaptiveAction {
-  const AdaptiveAction({required this.label, required this.icon, required this.onPressed, this.primary = false});
+  const AdaptiveAction({required this.label, required this.icon, required this.onPressed, this.primary = false, this.tonal = false});
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
   final bool primary;
+
+  /// Wide layout only: render as a tonal filled button (secondary emphasis).
+  final bool tonal;
 }
 
 /// Secondary-action bar. Wide: inline buttons. Narrow: the first `primary` action
@@ -54,7 +57,9 @@ class AdaptiveActions extends StatelessWidget {
               for (final a in actions)
                 a.primary
                     ? FilledButton.icon(onPressed: a.onPressed, icon: Icon(a.icon, size: 18), label: Text(a.label))
-                    : OutlinedButton.icon(onPressed: a.onPressed, icon: Icon(a.icon, size: 18), label: Text(a.label)),
+                    : a.tonal
+                        ? FilledButton.tonalIcon(onPressed: a.onPressed, icon: Icon(a.icon, size: 18), label: Text(a.label))
+                        : OutlinedButton.icon(onPressed: a.onPressed, icon: Icon(a.icon, size: 18), label: Text(a.label)),
             ],
           );
         }

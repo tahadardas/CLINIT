@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:clinit/app.dart';
 import 'package:clinit/screens/patient_dossier_page.dart';
 import 'package:clinit/ui/routes.dart';
 import 'package:flutter/material.dart';
+import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
@@ -41,10 +43,34 @@ void main() {
 
   tearDown(() async {
     controller?.dispose();
+    controller = null;
     await env.dispose();
   });
 
   const sizes = <Size>[Size(360, 640), Size(393, 852), Size(600, 960), Size(768, 1024), Size(1024, 768)];
+
+  /// Collects every framework error (overflow etc.) with its source location instead of
+  /// stopping at the first one, so a single run lists all layout defects.
+  final report = <String>[];
+  void collect(String where, FlutterErrorDetails d) {
+    final text = d.toString();
+    final loc = RegExp(r'file:///\S+?\.dart:\d+:\d+').firstMatch(text)?.group(0) ?? '';
+    report.add('[$where] ${d.exceptionAsString().split('\n').first} $loc');
+  }
+
+  Future<void> sweep(WidgetTester tester, String where, Future<void> Function() body) async {
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) => collect(where, d);
+    try {
+      await body();
+    } finally {
+      FlutterError.onError = old;
+    }
+  }
+
+  tearDownAll(() {
+    File('overflow_report.txt').writeAsStringSync(report.toSet().join('\n'));
+  });
 
   for (final size in sizes) {
     testWidgets('all routes + patient file at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
@@ -54,13 +80,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       controller = AppController(store: env.store, autoStartSync: false);
-      await tester.pumpWidget(ClinicApp(controller: controller!));
-      await settle(tester);
+      await sweep(tester, 'startup @${size.width.toInt()}', () async {
+        await tester.pumpWidget(ClinicApp(controller: controller!));
+        await settle(tester);
+      });
 
       for (final route in visibleRoutes(controller!)) {
-        controller!.openRoute(route.id);
-        await settle(tester);
-        expect(tester.takeException(), isNull, reason: 'route ${route.id} at $size');
+        await sweep(tester, '${route.id} @${size.width.toInt()}', () async {
+          controller!.openRoute(route.id);
+          await settle(tester);
+        });
       }
 
       final patient = env.store.patients().first;
@@ -72,10 +101,11 @@ void main() {
       for (final tab in const ['الملخص', 'مخطط الأسنان', 'المواعيد', 'المخبر', 'المرفقات والأشعة', 'الزيارات', 'المالية']) {
         final finder = find.text(tab);
         if (finder.evaluate().isEmpty) continue;
-        await tester.ensureVisible(finder.first);
-        await tester.tap(finder.first);
-        await settle(tester);
-        expect(tester.takeException(), isNull, reason: 'tab $tab at $size');
+        await sweep(tester, 'file/$tab @${size.width.toInt()}', () async {
+          await tester.ensureVisible(finder.first);
+          await tester.tap(finder.first);
+          await settle(tester);
+        });
       }
     });
   }
@@ -93,8 +123,13 @@ void main() {
     await settle(tester);
     final patient = env.store.patients().first;
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
-    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: patient.id))));
-    await settle(tester);
-    expect(tester.takeException(), isNull);
+    await sweep(tester, 'file @360 x1.6', () async {
+      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: patient.id))));
+      await settle(tester);
+    });
+  });
+
+  test('no layout errors were reported (see overflow_report.txt)', () {
+    expect(report.toSet(), isEmpty);
   });
 }

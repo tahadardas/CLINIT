@@ -1,3 +1,4 @@
+import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
@@ -27,12 +28,12 @@ void main() {
     env.store.updateDentalLabOrderStatus(order.id, 'received', receivedAt: receivedAt);
     final received = env.store.dentalLabOrders(patientId: patient.id).single;
     expect(received.status, 'received');
-    expect(received.receivedAt, receivedAt);
+    expect(received.receivedAt!.toUtc(), receivedAt);
 
     env.store.updateDentalLabOrderStatus(order.id, 'fitted');
     final fitted = env.store.dentalLabOrders(patientId: patient.id).single;
     expect(fitted.status, 'fitted');
-    expect(fitted.receivedAt, receivedAt, reason: 'fitting must not overwrite the received date');
+    expect(fitted.receivedAt!.toUtc(), receivedAt, reason: 'fitting must not overwrite the received date');
   });
 
   test('lab order links to a procedure and rejects an invalid status', () {
