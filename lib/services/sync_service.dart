@@ -967,7 +967,12 @@ class SyncService extends ChangeNotifier {
         sha256: message['sha256'] as String? ?? '',
         chunkSize: (message['chunk_size'] as num?)?.toInt() ?? chunkSize,
       );
-      final offset = await part.exists() ? await part.length() : 0;
+      var offset = await part.exists() ? await part.length() : 0;
+      if (offset > size) {
+        // Stale/oversized partial file from an earlier offer: restart cleanly.
+        await part.delete();
+        offset = 0;
+      }
       store.setTransferMeta(transferId, jsonEncode({...message, 'transfer_id': transferId}));
       store.updateTransfer(transferId, transferredBytes: offset, state: 'transferring');
       await link.send({'type': 'attachment_accept', 'id': id, 'offset': offset});
@@ -1020,9 +1025,13 @@ class SyncService extends ChangeNotifier {
       }
       final ref = '$sha.enc';
       final target = File('$dir${Platform.pathSeparator}$ref');
-      if (!await target.exists()) {
+      // Write to a temp file and rename: a crash must never leave a truncated
+      // `<sha>.enc` that a later transfer would treat as already present.
+      if (!await target.exists() || await target.length() < 28) {
         final box = await AesGcm.with256bits().encrypt(bytes, secretKey: SecretKey(hexDecode(store.database.keyHex)));
-        await target.writeAsBytes([...box.nonce, ...box.mac.bytes, ...box.cipherText], flush: true);
+        final tmp = File('${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+        await tmp.writeAsBytes([...box.nonce, ...box.mac.bytes, ...box.cipherText], flush: true);
+        await tmp.rename(target.path);
       }
       store.database.transaction(() {
         store.database.execute(

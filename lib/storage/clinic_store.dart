@@ -369,37 +369,68 @@ class ClinicStore extends ChangeNotifier {
   Future<SecretKey> get _attachmentKey async =>
       SecretKey(hexDecode(database.keyHex));
 
+  static const int maxAttachmentBytes = 25 * 1024 * 1024;
+
+  /// Desktop/test convenience: reads [filePath] and imports it through
+  /// [addAttachmentBytes]. Android pickers must call [addAttachmentBytes] directly
+  /// because content:// documents have no usable file path.
   Future<Map<String, Object?>> addAttachment({
     required String patientId,
     required String filePath,
   }) async {
-    require('patients', 'edit');
     final file = File(filePath);
     if (!await file.exists()) throw StateError('الملف غير موجود');
     final size = await file.length();
-    if (size > 25 * 1024 * 1024) throw StateError('حجم المرفق يتجاوز 25MB');
-    final bytes = await file.readAsBytes();
+    if (size > maxAttachmentBytes) throw StateError('حجم المرفق يتجاوز 25MB');
+    final name = file.uri.pathSegments.isEmpty ? 'attachment' : file.uri.pathSegments.last;
+    return addAttachmentBytes(patientId: patientId, filename: name, bytes: await file.readAsBytes());
+  }
+
+  /// Imports an attachment from in-memory bytes (picker bytes/stream), encrypting it
+  /// into the attachment store. The ciphertext is written to a temp file and renamed,
+  /// so a crash or app kill never leaves a truncated `<sha>.enc` that would later be
+  /// mistaken for an existing, valid file.
+  Future<Map<String, Object?>> addAttachmentBytes({
+    required String patientId,
+    required String filename,
+    required List<int> bytes,
+    String? mime,
+  }) async {
+    require('patients', 'edit');
+    if (bytes.isEmpty) throw StateError('الملف فارغ');
+    if (bytes.length > maxAttachmentBytes) throw StateError('حجم المرفق يتجاوز 25MB');
+    final safeName = _safeFilename(filename);
     final digest = await Sha256().hash(bytes);
     final sha = hexEncode(digest.bytes);
     final dir = await attachmentDirectory();
     final ref = '$sha.enc';
     final target = File('$dir${Platform.pathSeparator}$ref');
-    if (!await target.exists()) {
+    var needsWrite = !await target.exists();
+    if (!needsWrite && await target.length() < 28) needsWrite = true; // repair truncated leftovers
+    if (needsWrite) {
       final box = await AesGcm.with256bits().encrypt(bytes, secretKey: await _attachmentKey);
       final payload = <int>[...box.nonce, ...box.mac.bytes, ...box.cipherText];
-      await target.writeAsBytes(payload, flush: true);
+      final tmp = File('${target.path}.${newId}.tmp');
+      await tmp.writeAsBytes(payload, flush: true);
+      await tmp.rename(target.path);
     }
     final id = newId;
-    final name = file.uri.pathSegments.isEmpty ? 'attachment' : file.uri.pathSegments.last;
     database.transaction(() {
       database.execute(
         'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
-        [id, patientId, name, _mimeFor(name), sha, size, ref, _currentUserId, now],
+        [id, patientId, safeName, mime ?? _mimeFor(safeName), sha, bytes.length, ref, _currentUserId, now],
       );
-      audit('attachment.add', id, details: 'patient=$patientId bytes=$size');
+      audit('attachment.add', id, details: 'patient=$patientId bytes=${bytes.length}');
     });
     updated();
-    return {'id': id, 'filename': name, 'sha256': sha, 'size_bytes': size};
+    return {'id': id, 'filename': safeName, 'sha256': sha, 'size_bytes': bytes.length};
+  }
+
+  /// Strips directory components and control characters from picker-supplied names.
+  String _safeFilename(String name) {
+    var n = name.replaceAll('\\', '/').split('/').last.replaceAll(RegExp(r'[\u0000-\u001F]'), '').trim();
+    if (n.isEmpty) n = 'attachment';
+    return n.length > 120 ? n.substring(n.length - 120) : n;
   }
 
   List<Map<String, Object?>> attachmentsFor(String patientId) {

@@ -50,6 +50,8 @@ class DicomTag {
   static const rescaleSlope = DicomTag(0x0028, 0x1053);
   static const photometricInterpretation = DicomTag(0x0028, 0x0004);
   static const pixelData = DicomTag(0x7FE0, 0x0010);
+  static const transferSyntaxUid = DicomTag(0x0002, 0x0010);
+  static const samplesPerPixel = DicomTag(0x0028, 0x0002);
 }
 
 /// A parsed DICOM element.
@@ -186,6 +188,16 @@ class DicomImage {
   }
 }
 
+/// Thrown for well-formed DICOM files this viewer cannot render faithfully
+/// (compressed or big-endian transfer syntax, colour data, truncated pixels).
+/// Callers must show it as "unsupported", never as a valid image.
+class DicomUnsupportedException implements Exception {
+  const DicomUnsupportedException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// Secure pure-Dart parser for DICOM Part 10 files.
 class DicomParser {
   const DicomParser._();
@@ -273,7 +285,37 @@ class DicomParser {
     final rows = rowsElem?.asInt ?? 256;
     final cols = colsElem?.asInt ?? 256;
     final bits = bitsElem?.asInt ?? 8;
-    final pixelData = pixelElem?.bytes ?? Uint8List(rows * cols * (bits == 16 ? 2 : 1));
+
+    // Only uncompressed little-endian monochrome 8/16-bit data can be rendered by
+    // renderRgba. Anything else must be rejected rather than drawn as noise.
+    final syntax = elements[DicomTag.transferSyntaxUid.key]?.asString.trim() ?? '';
+    const supportedSyntaxes = {
+      '', // absent in minimal/synthetic files: treated as little endian
+      '1.2.840.10008.1.2', // Implicit VR Little Endian
+      '1.2.840.10008.1.2.1', // Explicit VR Little Endian
+    };
+    if (!supportedSyntaxes.contains(syntax)) {
+      throw DicomUnsupportedException(
+        'صيغة نقل DICOM غير مدعومة ($syntax): الملف مضغوط أو Big Endian ولا يمكن عرضه بدقة.',
+      );
+    }
+    final samples = elements[DicomTag.samplesPerPixel.key]?.asInt ?? 1;
+    if (samples != 1) {
+      throw const DicomUnsupportedException('صور DICOM الملونة (RGB) غير مدعومة في العارض الحالي.');
+    }
+    if (bits != 8 && bits != 16) {
+      throw DicomUnsupportedException('عمق البت $bits غير مدعوم (المدعوم: 8 و16).');
+    }
+    if (rows <= 0 || cols <= 0 || rows > 16384 || cols > 16384) {
+      throw const DicomUnsupportedException('أبعاد صورة DICOM غير صالحة أو كبيرة جداً.');
+    }
+    if (pixelElem == null) {
+      throw const DicomUnsupportedException('ملف DICOM لا يحتوي على بيانات بكسل.');
+    }
+    final pixelData = pixelElem.bytes;
+    if (pixelData.length < rows * cols * (bits == 16 ? 2 : 1)) {
+      throw const DicomUnsupportedException('بيانات البكسل ناقصة أو مضغوطة؛ لا يمكن عرض الملف كصورة صحيحة.');
+    }
 
     // Modality & patient metadata
     final modality = elements[DicomTag.modality.key]?.asString ?? 'DX';

@@ -42,31 +42,60 @@ class _DicomViewerPageState extends State<DicomViewerPage> {
     _renderBitmap();
   }
 
+  bool _renderQueued = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _renderedImage?.dispose();
+    _renderedImage = null;
+    super.dispose();
+  }
+
+  /// Renders the current window/level. A request that arrives mid-render is queued
+  /// (not dropped) so the final bitmap always matches the final slider state.
   Future<void> _renderBitmap() async {
-    if (_isRendering) return;
+    if (_isRendering) {
+      _renderQueued = true;
+      return;
+    }
     _isRendering = true;
-
-    final rgba = widget.dicom.renderRgba(
-      customWindowCenter: _windowCenter,
-      customWindowWidth: _windowWidth,
-      invert: _invert,
-    );
-
-    final descriptor = ui.ImageDescriptor.raw(
-      await ui.ImmutableBuffer.fromUint8List(rgba),
-      width: widget.dicom.columns,
-      height: widget.dicom.rows,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-
-    final codec = await descriptor.instantiateCodec();
-    final frame = await codec.getNextFrame();
-
-    if (mounted) {
-      setState(() {
-        _renderedImage = frame.image;
-        _isRendering = false;
-      });
+    try {
+      do {
+        _renderQueued = false;
+        final rgba = widget.dicom.renderRgba(
+          customWindowCenter: _windowCenter,
+          customWindowWidth: _windowWidth,
+          invert: _invert,
+        );
+        final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
+        final descriptor = ui.ImageDescriptor.raw(
+          buffer,
+          width: widget.dicom.columns,
+          height: widget.dicom.rows,
+          pixelFormat: ui.PixelFormat.rgba8888,
+        );
+        ui.Codec? codec;
+        try {
+          codec = await descriptor.instantiateCodec();
+          final frame = await codec.getNextFrame();
+          if (_disposed) {
+            frame.image.dispose();
+            return;
+          }
+          final previous = _renderedImage;
+          setState(() => _renderedImage = frame.image);
+          // The old image is still referenced by the current frame; free it after repaint.
+          WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+        } finally {
+          codec?.dispose();
+          descriptor.dispose();
+          buffer.dispose();
+        }
+      } while (_renderQueued && !_disposed);
+    } finally {
+      _isRendering = false;
     }
   }
 
