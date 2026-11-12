@@ -4,6 +4,7 @@ import '../app.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
@@ -124,7 +125,7 @@ class _ReportsPageState extends State<ReportsPage> {
       runSpacing: 12,
       children: cards
           .map((c) => SizedBox(
-                width: 200,
+                width: fieldWidth(context, 200),
                 child: Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/rules.dart';
+import 'adaptive.dart';
 import 'theme.dart';
 
 /// Keeps MRN, phone numbers and amounts reading left-to-right inside RTL text.
@@ -569,6 +570,74 @@ class _DataGridState<T> extends State<DataGrid<T>> {
     final slice = rows.skip(page * widget.pageSize).take(widget.pageSize).toList();
     final headerStyle = Theme.of(context).textTheme.labelMedium?.copyWith(color: t.inkMuted, fontWeight: FontWeight.w700);
 
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.hasBoundedWidth && Breakpoints.isCompactWidth(constraints.maxWidth);
+      return compact ? _buildCards(context, rows, slice, pages, page) : _buildTable(context, rows, slice, pages, page, headerStyle);
+    });
+  }
+
+  /// Phone layout: one card per record (first column is the title, the others
+  /// become label/value pairs; a column with an empty label is treated as actions).
+  Widget _buildCards(BuildContext context, List<T> rows, List<T> slice, int pages, int page) {
+    final cols = widget.columns;
+    final actionIndex = cols.indexWhere((c) => c.label.trim().isEmpty);
+    final dataCols = [
+      for (var i = 1; i < cols.length; i++)
+        if (i != actionIndex) cols[i],
+    ];
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: slice.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final row = slice[index];
+              return AdaptiveRecordCard(
+                title: cols.first.cell(context, row),
+                fields: [for (final c in dataCols) (label: c.label, value: c.cell(context, row))],
+                footer: actionIndex > 0 ? Align(alignment: AlignmentDirectional.centerEnd, child: cols[actionIndex].cell(context, row)) : null,
+                onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(row),
+              );
+            },
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text('${rows.length} سجل', style: Theme.of(context).textTheme.labelSmall),
+                if (pages > 1) ...[
+                  IconButton(
+                    tooltip: 'الصفحة السابقة',
+                    onPressed: page == 0 ? null : () => setState(() => _page = page - 1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                  Text('${page + 1} / $pages', style: Theme.of(context).textTheme.labelSmall),
+                  IconButton(
+                    tooltip: 'الصفحة التالية',
+                    onPressed: page >= pages - 1 ? null : () => setState(() => _page = page + 1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                ],
+                if (widget.footer != null) widget.footer!,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTable(BuildContext context, List<T> rows, List<T> slice, int pages, int page, TextStyle? headerStyle) {
+    final t = context.tokens;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -799,7 +868,7 @@ class SaveIndicator extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (state == SaveState.saving)
-          SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: color))
+          SizedBox(width: fieldWidth(context, 15), height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: color))
         else
           Icon(icon, size: 16, color: color),
         const SizedBox(width: 6),
@@ -825,7 +894,7 @@ Future<bool> confirmAction(
         const SizedBox(width: 8),
         Expanded(child: Text(title)),
       ]),
-      content: SizedBox(width: 460, child: Text(message)),
+      content: SizedBox(width: dialogWidth(context, max: 460), child: Text(message)),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
         FilledButton(
@@ -905,7 +974,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
     return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, max: 480),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

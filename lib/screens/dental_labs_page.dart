@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class DentalLabsPage extends StatefulWidget {
   const DentalLabsPage({super.key});
@@ -103,7 +104,7 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
         Row(
           children: [
             SizedBox(
-              width: 320,
+              width: fieldWidth(context, 320),
               child: SmartTextField(
                 controller: _search,
                 label: 'بحث باسم المخبر أو العمل',
@@ -113,7 +114,7 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
             ),
             const SizedBox(width: 16),
             SizedBox(
-              width: 200,
+              width: fieldWidth(context, 200),
               child: SmartSelect<String>(
                 label: 'الحالة',
                 value: _statusFilter.isEmpty ? null : _statusFilter,

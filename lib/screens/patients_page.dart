@@ -7,6 +7,7 @@ import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'patient_dossier_page.dart';
+import '../ui/adaptive.dart';
 
 class PatientsPage extends StatefulWidget {
   const PatientsPage({super.key});
@@ -377,7 +378,7 @@ class _PatientFormDialogState extends State<PatientFormDialog> {
     return AlertDialog(
       title: Text(_editing ? 'تعديل ملف ${widget.existing!.mrn}' : 'تسجيل مريض جديد'),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, max: 640),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

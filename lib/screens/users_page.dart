@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class UsersPage extends StatefulWidget {
   const UsersPage({super.key});
@@ -61,7 +62,7 @@ class _UsersPageState extends State<UsersPage> {
                   ),
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 160,
+                    width: fieldWidth(context, 160),
                     child: SmartSelect<String>(
                       label: 'الدور',
                       value: _roleFilter.isEmpty ? null : _roleFilter,
@@ -148,7 +149,7 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
     return AlertDialog(
       title: const Text('مستخدم جديد'),
       content: SizedBox(
-        width: 400,
+        width: dialogWidth(context, max: 400),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -181,7 +182,7 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('إنشاء'),
+          child: _busy ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('إنشاء'),
         ),
       ],
     );
@@ -225,7 +226,7 @@ class _UserDetailDialogState extends State<_UserDetailDialog> {
     return AlertDialog(
       title: Text(user.name),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, max: 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -371,7 +372,7 @@ class _PermissionMatrixState extends State<_PermissionMatrix> {
               for (final a in actions)
                 DataCell(
                   SizedBox(
-                    width: 28,
+                    width: fieldWidth(context, 28),
                     height: 28,
                     child: Checkbox(
                       value: matrix['${entry.key}:$a'] ?? false,

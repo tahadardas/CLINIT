@@ -82,3 +82,21 @@
 ### 5.1 منع الحساب العشري للعملات
 - **الإصلاح:** استبدال كافة استدعاءات `double.tryParse` بالدالة الصارمة `MoneyRules.tryParseMinor` وتخزين المبالغ كوحدات صغرى صحيحة (`minor integer`) في شاشات المحاسبة والأسنان والعظام والمصروفات والتسعير.
 - **سياق المريض النشط:** ربط `ActivePatientContext` في `AppController` ومزامنته بين دليل المرضى وشريط العنوان العلوي ومخطط الأسنان ومخطط العظام.
+
+## 2026-11-12 — Radiology (Android/Windows), unified patient file, mobile layouts
+
+Branch `fix/radiology-android`. Status of every item below is **implemented, not yet verified**: no
+Flutter SDK was available in the authoring environment, so `flutter analyze`, `flutter test` and
+the Windows/Android builds still have to be run (`tools/verify_radiology.ps1`).
+
+- Attachments: bytes-based import (`AttachmentImporter`, `addAttachmentBytes`), content sniffing,
+  atomic encrypted write, DICOM `DicomUnsupportedException`, viewer image lifecycle.
+- Android release manifest: INTERNET / Wi-Fi / multicast permissions (LAN sync/discovery).
+- `PatientWorkspace` (alias `PatientDossierPage`) with shared `PatientContext`; dental chart embedded
+  through `DentalPage(patient:, embedded: true)`; lab tab (`PatientLabTab`); fixed-patient booking
+  (`AppointmentFormDialog.initialPatient`); waiting room opens the file.
+- Mobile: `lib/ui/adaptive.dart`; `DataGrid` renders cards below 600dp; dialogs/fields use
+  `dialogWidth/fieldWidth`; text scale clamped to 1.6.
+- Lab: `fitted` no longer overwrites `received_at`.
+- Open: attachment inventory is keyed by SHA-256, so an identical file attached to a second patient is
+  not replicated to a peer that already holds the bytes (needs a sync-protocol change request).

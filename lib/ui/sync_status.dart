@@ -5,6 +5,7 @@ import '../domain/rules.dart';
 import '../services/sync_service.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'adaptive.dart';
 
 /// Compact, always-visible replication health. A pending operation is never
 /// presented as committed: the badge counts stay on screen until the coordinator
@@ -64,7 +65,7 @@ class SyncStatus extends StatelessWidget {
               ],
               if (sync.state == SyncConnectionState.syncing || sync.state == SyncConnectionState.connecting) ...[
                 const SizedBox(width: 8),
-                SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: t.primary)),
+                SizedBox(width: fieldWidth(context, 14), height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: t.primary)),
               ],
             ],
           ),
@@ -136,7 +137,7 @@ class _SyncPanelState extends State<_SyncPanel> {
         ],
       ),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, max: 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -208,7 +209,7 @@ class _SyncPanelState extends State<_SyncPanel> {
         FilledButton.icon(
           onPressed: _busy || !store.syncEnabled ? null : _syncNow,
           icon: _busy
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox(width: fieldWidth(context, 16), height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.sync),
           label: const Text('مزامنة الآن'),
         ),

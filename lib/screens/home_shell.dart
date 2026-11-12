@@ -7,6 +7,7 @@ import '../ui/routes.dart';
 import '../ui/sync_status.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 /// Medical Premium shell: petrol navigation on the right, canvas content, and a
 /// persistent replication/commit banner. Menu visibility is derived from the same
@@ -55,8 +56,8 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(
         child: Row(
           children: [
-            if (wide) SizedBox(width: 264, child: sidebar),
-            if (rail) SizedBox(width: 78, child: sidebar),
+            if (wide) SizedBox(width: fieldWidth(context, 264), child: sidebar),
+            if (rail) SizedBox(width: fieldWidth(context, 78), child: sidebar),
             Expanded(
               child: Column(
                 children: [
@@ -682,7 +683,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     return AlertDialog(
       title: const Text('تغيير كلمة المرور'),
       content: SizedBox(
-        width: 440,
+        width: dialogWidth(context, max: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

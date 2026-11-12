@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class PrescriptionsPage extends StatefulWidget {
   const PrescriptionsPage({super.key});
@@ -62,7 +63,7 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            width: 320,
+            width: fieldWidth(context, 320),
             child: SmartTextField(
               controller: _search,
               label: 'بحث باسم المريض',
@@ -130,7 +131,7 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            width: 320,
+            width: fieldWidth(context, 320),
             child: SmartTextField(
               controller: _search,
               label: 'بحث باسم المريض أو جهة الإحالة',
@@ -222,7 +223,7 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
       builder: (_) => AlertDialog(
         title: Text('تقرير إحالة طبية — ${ref.patientName}'),
         content: SizedBox(
-          width: 520,
+          width: dialogWidth(context, max: 520),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,7 +276,7 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
       builder: (_) => AlertDialog(
         title: Text('أدوية وصفة ${rx['patient_name']}'),
         content: SizedBox(
-          width: 560,
+          width: dialogWidth(context, max: 560),
           child: items.isEmpty
               ? const Text('لا أدوية')
               : SingleChildScrollView(
@@ -352,7 +353,7 @@ class _PrescriptionFormDialogState extends State<_PrescriptionFormDialog> {
     return AlertDialog(
       title: const Text('وصفة طبية جديدة'),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, max: 640),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -531,7 +532,7 @@ class _ReferralFormDialogState extends State<_ReferralFormDialog> {
     return AlertDialog(
       title: const Text('إحالة طبية جديدة'),
       content: SizedBox(
-        width: 520,
+        width: dialogWidth(context, max: 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -6,6 +6,7 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
@@ -133,7 +134,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     onSelectionChanged: (s) => setState(() => _view = s.first),
                   ),
                   SizedBox(
-                    width: 200,
+                    width: fieldWidth(context, 200),
                     child: SmartSelect<String>(
                       label: 'الطبيب',
                       value: _doctorFilter,
@@ -145,7 +146,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     ),
                   ),
                   SizedBox(
-                    width: 180,
+                    width: fieldWidth(context, 180),
                     child: SmartSelect<String>(
                       label: 'الكرسي',
                       value: _chairFilter,
@@ -222,7 +223,7 @@ class _AppointmentTile extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 90,
+                  width: fieldWidth(context, 90),
                   child: LtrText('${DateFmt.time(a.start)}–${DateFmt.time(a.end)}', style: TextStyle(color: t.inkMuted, fontSize: 13)),
                 ),
                 const SizedBox(width: 10),
@@ -415,9 +416,13 @@ class _MonthGrid extends StatelessWidget {
 }
 
 class AppointmentFormDialog extends StatefulWidget {
-  const AppointmentFormDialog({super.key, required this.day});
+  const AppointmentFormDialog({super.key, required this.day, this.initialPatient});
 
   final DateTime day;
+
+  /// When set (booking from inside a patient file) the patient is fixed and the
+  /// search/selection controls are not shown.
+  final Patient? initialPatient;
 
   @override
   State<AppointmentFormDialog> createState() => _AppointmentFormDialogState();
@@ -440,6 +445,7 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
   void initState() {
     super.initState();
     _date = widget.day;
+    _patientId = widget.initialPatient?.id;
   }
 
   @override
@@ -482,42 +488,52 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
     final store = AppScope.of(context).store;
     final practitioners = store.practitioners;
     final chairs = store.chairs;
-    final patients = store.patients(search: _search.text, limit: 20);
+    final patients = widget.initialPatient != null ? const <Patient>[] : store.patients(search: _search.text, limit: 20);
     return AlertDialog(
       title: const Text('حجز موعد جديد'),
       content: SizedBox(
-        width: 560,
+        width: dialogWidth(context, max: 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.initialPatient != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(widget.initialPatient!.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: LtrText('${widget.initialPatient!.mrn} · ${widget.initialPatient!.phone}'),
+                  trailing: const Icon(Icons.lock_outline, size: 18),
+                )
+              else ...[
               SmartTextField(
-                label: 'بحث عن مريض',
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                hint: 'اسم، هاتف أو رقم ملف',
-              ),
-              const SizedBox(height: 8),
-              if (patients.isNotEmpty)
-                SizedBox(
-                  height: 140,
-                  child: ListView.builder(
-                    itemCount: patients.length,
-                    itemBuilder: (_, i) {
-                      final p = patients[i];
-                      final selected = _patientId == p.id;
-                      return ListTile(
-                        dense: true,
-                        selected: selected,
-                        leading: Icon(selected ? Icons.check_circle : Icons.circle_outlined, size: 20),
-                        onTap: () => setState(() => _patientId = p.id),
-                        title: Text(p.name),
-                        subtitle: LtrText('${p.mrn} · ${p.phone}'),
-                      );
-                    },
-                  ),
+                  label: 'بحث عن مريض',
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  hint: 'اسم، هاتف أو رقم ملف',
                 ),
+                const SizedBox(height: 8),
+                if (patients.isNotEmpty)
+                  SizedBox(
+                    height: 140,
+                    child: ListView.builder(
+                      itemCount: patients.length,
+                      itemBuilder: (_, i) {
+                        final p = patients[i];
+                        final selected = _patientId == p.id;
+                        return ListTile(
+                          dense: true,
+                          selected: selected,
+                          leading: Icon(selected ? Icons.check_circle : Icons.circle_outlined, size: 20),
+                          onTap: () => setState(() => _patientId = p.id),
+                          title: Text(p.name),
+                          subtitle: LtrText('${p.mrn} · ${p.phone}'),
+                        );
+                      },
+                    ),
+                  ),
+              ],
               const SizedBox(height: 12),
               SmartSelect<String>(
                 label: 'الطبيب',
@@ -631,7 +647,7 @@ class _RescheduleDialogState extends State<_RescheduleDialog> {
     return AlertDialog(
       title: Text('إعادة جدولة — ${a.patientName}'),
       content: SizedBox(
-        width: 400,
+        width: dialogWidth(context, max: 400),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

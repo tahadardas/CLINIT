@@ -4,6 +4,7 @@ import '../app.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -386,7 +387,7 @@ class _CurrencyExchangeDialogState extends State<_CurrencyExchangeDialog> {
         ],
       ),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, max: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

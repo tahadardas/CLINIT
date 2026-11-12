@@ -9,6 +9,7 @@ import '../ui/routes.dart';
 import '../ui/sync_status.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 /// Role-aware landing page. Every block is gated by the same permission key the
 /// store enforces, so a receptionist never sees profit figures.
@@ -197,7 +198,7 @@ class _TodayAppointments extends StatelessWidget {
                     child: Row(
                       children: [
                         SizedBox(
-                          width: 92,
+                          width: fieldWidth(context, 92),
                           child: LtrText(
                             '${DateFmt.time(appointment.start)} - ${DateFmt.time(appointment.end)}',
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: t.inkMuted),

@@ -262,7 +262,7 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
   }
 
   Widget _buildHeader(List<Patient> patients, Patient? patient) {
-    return Row(
+    final title = Row(
       children: [
         Container(
           padding: const EdgeInsets.all(10),
@@ -293,10 +293,10 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
             ],
           ),
         ),
-        const SizedBox(width: 16),
-        // Patient Selector Dropdown
-        Container(
-          width: 280,
+      ],
+    );
+    final selector =
+Container(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: Colors.white,
@@ -322,8 +322,14 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
               },
             ),
           ),
-        ),
-      ],
+        );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 720) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [title, const SizedBox(height: 12), selector]);
+        }
+        return Row(children: [Expanded(child: title), const SizedBox(width: 16), SizedBox(width: 280, child: selector)]);
+      },
     );
   }
 

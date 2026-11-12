@@ -5,6 +5,7 @@ import '../clinical/form_engine.dart';
 import '../domain/models.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
+import '../ui/adaptive.dart';
 
 /// نماذج طبية ذكية – REQ-INP-005 / REQ-MOD-004
 /// مستوحى من: Medplum FHIR Questionnaire + Flutter Form Builder
@@ -219,7 +220,7 @@ class _PatientPickerDialogState extends State<_PatientPickerDialog> {
       child: AlertDialog(
         title: Text('اختر مريضاً – ${widget.def.title}'),
         content: SizedBox(
-          width: 400,
+          width: dialogWidth(context, max: 400),
           height: 350,
           child: Column(
             children: [
@@ -410,7 +411,7 @@ class _FormFillerPageState extends State<FormFillerPage> {
                               child: ElevatedButton.icon(
                                 onPressed: _saving ? null : () => _save(sign: true),
                                 icon: _saving
-                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                    ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                                     : const Icon(Icons.verified_outlined),
                                 label: const Text('توقيع وإغلاق'),
                                 style: ElevatedButton.styleFrom(

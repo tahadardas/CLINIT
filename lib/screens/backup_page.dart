@@ -8,6 +8,7 @@ import '../domain/rules.dart';
 import '../platform/flutter_gateway.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key});
@@ -209,7 +210,7 @@ class _BackupPageState extends State<BackupPage> {
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: SizedBox(
-          width: 360,
+          width: dialogWidth(context, max: 360),
           child: TextField(
             controller: controller,
             obscureText: true,

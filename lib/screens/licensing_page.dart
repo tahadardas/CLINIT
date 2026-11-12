@@ -5,6 +5,7 @@ import '../domain/license.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class LicensingPage extends StatefulWidget {
   const LicensingPage({super.key});
@@ -132,7 +133,7 @@ class _LicensingPageState extends State<LicensingPage> {
       children: [
         for (final (label, value) in items)
           SizedBox(
-            width: 200,
+            width: fieldWidth(context, 200),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -154,7 +155,7 @@ class _LicensingPageState extends State<LicensingPage> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('استيراد ترخيص'),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, max: 480),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -206,7 +207,7 @@ class _LicensingPageState extends State<LicensingPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('تثبيت مفتاح جهة الإصدار'),
         content: SizedBox(
-          width: 400,
+          width: dialogWidth(context, max: 400),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

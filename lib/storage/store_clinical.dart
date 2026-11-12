@@ -1161,10 +1161,13 @@ extension ClinicStoreClinical on ClinicStore {
       throw ArgumentError('حالة غير صالحة لمعاملة المخبر');
     }
     database.transaction(() {
-      final rec = (status == 'received' || status == 'fitted')
-          ? (receivedAt ?? DateTime.now()).toUtc().toIso8601String()
-          : null;
-      if (finalCostMinor != null) {
+      // Fitting must not overwrite the date the work was received from the lab.
+      final rec = status == 'received' ? (receivedAt ?? DateTime.now()).toUtc().toIso8601String() : null;
+      final keepReceived = status == 'fitted';
+      if (keepReceived) {
+        database.execute('UPDATE dental_lab_orders SET status=?,received_at=COALESCE(received_at,?) WHERE id=?', [status, (receivedAt ?? DateTime.now()).toUtc().toIso8601String(), id]);
+        if (finalCostMinor != null) database.execute('UPDATE dental_lab_orders SET cost_minor=? WHERE id=?', [finalCostMinor, id]);
+      } else if (finalCostMinor != null) {
         database.execute('UPDATE dental_lab_orders SET status=?,received_at=?,cost_minor=? WHERE id=?', [status, rec, finalCostMinor, id]);
       } else {
         database.execute('UPDATE dental_lab_orders SET status=?,received_at=? WHERE id=?', [status, rec, id]);

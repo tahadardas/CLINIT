@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class BillingPage extends StatefulWidget {
   const BillingPage({super.key});
@@ -47,7 +48,7 @@ class _BillingPageState extends State<BillingPage> {
         Row(
           children: [
             SizedBox(
-              width: 280,
+              width: fieldWidth(context, 280),
               child: SmartTextField(
                 controller: _search,
                 label: 'بحث برقم الفاتورة أو اسم المريض',
@@ -56,7 +57,7 @@ class _BillingPageState extends State<BillingPage> {
             ),
             const SizedBox(width: 16),
             SizedBox(
-              width: 160,
+              width: fieldWidth(context, 160),
               child: SmartSelect<String>(
                 label: 'الحالة',
                 value: _statusFilter.isEmpty ? null : _statusFilter,
@@ -164,7 +165,7 @@ class _InvoiceFormDialogState extends State<_InvoiceFormDialog> {
     return AlertDialog(
       title: const Text('فاتورة جديدة'),
       content: SizedBox(
-        width: 640,
+        width: dialogWidth(context, max: 640),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -264,9 +265,9 @@ class _InvoiceFormDialogState extends State<_InvoiceFormDialog> {
           const SizedBox(width: 8),
           Expanded(flex: 3, child: SmartTextField(controller: line.description, label: 'الوصف', required: true)),
           const SizedBox(width: 8),
-          SizedBox(width: 60, child: SmartTextField(controller: line.qty, label: 'العدد')),
+          SizedBox(width: fieldWidth(context, 60), child: SmartTextField(controller: line.qty, label: 'العدد')),
           const SizedBox(width: 8),
-          SizedBox(width: 90, child: SmartTextField(controller: line.price, label: 'السعر (${store.currency})')),
+          SizedBox(width: fieldWidth(context, 90), child: SmartTextField(controller: line.price, label: 'السعر (${store.currency})')),
           if (_lines.length > 1)
             IconButton(
               icon: const Icon(Icons.remove_circle_outline, size: 20),
@@ -312,7 +313,7 @@ class _InvoiceDetailDialogState extends State<_InvoiceDetailDialog> {
     return AlertDialog(
       title: Text('فاتورة ${inv.no} — ${inv.patientName}'),
       content: SizedBox(
-        width: 600,
+        width: dialogWidth(context, max: 600),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -427,7 +428,7 @@ class _CollectDialogState extends State<_CollectDialog> {
     return AlertDialog(
       title: const Text('تحصيل دفعة'),
       content: SizedBox(
-        width: 320,
+        width: dialogWidth(context, max: 320),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

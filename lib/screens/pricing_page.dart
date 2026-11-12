@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class PricingPage extends StatefulWidget {
   const PricingPage({super.key});
@@ -58,7 +59,7 @@ class _PricingPageState extends State<PricingPage> {
         Row(
           children: [
             SizedBox(
-              width: 320,
+              width: fieldWidth(context, 320),
               child: SmartTextField(
                 controller: _search,
                 label: 'بحث في الخدمات والتسعير',
@@ -68,7 +69,7 @@ class _PricingPageState extends State<PricingPage> {
             ),
             const SizedBox(width: 16),
             SizedBox(
-              width: 180,
+              width: fieldWidth(context, 180),
               child: SmartSelect<String>(
                 label: 'التخصص',
                 value: _specialty.isEmpty ? null : _specialty,
@@ -136,7 +137,7 @@ class _PricingPageState extends State<PricingPage> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text('تعديل سعر: ${item.name}'),
           content: SizedBox(
-            width: 400,
+            width: dialogWidth(context, max: 400),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -202,7 +203,7 @@ class _PricingPageState extends State<PricingPage> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('إضافة خدمة / معالجة جديدة للائحة'),
           content: SizedBox(
-            width: 420,
+            width: dialogWidth(context, max: 420),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class EncountersPage extends StatefulWidget {
   const EncountersPage({super.key});
@@ -49,7 +50,7 @@ class _EncountersPageState extends State<EncountersPage> {
         ),
         const SizedBox(height: 16),
         SizedBox(
-          width: 320,
+          width: fieldWidth(context, 320),
           child: SmartTextField(
             controller: _search,
             label: 'بحث باسم المريض أو سبب المراجعة',
@@ -154,7 +155,7 @@ class _EncounterFormDialogState extends State<EncounterFormDialog> {
     return AlertDialog(
       title: const Text('زيارة سريرية جديدة'),
       content: SizedBox(
-        width: 600,
+        width: dialogWidth(context, max: 600),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -282,7 +283,7 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
     return AlertDialog(
       title: Text('زيارة ${e.patientName}'),
       content: SizedBox(
-        width: 620,
+        width: dialogWidth(context, max: 620),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

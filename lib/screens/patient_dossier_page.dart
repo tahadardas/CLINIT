@@ -9,25 +9,49 @@ import '../app.dart';
 import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
+import '../ui/adaptive.dart';
+import '../ui/patient_context.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'dental_page.dart';
 import 'encounters_page.dart';
+import 'patient_lab_tab.dart';
 import 'patients_page.dart';
+import 'schedule_page.dart';
+import '../ui/adaptive.dart';
 
 /// Patient dossier: a fixed identity header with priority alerts, then tabs that
 /// only exist when the role may read them (docs/07 §4-ج).
-class PatientDossierPage extends StatefulWidget {
-  const PatientDossierPage({super.key, required this.patientId});
+class PatientWorkspace extends StatefulWidget {
+  const PatientWorkspace({super.key, required this.patientId, this.initialTab});
 
   final String patientId;
 
+  /// Optional tab label to open first (e.g. 'مخطط الأسنان' from the waiting room).
+  final String? initialTab;
+
   @override
-  State<PatientDossierPage> createState() => _PatientDossierPageState();
+  State<PatientWorkspace> createState() => _PatientWorkspaceState();
 }
 
-class _PatientDossierPageState extends State<PatientDossierPage> with SingleTickerProviderStateMixin {
+/// Historical name, kept so existing routes and tests keep working.
+typedef PatientDossierPage = PatientWorkspace;
+
+class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerProviderStateMixin {
   TabController? _tabs;
   int _tab = 0;
+  late final PatientContext _patientContext = PatientContext(widget.patientId);
+  bool _initialTabApplied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Publish the patient to the shell (header chip, other routes) after the first
+    // frame: notifying listeners while the tree is building is not allowed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppScope.read(context).setActivePatient(widget.patientId);
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -37,6 +61,11 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
       _tabs?.removeListener(_onTab);
       _tabs?.dispose();
       _tab = _tab.clamp(0, labels.length - 1);
+      if (!_initialTabApplied && widget.initialTab != null) {
+        final i = labels.indexOf(widget.initialTab!);
+        if (i >= 0) _tab = i;
+      }
+      _initialTabApplied = true;
       _tabs = TabController(length: labels.length, initialIndex: _tab, vsync: this)..addListener(_onTab);
     }
   }
@@ -49,7 +78,22 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
   void dispose() {
     _tabs?.removeListener(_onTab);
     _tabs?.dispose();
+    _patientContext.dispose();
     super.dispose();
+  }
+
+  Future<void> _newAppointment(Patient p) async {
+    // The patient is fixed: the booking form never asks for it. Doctor/chair conflict
+    // checks stay in ClinicStore.addAppointment.
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AppointmentFormDialog(day: DateTime.now(), initialPatient: p),
+    );
+    if (created == true && mounted) {
+      setState(() {});
+      if (_tabsFor(AppScope.read(context).store).contains('المواعيد')) _goToTab('المواعيد');
+    }
   }
 
   Future<void> _edit(Patient p) async {
@@ -95,14 +139,21 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
     _tabs?.index = i;
   }
 
+  bool _dentalEnabled(ClinicStore store) {
+    final active = store.activeSpecialty;
+    return store.can('dental', 'view') && (active == 'all' || active == 'multi' || active == 'dental');
+  }
+
   List<String> _tabsFor(ClinicStore store) => [
         'الملخص',
-        if (store.can('encounters', 'view')) 'التاريخ الطبي',
-        if (store.can('encounters', 'view')) 'الزيارات',
-        if (store.can('encounters', 'view')) 'النماذج الطبية',
-        if (store.can('patients', 'view')) 'المرفقات والأشعة',
+        if (_dentalEnabled(store)) 'مخطط الأسنان',
         if (store.can('appointments', 'view')) 'المواعيد',
+        if (_dentalEnabled(store)) 'المخبر',
+        if (store.can('patients', 'view')) 'المرفقات والأشعة',
+        if (store.can('encounters', 'view')) 'الزيارات',
         if (store.can('billing', 'view')) 'المالية',
+        if (store.can('encounters', 'view')) 'التاريخ الطبي',
+        if (store.can('encounters', 'view')) 'النماذج الطبية',
       ];
 
   int _indexOf(String label) {
@@ -123,21 +174,33 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
     }
     final tabs = _tabsFor(store);
     final t = context.tokens;
-    return Scaffold(
+    final current = tabs[_tab.clamp(0, tabs.length - 1)];
+    return PatientContextScope(
+      context: _patientContext,
+      child: Scaffold(
       appBar: AppBar(
-        title: Text(p.name),
+        title: Text(p.name, overflow: TextOverflow.ellipsis),
         actions: [
-          if (store.can('encounters', 'create'))
-            TextButton.icon(onPressed: () => _newEncounter(p), icon: const Icon(Icons.note_add_outlined), label: const Text('زيارة')),
-          if (store.can('patients', 'edit')) ...[
-            TextButton.icon(onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined), label: const Text('تعديل')),
-            TextButton.icon(
-              onPressed: () => _toggleArchive(p),
-              icon: Icon(p.active ? Icons.archive_outlined : Icons.unarchive_outlined),
-              label: Text(p.active ? 'أرشفة' : 'استعادة'),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: AdaptiveActions(
+              breakpoint: 900,
+              actions: [
+                if (store.can('appointments', 'create'))
+                  AdaptiveAction(label: 'موعد جديد', icon: Icons.event_available_outlined, primary: true, onPressed: () => _newAppointment(p)),
+                if (store.can('encounters', 'create'))
+                  AdaptiveAction(label: 'زيارة', icon: Icons.note_add_outlined, onPressed: () => _newEncounter(p)),
+                if (store.can('patients', 'edit')) ...[
+                  AdaptiveAction(label: 'تعديل', icon: Icons.edit_outlined, onPressed: () => _edit(p)),
+                  AdaptiveAction(
+                    label: p.active ? 'أرشفة' : 'استعادة',
+                    icon: p.active ? Icons.archive_outlined : Icons.unarchive_outlined,
+                    onPressed: () => _toggleArchive(p),
+                  ),
+                ],
+              ],
             ),
-          ],
-          const SizedBox(width: 8),
+          ),
         ],
       ),
       body: Column(
@@ -193,13 +256,18 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
           Expanded(
             child: ColoredBox(
               color: t.canvas,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                children: [_tabBody(store, p, tabs[_tab.clamp(0, tabs.length - 1)])],
-              ),
+              // The dental chart scrolls itself (it is a ListView); every other tab is
+              // a plain column inside a shared scroll view.
+              child: current == 'مخطط الأسنان'
+                  ? DentalPage(patient: p, embedded: true)
+                  : ListView(
+                      padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
+                      children: [_tabBody(store, p, current)],
+                    ),
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -209,7 +277,8 @@ class _PatientDossierPageState extends State<PatientDossierPage> with SingleTick
         'الزيارات' => _EncountersTab(patient: p),
         'النماذج الطبية' => PatientFormsTab(patientId: p.id, patientName: p.name),
         'المرفقات والأشعة' => _AttachmentsTab(patient: p),
-        'المواعيد' => _AppointmentsTab(patient: p),
+        'المخبر' => PatientLabTab(patient: p),
+        'المواعيد' => _AppointmentsTab(patient: p, onNew: store.can('appointments', 'create') ? () => _newAppointment(p) : null),
         'المالية' => _FinanceTab(patient: p),
         _ => _SummaryTab(patient: p),
       };
@@ -229,7 +298,7 @@ class _SummaryTab extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 150, child: Text(label, style: TextStyle(color: context.tokens.inkMuted))),
+              SizedBox(width: fieldWidth(context, 150), child: Text(label, style: TextStyle(color: context.tokens.inkMuted))),
               Expanded(child: ltr ? LtrText(value.isEmpty ? '—' : value) : Text(value.isEmpty ? '—' : value)),
             ],
           ),
@@ -585,9 +654,10 @@ class _EncountersTab extends StatelessWidget {
 }
 
 class _AppointmentsTab extends StatelessWidget {
-  const _AppointmentsTab({required this.patient});
+  const _AppointmentsTab({required this.patient, this.onNew});
 
   final Patient patient;
+  final VoidCallback? onNew;
 
   @override
   Widget build(BuildContext context) {
@@ -596,6 +666,10 @@ class _AppointmentsTab extends StatelessWidget {
     return SectionCard(
       title: 'المواعيد',
       subtitle: '${rows.length} موعد',
+      actions: [
+        if (onNew != null)
+          FilledButton.icon(onPressed: onNew, icon: const Icon(Icons.add), label: const Text('موعد جديد')),
+      ],
       child: rows.isEmpty
           ? const EmptyState(message: 'لا مواعيد لهذا المريض', icon: Icons.event_busy_outlined)
           : Column(
@@ -758,7 +832,7 @@ class _AddHistoryDialogState extends State<_AddHistoryDialog> {
     return AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: 440,
+        width: dialogWidth(context, max: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

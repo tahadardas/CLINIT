@@ -6,6 +6,8 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'patient_dossier_page.dart';
+import '../ui/adaptive.dart';
 
 class QueuePage extends StatefulWidget {
   const QueuePage({super.key});
@@ -144,15 +146,30 @@ class _QueuePageState extends State<QueuePage> {
                       '$doctor · $chair${arrivedAt != null ? ' · وصل ${DateFmt.time(arrivedAt)}' : ''}',
                       style: TextStyle(color: t.inkMuted, fontSize: 12),
                     ),
+                    if (urgency != 'normal' || status == 'called')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (urgency != 'normal')
+                              StatusChip(urgency == 'urgent' ? 'عاجل' : 'أولوية', tone: StatusTone.warning, compact: true),
+                            if (status == 'called') const StatusChip('تمت المناداة', tone: StatusTone.info, compact: true),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
-              if (urgency != 'normal')
-                StatusChip(urgency == 'urgent' ? 'عاجل' : 'أولوية', tone: StatusTone.warning, compact: true),
-              if (status == 'called') ...[
-                const SizedBox(width: 6),
-                const StatusChip('تمت المناداة', tone: StatusTone.info, compact: true),
-              ],
+              if (appointment != null && store.can('patients', 'view'))
+                IconButton(
+                  tooltip: 'فتح ملف المريض',
+                  icon: const Icon(Icons.folder_open_outlined, size: 22),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: appointment.patientId)),
+                  ),
+                ),
               if (canEdit && next.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 PopupMenuButton<String>(
@@ -196,7 +213,7 @@ class _CheckInDialogState extends State<_CheckInDialog> {
     return AlertDialog(
       title: const Text('تسجيل وصول مريض وتصنيف الأولوية'),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, max: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

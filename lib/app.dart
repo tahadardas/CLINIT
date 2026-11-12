@@ -153,9 +153,14 @@ class ClinicApp extends StatelessWidget {
           theme: ClinicTheme.light(),
           darkTheme: ClinicTheme.dark(),
           themeMode: controller.themeMode,
-          builder: (context, child) => Directionality(
-            textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+          // Large system font sizes are honoured up to 1.6x; beyond that dense clinical
+          // forms cannot stay usable on a 360dp phone.
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.6,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
           home: const RootGate(),
         ),

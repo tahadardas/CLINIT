@@ -9,6 +9,7 @@ import '../services/lan_discovery.dart';
 import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 /// First run: either provision a brand new encrypted clinic, or join an existing
 /// one by owner-approved pairing. Nothing here writes patient data.
@@ -280,7 +281,7 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
               child: FilledButton.icon(
                 onPressed: _busy ? null : _submit,
                 icon: _busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.lock_outline),
                 label: Text(_busy ? 'جارٍ إنشاء العيادة المشفرة…' : 'إنشاء العيادة وتشفيرها'),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -487,7 +488,7 @@ class _JoinClinicFormState extends State<_JoinClinicForm> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('تحقق من بصمة الجهاز'),
         content: SizedBox(
-          width: 460,
+          width: dialogWidth(context, max: 460),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -560,7 +561,7 @@ class _JoinClinicFormState extends State<_JoinClinicForm> {
             OutlinedButton.icon(
               onPressed: _browsing || _busy ? null : _browse,
               icon: _browsing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(width: fieldWidth(context, 16), height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.wifi_find_outlined),
               label: Text(_browsing ? 'جارٍ البحث…' : 'ابحث في الشبكة'),
             ),
@@ -672,7 +673,7 @@ class _JoinClinicFormState extends State<_JoinClinicForm> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 120, child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.inkMuted))),
+            SizedBox(width: fieldWidth(context, 120), child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.tokens.inkMuted))),
             Expanded(child: mono ? LtrText(value, selectable: true) : Text(value)),
           ],
         ),
@@ -796,7 +797,7 @@ class _LoginPageState extends State<LoginPage> {
                         FilledButton.icon(
                           onPressed: _busy || candidates.isEmpty ? null : _submit,
                           icon: _busy
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Icon(Icons.login),
                           label: Text(_busy ? 'جارٍ التحقق…' : 'دخول'),
                           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),

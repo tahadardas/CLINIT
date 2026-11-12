@@ -5,6 +5,7 @@ import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
+import '../ui/adaptive.dart';
 
 class ExpensesPage extends StatefulWidget {
   const ExpensesPage({super.key});
@@ -108,7 +109,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
         Row(
           children: [
             SizedBox(
-              width: 320,
+              width: fieldWidth(context, 320),
               child: SmartTextField(
                 controller: _search,
                 label: 'بحث في المصاريف والمشتريات',
@@ -118,7 +119,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
             ),
             const SizedBox(width: 16),
             SizedBox(
-              width: 220,
+              width: fieldWidth(context, 220),
               child: SmartSelect<String>(
                 label: 'التصنيف',
                 value: _categoryFilter.isEmpty ? null : _categoryFilter,
@@ -208,7 +209,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('تسجيل مصروف أو فاتورة شراء جديدة'),
           content: SizedBox(
-            width: 480,
+            width: dialogWidth(context, max: 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

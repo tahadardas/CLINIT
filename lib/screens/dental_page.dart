@@ -5,10 +5,18 @@ import '../clinical/anatomical_odontogram.dart';
 import '../domain/models.dart';
 import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
+import '../ui/adaptive.dart';
+import '../ui/patient_context.dart';
 import '../ui/widgets.dart';
 
 class DentalPage extends StatefulWidget {
-  const DentalPage({super.key});
+  /// [patient] pins the chart to one patient (used inside the patient workspace, where
+  /// the patient is already known and must never be asked for again). [embedded] hides
+  /// the back-to-list control and the page-level padding.
+  const DentalPage({super.key, this.patient, this.embedded = false});
+
+  final Patient? patient;
+  final bool embedded;
 
   @override
   State<DentalPage> createState() => _DentalPageState();
@@ -17,7 +25,16 @@ class DentalPage extends StatefulWidget {
 class _DentalPageState extends State<DentalPage> {
   final _search = TextEditingController();
   Patient? _patient;
-  int? _selectedTooth;
+  int? _localTooth;
+  PatientContext? _ctx;
+
+  /// Selected tooth lives in the shared PatientContext when there is one, so the
+  /// dental chart, procedures and lab tabs agree on it.
+  int? get _selectedTooth => _ctx != null ? _ctx!.selectedTooth : _localTooth;
+  set _selectedTooth(int? value) {
+    _localTooth = value;
+    _ctx?.selectTooth(value);
+  }
   final Map<int, Set<String>> _sessionTreatments = {};
   final List<DentalTreatmentRecord> _sessionRecords = [];
 
@@ -31,7 +48,10 @@ class _DentalPageState extends State<DentalPage> {
   Widget build(BuildContext context) {
     final controller = AppScope.of(context);
     final store = controller.store;
-    if (_patient == null && controller.activePatient != null) {
+    _ctx = PatientContextScope.maybeOf(context);
+    if (widget.patient != null) {
+      _patient = widget.patient;
+    } else if (_patient == null && controller.activePatient != null) {
       _patient = controller.activePatient;
     }
 
@@ -49,7 +69,7 @@ class _DentalPageState extends State<DentalPage> {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            width: 380,
+            width: fieldWidth(context, 380),
             child: SmartTextField(
               controller: _search,
               label: 'بحث عن مريض لفتح المخطط',
@@ -118,54 +138,56 @@ class _DentalPageState extends State<DentalPage> {
     final totalRemaining = invoices.fold<int>(0, (s, i) => s + i.remainingMinor);
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: widget.embedded ? const EdgeInsets.fromLTRB(12, 12, 12, 24) : const EdgeInsets.all(24),
       children: [
         // 1. Patient Profile Header
         Row(
           children: [
-            IconButton(
-              icon: const Icon(Icons.arrow_forward),
-              tooltip: 'العودة لقائمة المرضى',
-              onPressed: () => setState(() {
-                _patient = null;
-                _selectedTooth = null;
-              }),
-            ),
-            const SizedBox(width: 8),
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: const Color(0xFF164E63),
-              child: Text(
-                _patient!.name.characters.firstOrNull ?? 'م',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            if (!widget.embedded) ...[
+              IconButton(
+                icon: const Icon(Icons.arrow_forward),
+                tooltip: 'العودة لقائمة المرضى',
+                onPressed: () => setState(() {
+                  _patient = null;
+                  _selectedTooth = null;
+                }),
               ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 8),
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: const Color(0xFF164E63),
+                child: Text(
+                  _patient!.name.characters.firstOrNull ?? 'م',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('مخطط الأسنان — ${_patient!.name}', style: Theme.of(context).textTheme.titleLarge),
                   Text(
-                    '${_patient!.phone.isEmpty ? 'بلا هاتف' : _patient!.phone} · ${_patient!.sex == 'male' ? 'ذكر' : 'أنثى'} · الرقم الطبي: ${_patient!.mrn.isEmpty ? 'قيد التوليد' : _patient!.mrn}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    widget.embedded ? 'مخطط الأسنان' : 'مخطط الأسنان — ${_patient!.name}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  if (!widget.embedded)
+                    Text(
+                      '${_patient!.phone.isEmpty ? 'بلا هاتف' : _patient!.phone} · ${_patient!.sex == 'male' ? 'ذكر' : 'أنثى'} · الرقم الطبي: ${_patient!.mrn.isEmpty ? 'قيد التوليد' : _patient!.mrn}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
                 ],
               ),
             ),
-            if (store.can('billing', 'create'))
-              FilledButton.tonalIcon(
-                onPressed: () => _collectPayment(context, store),
-                icon: const Icon(Icons.point_of_sale, size: 18),
-                label: const Text('قبض دفعة 💳'),
-              ),
-            const SizedBox(width: 8),
-            if (store.can('dental', 'edit'))
-              FilledButton.icon(
-                onPressed: () => _addProcedure(context, store),
-                icon: const Icon(Icons.add),
-                label: const Text('إجراء جديد'),
-              ),
+            AdaptiveActions(
+              actions: [
+                if (store.can('dental', 'edit'))
+                  AdaptiveAction(label: 'إجراء جديد', icon: Icons.add, primary: true, onPressed: () => _addProcedure(context, store)),
+                if (store.can('billing', 'create'))
+                  AdaptiveAction(label: 'قبض دفعة', icon: Icons.point_of_sale, onPressed: () => _collectPayment(context, store)),
+              ],
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -810,7 +832,7 @@ class _ToothDialogState extends State<_ToothDialog> {
           ],
         ),
         content: SizedBox(
-          width: 540,
+          width: dialogWidth(context, max: 540),
           height: 560,
           child: Column(
             children: [
@@ -1290,7 +1312,7 @@ class _ToothDialogState extends State<_ToothDialog> {
                       ),
                       const SizedBox(width: 8),
                       SizedBox(
-                        width: 120,
+                        width: fieldWidth(context, 120),
                         child: SmartTextField(controller: _shade, label: 'اللون (Shade)'),
                       ),
                     ],
@@ -1752,7 +1774,7 @@ class _FindingFormDialogState extends State<_FindingFormDialog> {
     return AlertDialog(
       title: Text('كشف جديد — السن ${widget.tooth}'),
       content: SizedBox(
-        width: 400,
+        width: dialogWidth(context, max: 400),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1847,7 +1869,7 @@ class _ProcedureFormDialogState extends State<_ProcedureFormDialog> {
     return AlertDialog(
       title: const Text('إجراء علاجي جديد'),
       content: SizedBox(
-        width: 480,
+        width: dialogWidth(context, max: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2027,7 +2049,7 @@ class _CollectDentalPaymentDialogState extends State<_CollectDentalPaymentDialog
         ],
       ),
       content: SizedBox(
-        width: 440,
+        width: dialogWidth(context, max: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
