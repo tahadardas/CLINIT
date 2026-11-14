@@ -209,7 +209,7 @@ class _SyncPanelState extends State<_SyncPanel> {
         FilledButton.icon(
           onPressed: _busy || !store.syncEnabled ? null : _syncNow,
           icon: _busy
-              ? const SizedBox(width: fieldWidth(context, 16), height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.sync),
           label: const Text('مزامنة الآن'),
         ),

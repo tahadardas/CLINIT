@@ -5,6 +5,7 @@ import 'package:clinit/ui/adaptive.dart';
 import 'package:clinit/ui/patient_context.dart';
 import 'package:clinit/ui/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';

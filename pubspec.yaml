@@ -1,4 +1,4 @@
-name: clinit
+﻿name: clinit
 version: 0.1.0+1
 description: CLINIT Flutter Windows and Android local-first clinic management migration.
 publish_to: none
@@ -18,7 +18,7 @@ dependencies:
   cryptography: ^2.9.0
   crypto: ^3.0.6
   uuid: ^4.5.1
-  file_picker: ^10.3.0 # MIT; Android Storage Access Framework + Windows native dialog
+  file_picker: ^13.3.3 # MIT; Android Storage Access Framework + Windows native dialog
   image_picker: ^1.1.2 # BSD-3; Android gallery (photo picker) and camera
 
 dependency_overrides:

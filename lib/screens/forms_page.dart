@@ -234,6 +234,40 @@ class _PatientPickerDialogState extends State<_PatientPickerDialog> {
                 onChanged: (v) => setState(() => _search = v),
               ),
               const SizedBox(height: 8),
+              if (_search.isEmpty && AppScope.of(context).activePatient != null) ...[
+                Builder(builder: (ctx) {
+                  final ap = AppScope.of(ctx).activePatient!;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: tokens.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: tokens.primary.withValues(alpha: 0.3)),
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      leading: CircleAvatar(
+                        backgroundColor: tokens.primary,
+                        foregroundColor: Colors.white,
+                        child: const Icon(Icons.star, size: 16),
+                      ),
+                      title: Text('${ap.name} (المريض المحدد حالياً)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      subtitle: Text(ap.mrn.isNotEmpty ? 'MRN: ${ap.mrn}' : ap.phone, style: const TextStyle(fontSize: 11)),
+                      trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => FormFillerPage(def: widget.def, patient: ap),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                }),
+                const Divider(height: 8),
+              ],
               Expanded(
                 child: patients.isEmpty
                     ? const Center(child: Text('لا نتائج'))
@@ -411,7 +445,7 @@ class _FormFillerPageState extends State<FormFillerPage> {
                               child: ElevatedButton.icon(
                                 onPressed: _saving ? null : () => _save(sign: true),
                                 icon: _saving
-                                    ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                                     : const Icon(Icons.verified_outlined),
                                 label: const Text('توقيع وإغلاق'),
                                 style: ElevatedButton.styleFrom(

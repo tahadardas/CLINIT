@@ -182,7 +182,7 @@ class _CreateUserDialogState extends State<_CreateUserDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('إنشاء'),
+          child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('إنشاء'),
         ),
       ],
     );

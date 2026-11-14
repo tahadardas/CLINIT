@@ -114,18 +114,13 @@ class AttachmentImporter {
       case AttachmentSource.files:
         // FileType.any on purpose: Android has no MIME type for .dcm, so a custom
         // extension filter would hide DICOM files. Content is validated by sniffing.
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.any,
-          allowMultiple: false,
-          withData: false,
-          withReadStream: true,
-        );
-        if (result == null || result.files.isEmpty) return null;
-        final f = result.files.single;
-        _checkSize(f.size);
-        final stream = f.readStream;
-        if (stream == null) throw const AttachmentImportException('تعذر قراءة الملف المحدد.');
-        return _finish(f.name, await _collect(stream, f.size));
+        // file_picker 13: the platform returns a handle (SAF content URI on Android);
+        // we stream its bytes instead of touching a path.
+        final f = await FilePicker.pickFile(type: FileType.any);
+        if (f == null) return null;
+        final size = await f.length() ?? 0;
+        _checkSize(size);
+        return _finish(f.name, await _collect(f.readAsByteStream(), size));
     }
   }
 

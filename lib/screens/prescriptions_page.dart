@@ -6,6 +6,7 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
 import '../ui/adaptive.dart';
+import '../ui/printable_documents.dart';
 
 class PrescriptionsPage extends StatefulWidget {
   const PrescriptionsPage({super.key});
@@ -96,10 +97,19 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
                       ),
                       GridColumn(
                         label: '',
-                        flex: 2,
+                        flex: 3,
                         cell: (ctx, r) => Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              icon: const Icon(Icons.print_outlined, size: 18),
+                              tooltip: 'طباعة الوصفة',
+                              onPressed: () {
+                                final items = store.prescriptionItems(r['id'] as String);
+                                final p = store.patientById(r['patient_id'] as String? ?? '');
+                                showPrintablePrescriptionDialog(ctx, store: store, prescription: r, items: items, patient: p);
+                              },
+                            ),
                             IconButton(
                               icon: const Icon(Icons.visibility_outlined, size: 18),
                               tooltip: 'عرض الأدوية',
@@ -166,10 +176,18 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
                       ),
                       GridColumn(
                         label: '',
-                        flex: 2,
+                        flex: 3,
                         cell: (ctx, r) => Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            IconButton(
+                              icon: const Icon(Icons.print_outlined, size: 18),
+                              tooltip: 'طباعة الإحالة',
+                              onPressed: () {
+                                final p = store.patientById(r.patientId);
+                                showPrintableReferralDialog(ctx, store: store, referral: r, patient: p);
+                              },
+                            ),
                             IconButton(
                               icon: const Icon(Icons.visibility_outlined, size: 18),
                               tooltip: 'عرض تفاصيل الإحالة',
@@ -193,9 +211,10 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   }
 
   Future<void> _createReferral(BuildContext context) async {
+    final activePatient = AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => const _ReferralFormDialog(),
+      builder: (_) => _ReferralFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -218,6 +237,7 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   }
 
   Future<void> _viewReferral(BuildContext context, ClinicalReferral ref) async {
+    final store = AppScope.of(context).store;
     await showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
@@ -255,15 +275,26 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              final p = store.patientById(ref.patientId);
+              showPrintableReferralDialog(context, store: store, referral: ref, patient: p);
+            },
+            icon: const Icon(Icons.print, size: 16),
+            label: const Text('طباعة تقرير الإحالة'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+          ),
         ],
       ),
     );
   }
 
   Future<void> _create(BuildContext context) async {
+    final activePatient = AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => const _PrescriptionFormDialog(),
+      builder: (_) => _PrescriptionFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -298,7 +329,19 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
                   ),
                 ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق'))],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              final p = store.patientById(rx['patient_id'] as String? ?? '');
+              showPrintablePrescriptionDialog(context, store: store, prescription: rx, items: items, patient: p);
+            },
+            icon: const Icon(Icons.print, size: 16),
+            label: const Text('طباعة الوصفة'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+          ),
+        ],
       ),
     );
   }
@@ -322,7 +365,9 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
 }
 
 class _PrescriptionFormDialog extends StatefulWidget {
-  const _PrescriptionFormDialog();
+  const _PrescriptionFormDialog({this.initialPatient});
+
+  final Patient? initialPatient;
 
   @override
   State<_PrescriptionFormDialog> createState() => _PrescriptionFormDialogState();
@@ -334,6 +379,15 @@ class _PrescriptionFormDialogState extends State<_PrescriptionFormDialog> {
   Patient? _patient;
   String? _error;
   final _items = <_MedItem>[_MedItem()];
+
+  @override
+  void initState() {
+    super.initState();
+    _patient = widget.initialPatient;
+    if (_patient != null) {
+      _patientSearch.text = _patient!.name;
+    }
+  }
 
   @override
   void dispose() {
@@ -499,7 +553,9 @@ class _MedItem {
 }
 
 class _ReferralFormDialog extends StatefulWidget {
-  const _ReferralFormDialog();
+  const _ReferralFormDialog({this.initialPatient});
+
+  final Patient? initialPatient;
 
   @override
   State<_ReferralFormDialog> createState() => _ReferralFormDialogState();
@@ -513,6 +569,15 @@ class _ReferralFormDialogState extends State<_ReferralFormDialog> {
   final _notes = TextEditingController();
   Patient? _patient;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _patient = widget.initialPatient;
+    if (_patient != null) {
+      _search.text = _patient!.name;
+    }
+  }
 
   @override
   void dispose() {

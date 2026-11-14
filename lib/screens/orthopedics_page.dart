@@ -9,7 +9,10 @@ import '../storage/clinic_store.dart';
 /// Implements REQ-MOD-002, REQ-MOD-005, interactive skeletal diagram,
 /// and complete bone-level clinical dossier.
 class OrthopedicsPage extends StatefulWidget {
-  const OrthopedicsPage({super.key});
+  const OrthopedicsPage({super.key, this.patient, this.embedded = false});
+
+  final Patient? patient;
+  final bool embedded;
 
   @override
   State<OrthopedicsPage> createState() => _OrthopedicsPageState();
@@ -28,9 +31,14 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
     if (!_initialized) {
       _initialized = true;
       final store = AppScope.of(context).store;
-      final patients = store.patients();
-      if (patients.isNotEmpty && _selectedPatientId == null) {
-        _selectedPatientId = patients.first.id;
+      final active = widget.patient ?? AppScope.of(context).activePatient;
+      if (active != null) {
+        _selectedPatientId = active.id;
+      } else {
+        final patients = store.patients();
+        if (patients.isNotEmpty && _selectedPatientId == null) {
+          _selectedPatientId = patients.first.id;
+        }
       }
     }
   }
@@ -66,13 +74,15 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F8FA),
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(widget.embedded ? 8 : 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top Bar: Patient Selector & Specialty Header
-            _buildHeader(patients, patient),
-            const SizedBox(height: 16),
+            // Top Bar: Patient Selector & Specialty Header (only when not embedded)
+            if (!widget.embedded) ...[
+              _buildHeader(patients, patient),
+              const SizedBox(height: 16),
+            ],
 
             // Main Content Area: Skeletal View + Side Bone Explorer Panel
             Expanded(
@@ -319,6 +329,9 @@ Container(
                   _selectedPatientId = val;
                   _selectedBoneId = null;
                 });
+                if (val != null) {
+                  AppScope.read(context).setActivePatient(val);
+                }
               },
             ),
           ),

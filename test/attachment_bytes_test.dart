@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';

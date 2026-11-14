@@ -54,6 +54,13 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
                 ],
               ),
             ),
+            if (store.can('dental', 'create'))
+              FilledButton.icon(
+                onPressed: () => _createLabOrder(context, store),
+                icon: const Icon(Icons.add),
+                label: const Text('طلب مخبر جديد'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -210,6 +217,234 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
                 ),
         ),
       ],
+    );
+  }
+
+  Future<void> _createLabOrder(BuildContext context, ClinicStore store) async {
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _CreateDentalLabOrderDialog(),
+    );
+    if (created == true && mounted) {
+      setState(() {});
+      showSnack(this.context, 'تم تسجيل وإرسال طلب المخبر بنجاح');
+    }
+  }
+}
+
+class _CreateDentalLabOrderDialog extends StatefulWidget {
+  const _CreateDentalLabOrderDialog();
+
+  @override
+  State<_CreateDentalLabOrderDialog> createState() => _CreateDentalLabOrderDialogState();
+}
+
+class _CreateDentalLabOrderDialogState extends State<_CreateDentalLabOrderDialog> {
+  final _patientSearch = TextEditingController();
+  final _labName = TextEditingController();
+  final _workType = TextEditingController(text: 'تاج زركون');
+  final _shade = TextEditingController(text: 'A2');
+  final _cost = TextEditingController();
+  final _notes = TextEditingController();
+  Patient? _patient;
+  int _tooth = 11;
+  String? _error;
+
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      final active = AppScope.of(context).activePatient;
+      if (active != null) {
+        _patient = active;
+        _patientSearch.text = active.name;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _patientSearch.dispose();
+    _labName.dispose();
+    _workType.dispose();
+    _shade.dispose();
+    _cost.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(ClinicStore store) async {
+    if (_patient == null) {
+      setState(() => _error = 'يرجى اختيار المريض أولاً');
+      return;
+    }
+    if (_labName.text.trim().isEmpty) {
+      setState(() => _error = 'يرجى إدخال اسم المخبر');
+      return;
+    }
+    if (_workType.text.trim().isEmpty) {
+      setState(() => _error = 'يرجى تحديد نوع العمل (تاج، فينير، جسر...)');
+      return;
+    }
+
+    final costMinor = ((double.tryParse(_cost.text.trim()) ?? 0.0) * 100).round();
+
+    try {
+      store.addDentalLabOrder(
+        patientId: _patient!.id,
+        tooth: _tooth,
+        labName: _labName.text.trim(),
+        workType: _workType.text.trim(),
+        shade: _shade.text.trim(),
+        costMinor: costMinor,
+        notes: _notes.text.trim(),
+        expectedAt: DateTime.now().add(const Duration(days: 4)),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      setState(() => _error = describeError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final patients = store.patients(search: _patientSearch.text, limit: 10);
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.biotech_outlined, color: Color(0xFF164E63)),
+            SizedBox(width: 8),
+            Text('طلب وتكليف مخبر أسنان جديد'),
+          ],
+        ),
+        content: SizedBox(
+          width: dialogWidth(context, max: 560),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_patient != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F766E).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF0F766E).withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.person, color: Color(0xFF0F766E), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('المريض: ${_patient!.name} (${_patient!.mrn})', style: const TextStyle(fontWeight: FontWeight.bold))),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: 'تغيير المريض',
+                          onPressed: () => setState(() => _patient = null),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  SmartTextField(
+                    controller: _patientSearch,
+                    label: 'ابحث عن المريض',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  if (_patientSearch.text.isNotEmpty)
+                    ...patients.map((p) => ListTile(
+                          dense: true,
+                          title: Text(p.name),
+                          subtitle: Text(p.mrn.isNotEmpty ? 'MRN: ${p.mrn}' : p.phone),
+                          onTap: () => setState(() {
+                            _patient = p;
+                            _patientSearch.clear();
+                          }),
+                        )),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: SmartTextField(controller: _labName, label: 'اسم المخبر', required: true),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 1,
+                      child: SmartSelect<int>(
+                        label: 'رقم السن',
+                        value: _tooth,
+                        items: [
+                          const DropdownMenuItem(value: 0, child: Text('طقم كامل / عام')),
+                          ...DentalRules.permanent.map((t) => DropdownMenuItem(value: t, child: Text('$t'))),
+                        ],
+                        onChanged: (v) => setState(() => _tooth = v ?? 11),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SmartTextField(controller: _workType, label: 'نوع العمل التعويضي', required: true),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: ['تاج زركون', 'فينير إيماكس', 'جسر خزف', 'طقم جزئي', 'طقم كامل', 'دعامة زرعة'].map((preset) {
+                    return ActionChip(
+                      label: Text(preset, style: const TextStyle(fontSize: 11)),
+                      onPressed: () => setState(() => _workType.text = preset),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SmartTextField(controller: _shade, label: 'اللون / الدرجة (Shade)'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SmartTextField(controller: _cost, label: 'أجرة المخبر (${store.currency})'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: ['A1', 'A2', 'A3', 'A3.5', 'B1', 'BL1'].map((sh) {
+                    return ActionChip(
+                      label: Text(sh, style: const TextStyle(fontSize: 11)),
+                      onPressed: () => setState(() => _shade.text = sh),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                SmartTextField(controller: _notes, label: 'ملاحظات وتعليمات للمخبري', maxLines: 2),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton.icon(
+            onPressed: () => _submit(store),
+            icon: const Icon(Icons.send_outlined),
+            label: const Text('إرسال للمخبر وحفظ'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+          ),
+        ],
+      ),
     );
   }
 }

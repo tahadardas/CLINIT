@@ -6,6 +6,7 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
 import '../ui/adaptive.dart';
+import '../ui/printable_documents.dart';
 
 class BillingPage extends StatefulWidget {
   const BillingPage({super.key});
@@ -106,11 +107,25 @@ class _BillingPageState extends State<BillingPage> {
                     ),
                     GridColumn(
                       label: '',
-                      flex: 1,
-                      cell: (ctx, i) => IconButton(
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        tooltip: 'فتح',
-                        onPressed: () => _openInvoice(ctx, store, i),
+                      flex: 2,
+                      cell: (ctx, i) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.print_outlined, size: 18),
+                            tooltip: 'طباعة السند والفاتورة',
+                            onPressed: () {
+                              final lines = store.invoiceLines(i.id);
+                              final payments = store.payments(invoiceId: i.id);
+                              showPrintableInvoiceReceiptDialog(ctx, store: store, invoice: i, lines: lines, payments: payments);
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.open_in_new, size: 18),
+                            tooltip: 'فتح التفاصيل',
+                            onPressed: () => _openInvoice(ctx, store, i),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -121,9 +136,10 @@ class _BillingPageState extends State<BillingPage> {
   }
 
   Future<void> _createInvoice(BuildContext context) async {
+    final activePatient = AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => const _InvoiceFormDialog(),
+      builder: (_) => _InvoiceFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -138,7 +154,9 @@ class _BillingPageState extends State<BillingPage> {
 }
 
 class _InvoiceFormDialog extends StatefulWidget {
-  const _InvoiceFormDialog();
+  const _InvoiceFormDialog({this.initialPatient});
+
+  final Patient? initialPatient;
 
   @override
   State<_InvoiceFormDialog> createState() => _InvoiceFormDialogState();
@@ -150,6 +168,15 @@ class _InvoiceFormDialogState extends State<_InvoiceFormDialog> {
   Patient? _patient;
   String? _error;
   final _lines = <_LineEntry>[_LineEntry()];
+
+  @override
+  void initState() {
+    super.initState();
+    _patient = widget.initialPatient;
+    if (_patient != null) {
+      _patientSearch.text = _patient!.name;
+    }
+  }
 
   @override
   void dispose() {
@@ -363,6 +390,14 @@ class _InvoiceDetailDialogState extends State<_InvoiceDetailDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+        FilledButton.icon(
+          onPressed: () {
+            showPrintableInvoiceReceiptDialog(context, store: store, invoice: inv, lines: lines, payments: payments);
+          },
+          icon: const Icon(Icons.print, size: 16),
+          label: const Text('طباعة السند'),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF164E63)),
+        ),
         if (!inv.isPaid && !inv.isVoid && store.can('billing', 'collect'))
           FilledButton(
             onPressed: () => _collect(context, store, inv),

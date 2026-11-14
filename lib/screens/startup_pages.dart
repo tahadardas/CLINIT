@@ -281,7 +281,7 @@ class _CreateClinicFormState extends State<_CreateClinicForm> {
               child: FilledButton.icon(
                 onPressed: _busy ? null : _submit,
                 icon: _busy
-                    ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.lock_outline),
                 label: Text(_busy ? 'جارٍ إنشاء العيادة المشفرة…' : 'إنشاء العيادة وتشفيرها'),
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -561,7 +561,7 @@ class _JoinClinicFormState extends State<_JoinClinicForm> {
             OutlinedButton.icon(
               onPressed: _browsing || _busy ? null : _browse,
               icon: _browsing
-                  ? const SizedBox(width: fieldWidth(context, 16), height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.wifi_find_outlined),
               label: Text(_browsing ? 'جارٍ البحث…' : 'ابحث في الشبكة'),
             ),
@@ -797,7 +797,7 @@ class _LoginPageState extends State<LoginPage> {
                         FilledButton.icon(
                           onPressed: _busy || candidates.isEmpty ? null : _submit,
                           icon: _busy
-                              ? const SizedBox(width: fieldWidth(context, 18), height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Icon(Icons.login),
                           label: Text(_busy ? 'جارٍ التحقق…' : 'دخول'),
                           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),

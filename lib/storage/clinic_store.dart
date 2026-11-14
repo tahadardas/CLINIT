@@ -410,7 +410,7 @@ class ClinicStore extends ChangeNotifier {
     if (needsWrite) {
       final box = await AesGcm.with256bits().encrypt(bytes, secretKey: await _attachmentKey);
       final payload = <int>[...box.nonce, ...box.mac.bytes, ...box.cipherText];
-      final tmp = File('${target.path}.${newId}.tmp');
+      final tmp = File('${target.path}.$newId.tmp');
       await tmp.writeAsBytes(payload, flush: true);
       await tmp.rename(target.path);
     }

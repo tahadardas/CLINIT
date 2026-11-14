@@ -7,6 +7,7 @@ import '../storage/clinic_store.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import '../ui/adaptive.dart';
+import 'patient_dossier_page.dart';
 
 class SchedulePage extends StatefulWidget {
   const SchedulePage({super.key});
@@ -220,50 +221,104 @@ class _AppointmentTile extends StatelessWidget {
           onTap: canEdit && next.isNotEmpty ? () => _showActions(context, next) : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: fieldWidth(context, 90),
-                  child: LtrText('${DateFmt.time(a.start)}–${DateFmt.time(a.end)}', style: TextStyle(color: t.inkMuted, fontSize: 13)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(a.patientName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(
-                        '${a.doctorName.isEmpty ? 'بدون طبيب' : a.doctorName}${a.chair.isEmpty ? '' : ' · ${a.chair}'}',
-                        style: TextStyle(color: t.inkMuted, fontSize: 12),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 620;
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: fieldWidth(context, 85),
+                      child: LtrText('${DateFmt.time(a.start)}–${DateFmt.time(a.end)}', style: TextStyle(color: t.inkMuted, fontSize: 13)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            a.patientName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${a.doctorName.isEmpty ? 'بدون طبيب' : a.doctorName}${a.chair.isEmpty ? '' : ' · ${a.chair}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: t.inkMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (a.isPendingCommit) ...[
+                      const StatusChip('معلق', tone: StatusTone.pending, compact: true),
+                      const SizedBox(width: 4),
+                    ],
+                    StatusChip(a.statusLabel, tone: tone, compact: true),
+                    if (isWide) ...[
+                      if (a.status == 'scheduled' && canEdit) ...[
+                        const SizedBox(width: 4),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.login, size: 16, color: Color(0xFF0F766E)),
+                          label: const Text('تسجيل وصول', style: TextStyle(fontSize: 11, color: Color(0xFF0F766E))),
+                          onPressed: () => onTransition('arrived'),
+                        ),
+                      ],
+                      IconButton(
+                        tooltip: 'ملف المريض',
+                        icon: const Icon(Icons.folder_open_outlined, size: 18),
+                        onPressed: () {
+                          AppScope.read(context).setActivePatient(a.patientId);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: a.patientId)),
+                          );
+                        },
                       ),
                     ],
-                  ),
-                ),
-                if (a.isPendingCommit) ...[
-                  const StatusChip('معلق', tone: StatusTone.pending, compact: true),
-                  const SizedBox(width: 6),
-                ],
-                StatusChip(a.statusLabel, tone: tone, compact: true),
-                if (canEdit && next.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  PopupMenuButton<String>(
-                    tooltip: 'إجراءات',
-                    icon: const Icon(Icons.more_vert, size: 20),
-                    onSelected: (v) {
-                      if (v == '_reschedule') {
-                        onReschedule();
-                      } else {
-                        onTransition(v);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      ...next.map((s) => PopupMenuItem(value: s, child: Text(AppointmentRules.statuses[s] ?? s))),
-                      const PopupMenuDivider(),
-                      const PopupMenuItem(value: '_reschedule', child: Text('إعادة جدولة')),
+                    if (canEdit && next.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      PopupMenuButton<String>(
+                        tooltip: 'إجراءات',
+                        icon: const Icon(Icons.more_vert, size: 20),
+                        onSelected: (v) {
+                          if (v == '_reschedule') {
+                            onReschedule();
+                          } else if (v == '_dossier') {
+                            AppScope.read(context).setActivePatient(a.patientId);
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: a.patientId)),
+                            );
+                          } else {
+                            onTransition(v);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (!isWide) ...[
+                            const PopupMenuItem(
+                              value: '_dossier',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.folder_open, size: 18, color: Color(0xFF0F766E)),
+                                  SizedBox(width: 8),
+                                  Text('ملف المريض'),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuDivider(),
+                          ],
+                          ...next.map((s) => PopupMenuItem(value: s, child: Text(AppointmentRules.statuses[s] ?? s))),
+                          const PopupMenuDivider(),
+                          const PopupMenuItem(value: '_reschedule', child: Text('إعادة جدولة')),
+                        ],
+                      ),
                     ],
-                  ),
-                ],
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -278,6 +333,17 @@ class _AppointmentTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.folder_open_outlined, color: Color(0xFF0F766E)),
+              title: const Text('فتح ملف المريض'),
+              onTap: () {
+                Navigator.pop(context);
+                AppScope.read(context).setActivePatient(appointment.patientId);
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: appointment.patientId)),
+                );
+              },
+            ),
             for (final s in next)
               ListTile(
                 leading: const Icon(Icons.swap_horiz),
@@ -285,7 +351,7 @@ class _AppointmentTile extends StatelessWidget {
                 onTap: () { Navigator.pop(context); onTransition(s); },
               ),
             ListTile(
-              leading: const Icon(Icons.schedule),
+              leading: const Icon(Icons.edit_calendar),
               title: const Text('إعادة جدولة'),
               onTap: () { Navigator.pop(context); onReschedule(); },
             ),

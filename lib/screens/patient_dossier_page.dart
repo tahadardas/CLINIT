@@ -14,6 +14,7 @@ import '../ui/patient_context.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'dental_page.dart';
+import 'orthopedics_page.dart';
 import 'encounters_page.dart';
 import 'patient_lab_tab.dart';
 import 'patients_page.dart';
@@ -143,9 +144,15 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     return store.can('dental', 'view') && (active == 'all' || active == 'multi' || active == 'dental');
   }
 
+  bool _orthopedicsEnabled(ClinicStore store) {
+    final active = store.activeSpecialty;
+    return store.can('orthopedics', 'view') && (active == 'all' || active == 'multi' || active == 'orthopedics');
+  }
+
   List<String> _tabsFor(ClinicStore store) => [
         'الملخص',
         if (_dentalEnabled(store)) 'مخطط الأسنان',
+        if (_orthopedicsEnabled(store)) 'مخطط العظام',
         if (store.can('appointments', 'view')) 'المواعيد',
         if (_dentalEnabled(store)) 'المخبر',
         if (store.can('patients', 'view')) 'المرفقات والأشعة',
@@ -263,10 +270,12 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
               // a plain column inside a shared scroll view.
               child: current == 'مخطط الأسنان'
                   ? DentalPage(patient: p, embedded: true)
-                  : ListView(
-                      padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
-                      children: [_tabBody(store, p, current)],
-                    ),
+                  : current == 'مخطط العظام'
+                      ? OrthopedicsPage(patient: p, embedded: true)
+                      : ListView(
+                          padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
+                          children: [_tabBody(store, p, current)],
+                        ),
             ),
           ),
         ],

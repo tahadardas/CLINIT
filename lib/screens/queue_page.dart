@@ -162,13 +162,51 @@ class _QueuePageState extends State<QueuePage> {
                   ],
                 ),
               ),
+              if (status == 'waiting' && canEdit)
+                IconButton(
+                  tooltip: 'مناداة هذا المريض',
+                  icon: const Icon(Icons.campaign_outlined, color: Color(0xFF0F766E), size: 22),
+                  onPressed: () {
+                    try {
+                      store.database.execute(
+                        "UPDATE waiting_queue SET status='called',called_at=? WHERE appointment_id=?",
+                        [DateTime.now().toIso8601String(), appointmentId],
+                      );
+                      setState(() {});
+                      showSnack(context, 'تمت مناداة المريض $name 📢');
+                    } catch (e) {
+                      showSnack(context, describeError(e), error: true);
+                    }
+                  },
+                ),
+              if (status == 'called' && appointment != null && store.can('encounters', 'create')) ...[
+                const SizedBox(width: 6),
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    AppScope.read(context).setActivePatient(appointment.patientId);
+                    try {
+                      store.updateAppointmentStatus(appointmentId, 'in_progress');
+                    } catch (_) {}
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PatientWorkspace(patientId: appointment.patientId, initialTab: 'الزيارات'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.login, size: 16),
+                  label: const Text('دخول العيادة', style: TextStyle(fontSize: 12)),
+                ),
+              ],
               if (appointment != null && store.can('patients', 'view'))
                 IconButton(
                   tooltip: 'فتح ملف المريض',
                   icon: const Icon(Icons.folder_open_outlined, size: 22),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: appointment.patientId)),
-                  ),
+                  onPressed: () {
+                    AppScope.read(context).setActivePatient(appointment.patientId);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: appointment.patientId)),
+                    );
+                  },
                 ),
               if (canEdit && next.isNotEmpty) ...[
                 const SizedBox(width: 8),

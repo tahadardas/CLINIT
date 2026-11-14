@@ -6,6 +6,7 @@ import '../domain/rules.dart';
 import '../storage/clinic_store.dart';
 import '../ui/widgets.dart';
 import '../ui/adaptive.dart';
+import 'patient_dossier_page.dart';
 
 class EncountersPage extends StatefulWidget {
   const EncountersPage({super.key});
@@ -80,11 +81,26 @@ class _EncountersPageState extends State<EncountersPage> {
                     ),
                     GridColumn(
                       label: '',
-                      flex: 1,
-                      cell: (ctx, e) => IconButton(
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        tooltip: 'فتح',
-                        onPressed: () => _openDetail(ctx, store, e),
+                      flex: 2,
+                      cell: (ctx, e) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.folder_open_outlined, size: 18),
+                            tooltip: 'ملف المريض',
+                            onPressed: () {
+                              AppScope.read(ctx).setActivePatient(e.patientId);
+                              Navigator.of(ctx).push(
+                                MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: e.patientId)),
+                              );
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.open_in_new, size: 18),
+                            tooltip: 'فتح التفاصيل',
+                            onPressed: () => _openDetail(ctx, store, e),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -95,9 +111,10 @@ class _EncountersPageState extends State<EncountersPage> {
   }
 
   Future<void> _create(BuildContext context, ClinicStore store) async {
+    final activePatient = AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => const EncounterFormDialog(),
+      builder: (_) => EncounterFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -352,6 +369,17 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
             child: const Text('حفظ'),
           ),
         ] else ...[
+          IconButton(
+            icon: const Icon(Icons.folder_open_outlined),
+            tooltip: 'فتح ملف المريض الشامل',
+            onPressed: () {
+              Navigator.pop(context);
+              AppScope.read(context).setActivePatient(e.patientId);
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => PatientWorkspace(patientId: e.patientId)),
+              );
+            },
+          ),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
           if (canEdit)
             OutlinedButton(
