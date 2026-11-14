@@ -66,44 +66,98 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
         const SizedBox(height: 16),
 
         // Summary Cards
-        Row(
-          children: [
-            Expanded(
-              child: _LabMetricCard(
-                label: 'بالمخبر (قيد التصنيع)',
-                value: '$sentCount طلب',
-                icon: Icons.hourglass_top_outlined,
-                color: const Color(0xFFD97706),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _LabMetricCard(
-                label: 'مستلمة (جاهزة للتركيب)',
-                value: '$receivedCount طلب',
-                icon: Icons.inventory_2_outlined,
-                color: const Color(0xFF0F766E),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _LabMetricCard(
-                label: 'تم التركيب للمريض',
-                value: '$fittedCount حالة',
-                icon: Icons.check_circle_outline,
-                color: const Color(0xFF059669),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _LabMetricCard(
-                label: 'إجمالي أجور المخابر',
-                value: MoneyRules.format(totalCost, currency: store.currency),
-                icon: Icons.payments_outlined,
-                color: const Color(0xFF164E63),
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 640;
+            if (isCompact) {
+              return Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _LabMetricCard(
+                          label: 'بالمخبر (قيد التصنيع)',
+                          value: '$sentCount طلب',
+                          icon: Icons.hourglass_top_outlined,
+                          color: const Color(0xFFD97706),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _LabMetricCard(
+                          label: 'مستلمة (جاهزة للتركيب)',
+                          value: '$receivedCount طلب',
+                          icon: Icons.inventory_2_outlined,
+                          color: const Color(0xFF0F766E),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _LabMetricCard(
+                          label: 'تم التركيب للمريض',
+                          value: '$fittedCount حالة',
+                          icon: Icons.check_circle_outline,
+                          color: const Color(0xFF059669),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _LabMetricCard(
+                          label: 'إجمالي أجور المخابر',
+                          value: MoneyRules.format(totalCost, currency: store.currency),
+                          icon: Icons.payments_outlined,
+                          color: const Color(0xFF164E63),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(
+                  child: _LabMetricCard(
+                    label: 'بالمخبر (قيد التصنيع)',
+                    value: '$sentCount طلب',
+                    icon: Icons.hourglass_top_outlined,
+                    color: const Color(0xFFD97706),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _LabMetricCard(
+                    label: 'مستلمة (جاهزة للتركيب)',
+                    value: '$receivedCount طلب',
+                    icon: Icons.inventory_2_outlined,
+                    color: const Color(0xFF0F766E),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _LabMetricCard(
+                    label: 'تم التركيب للمريض',
+                    value: '$fittedCount حالة',
+                    icon: Icons.check_circle_outline,
+                    color: const Color(0xFF059669),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _LabMetricCard(
+                    label: 'إجمالي أجور المخابر',
+                    value: MoneyRules.format(totalCost, currency: store.currency),
+                    icon: Icons.payments_outlined,
+                    color: const Color(0xFF164E63),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
 
@@ -489,13 +543,21 @@ class _LabMetricCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)), overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
                 Text(
-                  value,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
-                  textDirection: TextDirection.ltr,
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
+                    textDirection: TextDirection.ltr,
+                  ),
                 ),
               ],
             ),

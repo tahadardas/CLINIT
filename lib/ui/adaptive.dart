@@ -71,7 +71,15 @@ class AdaptiveActions extends StatelessWidget {
             // No Flexible here: this Row may itself sit in an unbounded-width parent
             // (AppBar actions, a Row next to an Expanded), where flex children assert.
             for (final a in primary)
-              FilledButton.icon(onPressed: a.onPressed, icon: Icon(a.icon, size: 18), label: Text(a.label)),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: a.onPressed,
+                icon: Icon(a.icon, size: 16),
+                label: Text(a.label, style: const TextStyle(fontSize: 12)),
+              ),
             if (rest.isNotEmpty)
               PopupMenuButton<int>(
                 tooltip: 'المزيد من الإجراءات',

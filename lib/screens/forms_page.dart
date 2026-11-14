@@ -708,59 +708,153 @@ class _TextFieldState extends State<_TextField> {
 
 // ── Patient Form History Screen ────────────────────────────────────────────────
 /// Shows all form responses for a given patient, embedded in patient detail view.
-class PatientFormsTab extends StatelessWidget {
+class PatientFormsTab extends StatefulWidget {
   const PatientFormsTab({super.key, required this.patientId, required this.patientName});
   final String patientId;
   final String patientName;
 
   @override
+  State<PatientFormsTab> createState() => _PatientFormsTabState();
+}
+
+class _PatientFormsTabState extends State<PatientFormsTab> {
+  Future<void> _fillForm(BuildContext context) async {
+    final store = AppScope.of(context).store;
+    final defs = store.formDefinitions().where((d) => d.isActive).toList();
+    if (defs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لا توجد قوالب نماذج طبية نشطة معرّفة')),
+      );
+      return;
+    }
+    final chosen = await showDialog<ClinicalFormDefinition>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اختر النموذج الطبي'),
+        content: SizedBox(
+          width: dialogWidth(ctx, max: 420),
+          child: ListView(
+            shrinkWrap: true,
+            children: defs.map((d) => ListTile(
+              leading: const Icon(Icons.description_outlined, color: Color(0xFF0F766E)),
+              title: Text(d.title),
+              subtitle: Text(d.description.isNotEmpty ? d.description : d.specialty),
+              onTap: () => Navigator.pop(ctx, d),
+            )).toList(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted || !context.mounted) return;
+    final patient = store.patientById(widget.patientId);
+    if (patient == null) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => FormFillerPage(def: chosen, patient: patient)),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openResponse(BuildContext context, ClinicalFormResponse r) async {
+    final store = AppScope.of(context).store;
+    final patient = store.patientById(widget.patientId);
+    if (patient == null) return;
+    final def = store.formDefinitions().where((d) => d.id == r.formId).firstOrNull;
+    if (def == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر العثور على مخطط هذا النموذج')),
+      );
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FormFillerPage(def: def, patient: patient, existingResponse: r),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final tokens = context.tokens;
-    final responses = store.formResponses(patientId: patientId);
-    if (responses.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+    final responses = store.formResponses(patientId: widget.patientId);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Icon(Icons.assignment_outlined, size: 48, color: tokens.inkMuted),
-            const SizedBox(height: 8),
-            Text('لا توجد نماذج مملوءة', style: TextStyle(color: tokens.inkMuted)),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () => Navigator.pushNamed(context, '/forms'),
-              icon: const Icon(Icons.add),
-              label: const Text('تعبئة نموذج'),
-              style: ElevatedButton.styleFrom(backgroundColor: tokens.primary, foregroundColor: Colors.white),
+            Expanded(
+              child: Text(
+                'النماذج والتقارير الطبية (${responses.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
+            if (store.can('encounters', 'create'))
+              FilledButton.icon(
+                onPressed: () => _fillForm(context),
+                icon: const Icon(Icons.note_add_outlined),
+                label: const Text('تعبئة نموذج طبي'),
+              ),
           ],
         ),
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: responses.length,
-      itemBuilder: (ctx, i) {
-        final r = responses[i];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: Icon(
-              r.isSigned ? Icons.verified_outlined : Icons.edit_note_outlined,
-              color: r.isSigned ? tokens.primary : tokens.warning,
+        const SizedBox(height: 12),
+        if (responses.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.assignment_outlined, size: 48, color: tokens.inkMuted),
+                  const SizedBox(height: 8),
+                  Text('لا توجد نماذج مملوءة لهذا المريض', style: TextStyle(color: tokens.inkMuted)),
+                  const SizedBox(height: 16),
+                  if (store.can('encounters', 'create'))
+                    ElevatedButton.icon(
+                      onPressed: () => _fillForm(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('تعبئة نموذج طبي للمريض'),
+                      style: ElevatedButton.styleFrom(backgroundColor: tokens.primary, foregroundColor: Colors.white),
+                    ),
+                ],
+              ),
             ),
-            title: Text(r.formTitle),
-            subtitle: Text('${r.doctorName} · ${_formatDate(r.createdAt)}'),
-            trailing: Chip(
-              label: Text(r.isSigned ? 'موقع' : 'مسودة', style: const TextStyle(fontSize: 11)),
-              backgroundColor: r.isSigned
-                  ? tokens.primary.withValues(alpha: 0.15)
-                  : tokens.warning.withValues(alpha: 0.15),
-              labelStyle: TextStyle(color: r.isSigned ? tokens.primary : tokens.warning),
-            ),
-          ),
-        );
-      },
+          )
+        else
+          ...responses.map((r) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  onTap: () => _openResponse(context, r),
+                  leading: Icon(
+                    r.isSigned ? Icons.verified_outlined : Icons.edit_note_outlined,
+                    color: r.isSigned ? tokens.primary : tokens.warning,
+                  ),
+                  title: Text(r.formTitle),
+                  subtitle: Text('${r.doctorName} · ${_formatDate(r.createdAt)}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Chip(
+                        label: Text(r.isSigned ? 'موقع' : 'مسودة', style: const TextStyle(fontSize: 11)),
+                        backgroundColor: r.isSigned
+                            ? tokens.primary.withValues(alpha: 0.15)
+                            : tokens.warning.withValues(alpha: 0.15),
+                        labelStyle: TextStyle(color: r.isSigned ? tokens.primary : tokens.warning),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_left, size: 20),
+                    ],
+                  ),
+                ),
+              )),
+      ],
     );
   }
 

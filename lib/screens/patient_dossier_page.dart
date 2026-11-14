@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 import '../clinical/dicom_parser.dart';
 import 'attachment_add_dialog.dart';
+import 'billing_page.dart';
 import 'dicom_viewer_page.dart';
 import 'forms_page.dart';
+import 'prescriptions_page.dart';
 import 'package:flutter/material.dart';
 
 import '../app.dart';
@@ -133,6 +135,32 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     if (created == true && mounted) _goToTab('الزيارات');
   }
 
+  Future<void> _newPrescription(Patient p) async {
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PrescriptionFormDialog(initialPatient: p),
+    );
+    if (created == true && mounted) {
+      if (_tabsFor(AppScope.read(context).store).contains('الوصفات والإحالات')) {
+        _goToTab('الوصفات والإحالات');
+      }
+    }
+  }
+
+  Future<void> _newInvoice(Patient p) async {
+    final created = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => InvoiceFormDialog(initialPatient: p),
+    );
+    if (created == true && mounted) {
+      if (_tabsFor(AppScope.read(context).store).contains('المالية')) {
+        _goToTab('المالية');
+      }
+    }
+  }
+
   void _goToTab(String label) {
     final i = _indexOf(label);
     setState(() => _tab = i);
@@ -153,10 +181,11 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
         'الملخص',
         if (_dentalEnabled(store)) 'مخطط الأسنان',
         if (_orthopedicsEnabled(store)) 'مخطط العظام',
+        if (store.can('encounters', 'view')) 'الزيارات',
+        if (store.can('prescriptions', 'view')) 'الوصفات والإحالات',
         if (store.can('appointments', 'view')) 'المواعيد',
         if (_dentalEnabled(store)) 'المخبر',
         if (store.can('patients', 'view')) 'المرفقات والأشعة',
-        if (store.can('encounters', 'view')) 'الزيارات',
         if (store.can('billing', 'view')) 'المالية',
         if (store.can('encounters', 'view')) 'التاريخ الطبي',
         if (store.can('encounters', 'view')) 'النماذج الطبية',
@@ -192,10 +221,14 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
             child: AdaptiveActions(
               breakpoint: 900,
               actions: [
-                if (store.can('appointments', 'create'))
-                  AdaptiveAction(label: 'موعد جديد', icon: Icons.event_available_outlined, primary: true, onPressed: () => _newAppointment(p)),
                 if (store.can('encounters', 'create'))
-                  AdaptiveAction(label: 'زيارة', icon: Icons.note_add_outlined, onPressed: () => _newEncounter(p)),
+                  AdaptiveAction(label: 'زيارة', icon: Icons.note_add_outlined, primary: true, onPressed: () => _newEncounter(p)),
+                if (store.can('prescriptions', 'create'))
+                  AdaptiveAction(label: 'وصفة Rx', icon: Icons.medication_outlined, onPressed: () => _newPrescription(p)),
+                if (store.can('appointments', 'create'))
+                  AdaptiveAction(label: 'موعد', icon: Icons.event_available_outlined, onPressed: () => _newAppointment(p)),
+                if (store.can('billing', 'create'))
+                  AdaptiveAction(label: 'فاتورة', icon: Icons.receipt_long_outlined, onPressed: () => _newInvoice(p)),
                 if (store.can('patients', 'edit')) ...[
                   AdaptiveAction(label: 'تعديل', icon: Icons.edit_outlined, onPressed: () => _edit(p)),
                   AdaptiveAction(
@@ -216,7 +249,7 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
            child: Container(
             width: double.infinity,
             color: t.card,
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+            padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 10, isCompact(context) ? 12 : 20, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -272,10 +305,12 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
                   ? DentalPage(patient: p, embedded: true)
                   : current == 'مخطط العظام'
                       ? OrthopedicsPage(patient: p, embedded: true)
-                      : ListView(
-                          padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
-                          children: [_tabBody(store, p, current)],
-                        ),
+                      : current == 'الوصفات والإحالات'
+                          ? PrescriptionsPage(patient: p, embedded: true)
+                          : ListView(
+                              padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
+                              children: [_tabBody(store, p, current)],
+                            ),
             ),
           ),
         ],
@@ -286,12 +321,12 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
 
   Widget _tabBody(ClinicStore store, Patient p, String tab) => switch (tab) {
         'التاريخ الطبي' => _HistoryTab(patient: p),
-        'الزيارات' => _EncountersTab(patient: p),
+        'الزيارات' => _EncountersTab(patient: p, onNew: store.can('encounters', 'create') ? () => _newEncounter(p) : null),
         'النماذج الطبية' => PatientFormsTab(patientId: p.id, patientName: p.name),
         'المرفقات والأشعة' => _AttachmentsTab(patient: p),
         'المخبر' => PatientLabTab(patient: p),
         'المواعيد' => _AppointmentsTab(patient: p, onNew: store.can('appointments', 'create') ? () => _newAppointment(p) : null),
-        'المالية' => _FinanceTab(patient: p),
+        'المالية' => _FinanceTab(patient: p, onNew: store.can('billing', 'create') ? () => _newInvoice(p) : null),
         _ => _SummaryTab(patient: p),
       };
 }
@@ -571,9 +606,10 @@ class _HistoryTabState extends State<_HistoryTab> {
 }
 
 class _EncountersTab extends StatelessWidget {
-  const _EncountersTab({required this.patient});
+  const _EncountersTab({required this.patient, this.onNew});
 
   final Patient patient;
+  final VoidCallback? onNew;
 
   void _openDetail(BuildContext context, Encounter e) {
     showDialog<void>(
@@ -587,8 +623,16 @@ class _EncountersTab extends StatelessWidget {
     final store = AppScope.of(context).store;
     final rows = store.encounters(patientId: patient.id);
     return SectionCard(
-      title: 'الزيارات',
+      title: 'الزيارات والمعاينات السريرية',
       subtitle: '${rows.length} زيارة · المسودات غير معتمدة حتى التوقيع',
+      actions: [
+        if (onNew != null)
+          FilledButton.icon(
+            onPressed: onNew,
+            icon: const Icon(Icons.note_add_outlined),
+            label: const Text('زيارة جديدة'),
+          ),
+      ],
       child: rows.isEmpty
           ? const EmptyState(message: 'لا زيارات مسجلة', icon: Icons.event_note_outlined)
           : DataGrid<Encounter>(
@@ -671,6 +715,45 @@ class _AppointmentsTab extends StatelessWidget {
   final Patient patient;
   final VoidCallback? onNew;
 
+  void _showActions(BuildContext context, ClinicStore store, Appointment a) {
+    final next = AppointmentRules.allowedTransitions[a.status] ?? <String>{};
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final s in next)
+              ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: Text(AppointmentRules.statuses[s] ?? s),
+                onTap: () {
+                  Navigator.pop(context);
+                  try {
+                    store.updateAppointmentStatus(a.id, s);
+                    showSnack(context, 'تم تحديث حالة الموعد');
+                  } catch (e) {
+                    showSnack(context, describeError(e), error: true);
+                  }
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.edit_calendar),
+              title: const Text('إعادة جدولة'),
+              onTap: () async {
+                Navigator.pop(context);
+                await showDialog<bool>(
+                  context: context,
+                  builder: (_) => RescheduleDialog(appointment: a),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
@@ -692,11 +775,18 @@ class _AppointmentsTab extends StatelessWidget {
                         leading: const Icon(Icons.event_outlined),
                         title: LtrText('${DateFmt.date(a.start)} ${DateFmt.time(a.start)} — ${a.chair}'),
                         subtitle: Text(a.doctorName),
-                        trailing: Wrap(
-                          spacing: 6,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),
+                            const SizedBox(width: 4),
                             StatusChip.commit(a.commitState),
+                            if (store.can('appointments', 'edit'))
+                              IconButton(
+                                icon: const Icon(Icons.more_vert, size: 18),
+                                tooltip: 'إجراءات الموعد',
+                                onPressed: () => _showActions(context, store, a),
+                              ),
                           ],
                         ),
                       ))
@@ -707,9 +797,17 @@ class _AppointmentsTab extends StatelessWidget {
 }
 
 class _FinanceTab extends StatelessWidget {
-  const _FinanceTab({required this.patient});
+  const _FinanceTab({required this.patient, this.onNew});
 
   final Patient patient;
+  final VoidCallback? onNew;
+
+  void _openDetail(BuildContext context, Invoice inv) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => InvoiceDetailDialog(invoiceId: inv.id),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -720,7 +818,7 @@ class _FinanceTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionCard(
-          title: 'الرصيد',
+          title: 'الرصيد المالي',
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -731,19 +829,42 @@ class _FinanceTab extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'الفواتير',
+          title: 'الفواتير والمدفوعات',
           subtitle: '${rows.length} فاتورة',
+          actions: [
+            if (onNew != null)
+              FilledButton.icon(
+                onPressed: onNew,
+                icon: const Icon(Icons.add),
+                label: const Text('فاتورة جديدة'),
+              ),
+          ],
           child: rows.isEmpty
               ? const EmptyState(message: 'لا فواتير لهذا المريض', icon: Icons.receipt_long_outlined)
               : DataGrid<Invoice>(
                   rows: rows,
                   pageSize: 10,
+                  onRowTap: (inv) => _openDetail(context, inv),
                   columns: [
                     GridColumn(label: 'الرقم', flex: 2, cell: (_, i) => LtrText(i.no)),
                     GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => LtrText(DateFmt.date(i.issuedAt))),
                     GridColumn(label: 'الإجمالي', flex: 2, cell: (_, i) => MoneyText(i.totalMinor, currency: store.currency)),
                     GridColumn(label: 'المدفوع', flex: 2, cell: (_, i) => MoneyText(i.paidMinor, currency: store.currency)),
                     GridColumn(label: 'الحالة', flex: 2, cell: (_, i) => StatusChip(i.statusLabel, tone: i.status == 'paid' ? StatusTone.success : StatusTone.pending, compact: true)),
+                    GridColumn(
+                      label: '',
+                      flex: 2,
+                      cell: (ctx, i) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.receipt_outlined, size: 18),
+                            tooltip: 'تفاصيل وتحصيل وطباعة السند',
+                            onPressed: () => _openDetail(ctx, i),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
         ),

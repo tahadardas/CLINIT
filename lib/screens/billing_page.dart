@@ -139,7 +139,7 @@ class _BillingPageState extends State<BillingPage> {
     final activePatient = AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => _InvoiceFormDialog(initialPatient: activePatient),
+      builder: (_) => InvoiceFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -147,22 +147,22 @@ class _BillingPageState extends State<BillingPage> {
   Future<void> _openInvoice(BuildContext context, ClinicStore store, Invoice inv) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => _InvoiceDetailDialog(invoiceId: inv.id),
+      builder: (_) => InvoiceDetailDialog(invoiceId: inv.id),
     );
     if (mounted) setState(() {});
   }
 }
 
-class _InvoiceFormDialog extends StatefulWidget {
-  const _InvoiceFormDialog({this.initialPatient});
+class InvoiceFormDialog extends StatefulWidget {
+  const InvoiceFormDialog({super.key, this.initialPatient});
 
   final Patient? initialPatient;
 
   @override
-  State<_InvoiceFormDialog> createState() => _InvoiceFormDialogState();
+  State<InvoiceFormDialog> createState() => _InvoiceFormDialogState();
 }
 
-class _InvoiceFormDialogState extends State<_InvoiceFormDialog> {
+class _InvoiceFormDialogState extends State<InvoiceFormDialog> {
   final _patientSearch = TextEditingController();
   final _notes = TextEditingController();
   Patient? _patient;
@@ -324,16 +324,16 @@ class _LineEntry {
   }
 }
 
-class _InvoiceDetailDialog extends StatefulWidget {
-  const _InvoiceDetailDialog({required this.invoiceId});
+class InvoiceDetailDialog extends StatefulWidget {
+  const InvoiceDetailDialog({super.key, required this.invoiceId});
 
   final String invoiceId;
 
   @override
-  State<_InvoiceDetailDialog> createState() => _InvoiceDetailDialogState();
+  State<InvoiceDetailDialog> createState() => _InvoiceDetailDialogState();
 }
 
-class _InvoiceDetailDialogState extends State<_InvoiceDetailDialog> {
+class _InvoiceDetailDialogState extends State<InvoiceDetailDialog> {
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;

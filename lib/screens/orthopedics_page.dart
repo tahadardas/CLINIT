@@ -23,6 +23,7 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
   String? _selectedBoneId;
   String _selectedRegion = 'all';
   String _searchBoneQuery = '';
+  int _mobileTab = 0;
   bool _initialized = false;
 
   @override
@@ -86,183 +87,203 @@ class _OrthopedicsPageState extends State<OrthopedicsPage> {
 
             // Main Content Area: Skeletal View + Side Bone Explorer Panel
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Left Side: Interactive Anatomical Skeleton
-                  Expanded(
-                    flex: 3,
-                    child: Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Region Filter Tabs
-                            _buildRegionFilterTabs(),
-                            const SizedBox(height: 12),
-                            // Interactive Skeleton Chart
-                            Expanded(
-                              child: _selectedPatientId == null
-                                  ? const Center(child: Text('يرجى اختيار مريض لعرض المخطط العظمي'))
-                                  : AnatomicalSkeletonView(
-                                      boneRecords: boneRecords,
-                                      procedures: procedures,
-                                      selectedBoneId: _selectedBoneId,
-                                      filterRegion: _selectedRegion,
-                                      onBoneSelected: (boneId) {
-                                        setState(() => _selectedBoneId = boneId);
-                                        _openBoneDossier(boneId);
-                                      },
-                                    ),
-                            ),
-                            const SizedBox(height: 8),
-                            // Color Coding Legend
-                            _buildLegend(),
-                          ],
-                        ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isCompact = constraints.maxWidth < 750;
+
+                  final skeletonCard = Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Region Filter Tabs
+                          _buildRegionFilterTabs(),
+                          const SizedBox(height: 12),
+                          // Interactive Skeleton Chart
+                          Expanded(
+                            child: _selectedPatientId == null
+                                ? const Center(child: Text('يرجى اختيار مريض لعرض المخطط العظمي'))
+                                : AnatomicalSkeletonView(
+                                    boneRecords: boneRecords,
+                                    procedures: procedures,
+                                    selectedBoneId: _selectedBoneId,
+                                    filterRegion: _selectedRegion,
+                                    onBoneSelected: (boneId) {
+                                      setState(() => _selectedBoneId = boneId);
+                                      _openBoneDossier(boneId);
+                                    },
+                                  ),
+                          ),
+                          const SizedBox(height: 8),
+                          // Color Coding Legend
+                          _buildLegend(),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
+                  );
 
-                  // Right Side: Bone Explorer & Summary Stats
-                  Expanded(
-                    flex: 2,
-                    child: Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Metric Summary Cards
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildMetricTile(
-                                    label: 'عظام مشخصة',
-                                    value: '${boneRecords.length}',
-                                    color: const Color(0xFF0F766E),
-                                    icon: Icons.accessibility_new_rounded,
-                                  ),
+                  final explorerCard = Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Metric Summary Cards
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildMetricTile(
+                                  label: 'عظام مشخصة',
+                                  value: '${boneRecords.length}',
+                                  color: const Color(0xFF0F766E),
+                                  icon: Icons.accessibility_new_rounded,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildMetricTile(
-                                    label: 'كسور نشطة',
-                                    value: '$activeFracturesCount',
-                                    color: const Color(0xFFEF4444),
-                                    icon: Icons.broken_image_rounded,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildMetricTile(
-                                    label: 'إجراءات وعمليات',
-                                    value: '$activeProcsCount',
-                                    color: const Color(0xFFD97706),
-                                    icon: Icons.healing_rounded,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Search Bone Input
-                            TextField(
-                              decoration: InputDecoration(
-                                hintText: 'بحث في العظام (فخذ، ترقوة، femur...)...',
-                                prefixIcon: const Icon(Icons.search, size: 20),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                isDense: true,
                               ),
-                              onChanged: (val) => setState(() => _searchBoneQuery = val),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _buildMetricTile(
+                                  label: 'كسور نشطة',
+                                  value: '$activeFracturesCount',
+                                  color: const Color(0xFFEF4444),
+                                  icon: Icons.broken_image_rounded,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _buildMetricTile(
+                                  label: 'إجراءات وعمليات',
+                                  value: '$activeProcsCount',
+                                  color: const Color(0xFFD97706),
+                                  icon: Icons.healing_rounded,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Search Bone Input
+                          TextField(
+                            decoration: InputDecoration(
+                              hintText: 'بحث في العظام (فخذ، ترقوة، femur...)...',
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              isDense: true,
                             ),
-                            const SizedBox(height: 12),
+                            onChanged: (val) => setState(() => _searchBoneQuery = val),
+                          ),
+                          const SizedBox(height: 12),
 
-                            // Bones List View
-                            Expanded(
-                              child: filteredBoneKeys.isEmpty
-                                  ? const Center(child: Text('لا توجد عظام مطابقة للبحث'))
-                                  : ListView.separated(
-                                      itemCount: filteredBoneKeys.length,
-                                      separatorBuilder: (_, _) => const Divider(height: 1),
-                                      itemBuilder: (context, index) {
-                                        final boneId = filteredBoneKeys[index];
-                                        final b = OrthopedicRules.bones[boneId]!;
-                                        final record = boneRecords.cast<OrthopedicBoneRecord?>().firstWhere(
-                                              (r) => r?.boneId == boneId && r?.status != 'resolved',
-                                              orElse: () => null,
-                                            );
-                                        final isSelected = _selectedBoneId == boneId;
+                          // Bones List View
+                          Expanded(
+                            child: filteredBoneKeys.isEmpty
+                                ? const Center(child: Text('لا توجد عظام مطابقة للبحث'))
+                                : ListView.separated(
+                                    itemCount: filteredBoneKeys.length,
+                                    separatorBuilder: (_, _) => const Divider(height: 1),
+                                    itemBuilder: (context, index) {
+                                      final boneId = filteredBoneKeys[index];
+                                      final b = OrthopedicRules.bones[boneId]!;
+                                      final record = boneRecords.cast<OrthopedicBoneRecord?>().firstWhere(
+                                            (r) => r?.boneId == boneId && r?.status != 'resolved',
+                                            orElse: () => null,
+                                          );
+                                      final isSelected = _selectedBoneId == boneId;
 
-                                        return ListTile(
-                                          dense: true,
-                                          selected: isSelected,
-                                          selectedTileColor: const Color(0xFF0F766E).withValues(alpha: 0.1),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                          leading: CircleAvatar(
-                                            radius: 14,
-                                            backgroundColor: record != null
-                                                ? (record.conditionType == 'fracture'
+                                      return ListTile(
+                                        dense: true,
+                                        selected: isSelected,
+                                        selectedTileColor: const Color(0xFF0F766E).withValues(alpha: 0.1),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                        leading: CircleAvatar(
+                                          radius: 14,
+                                          backgroundColor: record != null
+                                              ? (record.conditionType == 'fracture'
+                                                  ? const Color(0xFFEF4444)
+                                                  : const Color(0xFF0F766E))
+                                              : const Color(0xFFE2E8F0),
+                                          child: Icon(
+                                            record != null ? Icons.warning_rounded : Icons.lens_rounded,
+                                            size: 14,
+                                            color: record != null ? Colors.white : const Color(0xFF94A3B8),
+                                          ),
+                                        ),
+                                        title: Text(
+                                          b.nameAr,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                        ),
+                                        subtitle: Text(
+                                          b.nameEn,
+                                          style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
+                                        ),
+                                        trailing: record != null
+                                            ? Chip(
+                                                label: Text(
+                                                  record.conditionLabel,
+                                                  style: const TextStyle(fontSize: 10, color: Colors.white),
+                                                ),
+                                                backgroundColor: record.conditionType == 'fracture'
                                                     ? const Color(0xFFEF4444)
-                                                    : const Color(0xFF0F766E))
-                                                : const Color(0xFFE2E8F0),
-                                            child: Icon(
-                                              record != null ? Icons.warning_rounded : Icons.lens_rounded,
-                                              size: 14,
-                                              color: record != null ? Colors.white : const Color(0xFF94A3B8),
-                                            ),
-                                          ),
-                                          title: Text(
-                                            b.nameAr,
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                          ),
-                                          subtitle: Text(
-                                            b.nameEn,
-                                            style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-                                          ),
-                                          trailing: record != null
-                                              ? Chip(
-                                                  label: Text(
-                                                    record.conditionLabel,
-                                                    style: const TextStyle(fontSize: 10, color: Colors.white),
-                                                  ),
-                                                  backgroundColor: record.conditionType == 'fracture'
-                                                      ? const Color(0xFFEF4444)
-                                                      : const Color(0xFF0F766E),
-                                                  visualDensity: VisualDensity.compact,
-                                                  padding: EdgeInsets.zero,
-                                                )
-                                              : const Icon(Icons.arrow_forward_ios_rounded, size: 12),
-                                          onTap: () {
-                                            setState(() => _selectedBoneId = boneId);
-                                            _openBoneDossier(boneId);
-                                          },
-                                        );
-                                      },
-                                    ),
-                            ),
-                          ],
-                        ),
+                                                    : const Color(0xFF0F766E),
+                                                visualDensity: VisualDensity.compact,
+                                                padding: EdgeInsets.zero,
+                                              )
+                                            : const Icon(Icons.arrow_forward_ios_rounded, size: 12),
+                                        onTap: () {
+                                          setState(() => _selectedBoneId = boneId);
+                                          _openBoneDossier(boneId);
+                                        },
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  );
+
+                  if (isCompact) {
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(value: 0, icon: Icon(Icons.accessibility_new_rounded, size: 18), label: Text('المخطط الهيكلي')),
+                              ButtonSegment(value: 1, icon: Icon(Icons.list_alt_rounded, size: 18), label: Text('سجل العظام والكسور')),
+                            ],
+                            selected: {_mobileTab},
+                            onSelectionChanged: (s) => setState(() => _mobileTab = s.first),
+                          ),
+                        ),
+                        Expanded(child: _mobileTab == 0 ? skeletonCard : explorerCard),
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: skeletonCard),
+                      const SizedBox(width: 16),
+                      Expanded(flex: 2, child: explorerCard),
+                    ],
+                  );
+                },
               ),
             ),
           ],
@@ -420,7 +441,7 @@ Container(
     required IconData icon,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
@@ -429,15 +450,21 @@ Container(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color),
+          Icon(icon, color: color, size: 18),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              value,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+            ),
           ),
           Text(
             label,
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+            style: TextStyle(fontSize: 10, color: Colors.grey.shade700),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -1168,9 +1195,12 @@ class _BoneDossierDialogState extends State<_BoneDossierDialog> with SingleTicke
   Widget _buildProfitCol(String title, String val, Color color) {
     return Column(
       children: [
-        Text(title, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        Text(title, style: const TextStyle(color: Colors.white70, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 4),
-        Text(val, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(val, style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.bold)),
+        ),
       ],
     );
   }

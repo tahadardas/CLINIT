@@ -52,7 +52,7 @@ class _SchedulePageState extends State<SchedulePage> {
   Future<void> _reschedule(Appointment a) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => _RescheduleDialog(appointment: a),
+      builder: (_) => RescheduleDialog(appointment: a),
     );
     if (ok == true && mounted) setState(() {});
   }
@@ -685,16 +685,16 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
   }
 }
 
-class _RescheduleDialog extends StatefulWidget {
-  const _RescheduleDialog({required this.appointment});
+class RescheduleDialog extends StatefulWidget {
+  const RescheduleDialog({super.key, required this.appointment});
 
   final Appointment appointment;
 
   @override
-  State<_RescheduleDialog> createState() => _RescheduleDialogState();
+  State<RescheduleDialog> createState() => _RescheduleDialogState();
 }
 
-class _RescheduleDialogState extends State<_RescheduleDialog> {
+class _RescheduleDialogState extends State<RescheduleDialog> {
   late DateTime _date;
   late TimeOfDay _start;
   String? _error;

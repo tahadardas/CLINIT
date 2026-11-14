@@ -9,7 +9,10 @@ import '../ui/adaptive.dart';
 import '../ui/printable_documents.dart';
 
 class PrescriptionsPage extends StatefulWidget {
-  const PrescriptionsPage({super.key});
+  const PrescriptionsPage({super.key, this.patient, this.embedded = false});
+
+  final Patient? patient;
+  final bool embedded;
 
   @override
   State<PrescriptionsPage> createState() => _PrescriptionsPageState();
@@ -29,17 +32,25 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
+    final pId = widget.patient?.id;
     final all = store.prescriptions(limit: 200);
+    final baseRows = pId != null
+        ? all.where((r) => r['patient_id'] == pId).toList()
+        : all;
     final rows = _filter.isEmpty
-        ? all
-        : all.where((r) => (r['patient_name'] as String? ?? '').contains(_filter)).toList();
+        ? baseRows
+        : baseRows.where((r) => (r['patient_name'] as String? ?? '').contains(_filter)).toList();
+
     final allReferrals = store.referrals();
+    final baseReferrals = pId != null
+        ? allReferrals.where((r) => r.patientId == pId).toList()
+        : allReferrals;
     final referralRows = _filter.isEmpty
-        ? allReferrals
-        : allReferrals.where((r) => r.patientName.contains(_filter) || r.destination.contains(_filter)).toList();
+        ? baseReferrals
+        : baseReferrals.where((r) => r.patientName.contains(_filter) || r.destination.contains(_filter)).toList();
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: widget.embedded ? const EdgeInsets.symmetric(horizontal: 4, vertical: 8) : const EdgeInsets.all(24),
       children: [
         SegmentedButton<int>(
           segments: const [
@@ -62,15 +73,17 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: fieldWidth(context, 320),
-            child: SmartTextField(
-              controller: _search,
-              label: 'بحث باسم المريض',
-              onChanged: (v) => setState(() => _filter = v.trim()),
+          if (!widget.embedded) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: fieldWidth(context, 320),
+              child: SmartTextField(
+                controller: _search,
+                label: 'بحث باسم المريض',
+                onChanged: (v) => setState(() => _filter = v.trim()),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 16),
           SectionCard(
             title: 'سجل الوصفات',
@@ -211,10 +224,10 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   }
 
   Future<void> _createReferral(BuildContext context) async {
-    final activePatient = AppScope.of(context).activePatient;
+    final activePatient = widget.patient ?? AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => _ReferralFormDialog(initialPatient: activePatient),
+      builder: (_) => ReferralFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -291,10 +304,10 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   }
 
   Future<void> _create(BuildContext context) async {
-    final activePatient = AppScope.of(context).activePatient;
+    final activePatient = widget.patient ?? AppScope.of(context).activePatient;
     final created = await showDialog<bool>(
       context: context,
-      builder: (_) => _PrescriptionFormDialog(initialPatient: activePatient),
+      builder: (_) => PrescriptionFormDialog(initialPatient: activePatient),
     );
     if (created == true && mounted) setState(() {});
   }
@@ -364,16 +377,16 @@ class _PrescriptionsPageState extends State<PrescriptionsPage> {
   }
 }
 
-class _PrescriptionFormDialog extends StatefulWidget {
-  const _PrescriptionFormDialog({this.initialPatient});
+class PrescriptionFormDialog extends StatefulWidget {
+  const PrescriptionFormDialog({super.key, this.initialPatient});
 
   final Patient? initialPatient;
 
   @override
-  State<_PrescriptionFormDialog> createState() => _PrescriptionFormDialogState();
+  State<PrescriptionFormDialog> createState() => _PrescriptionFormDialogState();
 }
 
-class _PrescriptionFormDialogState extends State<_PrescriptionFormDialog> {
+class _PrescriptionFormDialogState extends State<PrescriptionFormDialog> {
   final _patientSearch = TextEditingController();
   final _notes = TextEditingController();
   Patient? _patient;
@@ -552,16 +565,16 @@ class _MedItem {
   }
 }
 
-class _ReferralFormDialog extends StatefulWidget {
-  const _ReferralFormDialog({this.initialPatient});
+class ReferralFormDialog extends StatefulWidget {
+  const ReferralFormDialog({super.key, this.initialPatient});
 
   final Patient? initialPatient;
 
   @override
-  State<_ReferralFormDialog> createState() => _ReferralFormDialogState();
+  State<ReferralFormDialog> createState() => _ReferralFormDialogState();
 }
 
-class _ReferralFormDialogState extends State<_ReferralFormDialog> {
+class _ReferralFormDialogState extends State<ReferralFormDialog> {
   final _search = TextEditingController();
   final _destination = TextEditingController();
   final _specialty = TextEditingController();

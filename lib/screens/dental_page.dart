@@ -246,44 +246,98 @@ class _DentalPageState extends State<DentalPage> {
               // Financial Summary Metrics
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _FinanceMetric(
-                        label: 'إجمالي الخطة',
-                        value: MoneyRules.format(summary.plannedMinor + summary.completedMinor, currency: store.currency),
-                        color: const Color(0xFF164E63),
-                        icon: Icons.assignment_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _FinanceMetric(
-                        label: 'المفوتر',
-                        value: MoneyRules.format(totalInvoiced, currency: store.currency),
-                        color: const Color(0xFF0F766E),
-                        icon: Icons.receipt_long_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _FinanceMetric(
-                        label: 'المقبوض',
-                        value: MoneyRules.format(totalPaid, currency: store.currency),
-                        color: const Color(0xFF059669),
-                        icon: Icons.check_circle_outline,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _FinanceMetric(
-                        label: 'المتبقي',
-                        value: MoneyRules.format(totalRemaining, currency: store.currency),
-                        color: totalRemaining > 0 ? const Color(0xFFE11D48) : const Color(0xFF64748B),
-                        icon: Icons.pending_actions_outlined,
-                      ),
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isCompact = constraints.maxWidth < 640;
+                    if (isCompact) {
+                      return Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _FinanceMetric(
+                                  label: 'إجمالي الخطة',
+                                  value: MoneyRules.format(summary.plannedMinor + summary.completedMinor, currency: store.currency),
+                                  color: const Color(0xFF164E63),
+                                  icon: Icons.assignment_outlined,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _FinanceMetric(
+                                  label: 'المفوتر',
+                                  value: MoneyRules.format(totalInvoiced, currency: store.currency),
+                                  color: const Color(0xFF0F766E),
+                                  icon: Icons.receipt_long_outlined,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _FinanceMetric(
+                                  label: 'المقبوض',
+                                  value: MoneyRules.format(totalPaid, currency: store.currency),
+                                  color: const Color(0xFF059669),
+                                  icon: Icons.check_circle_outline,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _FinanceMetric(
+                                  label: 'المتبقي',
+                                  value: MoneyRules.format(totalRemaining, currency: store.currency),
+                                  color: totalRemaining > 0 ? const Color(0xFFE11D48) : const Color(0xFF64748B),
+                                  icon: Icons.pending_actions_outlined,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: _FinanceMetric(
+                            label: 'إجمالي الخطة',
+                            value: MoneyRules.format(summary.plannedMinor + summary.completedMinor, currency: store.currency),
+                            color: const Color(0xFF164E63),
+                            icon: Icons.assignment_outlined,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _FinanceMetric(
+                            label: 'المفوتر',
+                            value: MoneyRules.format(totalInvoiced, currency: store.currency),
+                            color: const Color(0xFF0F766E),
+                            icon: Icons.receipt_long_outlined,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _FinanceMetric(
+                            label: 'المقبوض',
+                            value: MoneyRules.format(totalPaid, currency: store.currency),
+                            color: const Color(0xFF059669),
+                            icon: Icons.check_circle_outline,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _FinanceMetric(
+                            label: 'المتبقي',
+                            value: MoneyRules.format(totalRemaining, currency: store.currency),
+                            color: totalRemaining > 0 ? const Color(0xFFE11D48) : const Color(0xFF64748B),
+                            icon: Icons.pending_actions_outlined,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
 
@@ -632,7 +686,7 @@ class _FinanceMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(10),
@@ -651,12 +705,21 @@ class _FinanceMetric extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
                 Text(
-                  value,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
-                  textDirection: TextDirection.ltr,
+                  label,
+                  style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
+                    textDirection: TextDirection.ltr,
+                  ),
                 ),
               ],
             ),
@@ -1406,21 +1469,47 @@ class _ToothDialogState extends State<_ToothDialog> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _profitMetric('إيراد السن', MoneyRules.format(prof.revenueMinor, currency: store.currency), Colors.teal[800]!),
-                    ),
-                    Expanded(
-                      child: _profitMetric('تكلفة المخبر', MoneyRules.format(prof.labCostMinor, currency: store.currency), Colors.purple[800]!),
-                    ),
-                    Expanded(
-                      child: _profitMetric('المستهلكات', MoneyRules.format(prof.consumablesCostMinor, currency: store.currency), Colors.orange[800]!),
-                    ),
-                    Expanded(
-                      child: _profitMetric('صافي الربح', MoneyRules.format(prof.netProfitMinor, currency: store.currency), prof.netProfitMinor >= 0 ? Colors.green[800]! : Colors.red[800]!),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isCompact = constraints.maxWidth < 500;
+                    if (isCompact) {
+                      return Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: _profitMetric('إيراد السن', MoneyRules.format(prof.revenueMinor, currency: store.currency), Colors.teal[800]!)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _profitMetric('تكلفة المخبر', MoneyRules.format(prof.labCostMinor, currency: store.currency), Colors.purple[800]!)),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(child: _profitMetric('المستهلكات', MoneyRules.format(prof.consumablesCostMinor, currency: store.currency), Colors.orange[800]!)),
+                              const SizedBox(width: 8),
+                              Expanded(child: _profitMetric('صافي الربح', MoneyRules.format(prof.netProfitMinor, currency: store.currency), prof.netProfitMinor >= 0 ? Colors.green[800]! : Colors.red[800]!)),
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: _profitMetric('إيراد السن', MoneyRules.format(prof.revenueMinor, currency: store.currency), Colors.teal[800]!),
+                        ),
+                        Expanded(
+                          child: _profitMetric('تكلفة المخبر', MoneyRules.format(prof.labCostMinor, currency: store.currency), Colors.purple[800]!),
+                        ),
+                        Expanded(
+                          child: _profitMetric('المستهلكات', MoneyRules.format(prof.consumablesCostMinor, currency: store.currency), Colors.orange[800]!),
+                        ),
+                        Expanded(
+                          child: _profitMetric('صافي الربح', MoneyRules.format(prof.netProfitMinor, currency: store.currency), prof.netProfitMinor >= 0 ? Colors.green[800]! : Colors.red[800]!),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -1558,9 +1647,13 @@ class _ToothDialogState extends State<_ToothDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
+        Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 2),
-        Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color)),
+        ),
       ],
     );
   }
