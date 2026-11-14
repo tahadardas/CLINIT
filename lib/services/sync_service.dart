@@ -383,8 +383,12 @@ class SyncService extends ChangeNotifier {
         await link.send({'type': 'inventory_request'});
         final answer = await link.next();
         final remoteHashes = ((answer?['hashes'] as List?) ?? const []).map((e) => e.toString()).toSet();
+        // Peers that report attachment ids are matched per record, so the same file attached
+        // to a second patient is still replicated. Older peers fall back to the hash.
+        final remoteIds = answer?['ids'] is List ? ((answer!['ids'] as List).map((e) => e.toString()).toSet()) : null;
         for (final row in store.database.query('SELECT * FROM attachments ORDER BY created_at')) {
-          if (remoteHashes.contains(row['sha256'] as String)) continue;
+          final known = remoteIds != null ? remoteIds.contains(row['id'] as String) : remoteHashes.contains(row['sha256'] as String);
+          if (known) continue;
           final sent = await _sendAttachment(link, row, peerDeviceId);
           if (sent) sentFiles++;
         }
@@ -392,7 +396,8 @@ class SyncService extends ChangeNotifier {
 
       // 4. receive attachments we lack
       final myHashes = store.database.query('SELECT sha256 FROM attachments').map((r) => r['sha256'] as String).toList();
-      await link.send({'type': 'reverse_offers', 'hashes': myHashes});
+      final myIds = store.database.query('SELECT id FROM attachments').map((r) => r['id'] as String).toList();
+      await link.send({'type': 'reverse_offers', 'hashes': myHashes, 'ids': myIds});
       while (true) {
         final message = await link.next();
         if (message == null || message['type'] == 'reverse_done') break;
@@ -830,6 +835,9 @@ class SyncService extends ChangeNotifier {
             'hashes': allowed
                 ? store.database.query('SELECT sha256 FROM attachments').map((r) => r['sha256']).toList()
                 : const <String>[],
+            'ids': allowed
+                ? store.database.query('SELECT id FROM attachments').map((r) => r['id']).toList()
+                : const <String>[],
           });
         case 'attachment_offer':
         case 'chunk':
@@ -837,9 +845,11 @@ class SyncService extends ChangeNotifier {
           if (await _receiveAttachmentMessage(link, message, peerDeviceId)) receivedFiles++;
         case 'reverse_offers':
           final have = ((message['hashes'] as List?) ?? const []).map((e) => e.toString()).toSet();
+          final haveIds = message['ids'] is List ? (message['ids'] as List).map((e) => e.toString()).toSet() : null;
           if (store.deviceClinicalAccess(peerDeviceId)) {
             for (final row in store.database.query('SELECT * FROM attachments ORDER BY created_at')) {
-              if (have.contains(row['sha256'] as String)) continue;
+              final known = haveIds != null ? haveIds.contains(row['id'] as String) : have.contains(row['sha256'] as String);
+              if (known) continue;
               if (await _sendAttachment(link, row, peerDeviceId)) sentFiles++;
             }
           }

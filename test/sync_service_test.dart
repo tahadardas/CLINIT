@@ -160,6 +160,24 @@ void main() {
     expect(repeat.attachmentsSent, 0);
   });
 
+  test('the same file attached to two patients replicates both records', () async {
+    final p1 = a.store.addPatient(name: 'مريض أول', sex: 'male');
+    final p2 = a.store.addPatient(name: 'مريض ثان', sex: 'female');
+    expect((await sa.syncWith('127.0.0.1', sb.boundPort)).ok, isTrue);
+    final bytes = Uint8List.fromList(List<int>.generate(9000, (i) => (i * 13 + 5) % 251));
+    final file = File('${a.directory.path}${Platform.pathSeparator}same.dat');
+    await file.writeAsBytes(bytes, flush: true);
+    final first = await a.store.addAttachment(patientId: p1.id, filePath: file.path);
+    final second = await a.store.addAttachment(patientId: p2.id, filePath: file.path);
+
+    final result = await sa.syncWith('127.0.0.1', sb.boundPort);
+    expect(result.ok, isTrue, reason: result.error);
+    expect(result.attachmentsSent, 2);
+    expect(await b.store.readAttachmentBytes(first['id'] as String), bytes);
+    expect(await b.store.readAttachmentBytes(second['id'] as String), bytes);
+    expect(b.store.attachmentsFor(p2.id), hasLength(1));
+  });
+
   test('a device without clinical scope receives no encounters or attachments', () async {
     final patient = a.store.addPatient(name: 'مريض مقيد النطاق', sex: 'female', allergies: 'بنسلين', history: 'سكري');
     a.store.setDeviceClinicalAccess(b.store.identity.deviceId, false);

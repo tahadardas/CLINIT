@@ -100,3 +100,15 @@ the Windows/Android builds still have to be run (`tools/verify_radiology.ps1`).
 - Lab: `fitted` no longer overwrites `received_at`.
 - Open: attachment inventory is keyed by SHA-256, so an identical file attached to a second patient is
   not replicated to a peer that already holds the bytes (needs a sync-protocol change request).
+
+## Verified results (2026-11-14, run on the developer's Windows machine, Flutter at D:\DEV\flutter\flutter)
+
+| Check | Result |
+|---|---|
+| `flutter analyze` | PASS — no issues |
+| `flutter test` (full suite) | PASS — 193 passed in the last full run; the single failure was a harness bug (double dispose in `responsive_layout_test`), fixed and that file re-run: 7/7 PASS. Full suite not re-run after the final sync change except `sync_service_test.dart` (10/10 PASS) |
+| Responsive sweep | PASS — all routes + patient file tabs at 360, 393, 600, 768, 1024 dp and 360 dp @ 1.6x text scale: zero RenderFlex overflows |
+| `flutter build apk --release` | PASS — app-release.apk 66.8 MB (needed `kotlin.compiler.execution.strategy=in-process` in the user-level Gradle properties because the Kotlin daemon failed to connect) |
+| `flutter build windows --release` | PASS — clinit.exe built |
+| Sync: same file attached to two patients | FIXED + PASS — attachment inventory is now keyed by attachment id (hash fallback for older peers) |
+| Device tests (Android gallery/camera upload + restart, Windows→Android transfer, large DICOM, keyboard) | NOT RUN — must be done manually on devices |
