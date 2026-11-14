@@ -90,7 +90,7 @@ class _SchedulePageState extends State<SchedulePage> {
       children: [
         PageHeader(
           title: 'التقويم',
-          subtitle: '${rows.length} موعد · ${DateFmt.date(_day)}',
+          subtitle: '${rows.length} موعد · ${DateFmt.arabicDateWithDay(_day)}',
           actions: [
             if (canCreate)
               FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('موعد جديد')),
@@ -108,9 +108,9 @@ class _SchedulePageState extends State<SchedulePage> {
                     child: Center(
                       child: Text(
                         switch (_view) {
-                          _CalView.day => DateFmt.date(_day),
-                          _CalView.week => 'أسبوع ${DateFmt.date(_weekStart(_day))}',
-                          _CalView.month => '${_day.year}-${_day.month.toString().padLeft(2, '0')}',
+                          _CalView.day => DateFmt.arabicDateWithDay(_day),
+                          _CalView.week => 'أسبوع ${DateFmt.arabicDate(_weekStart(_day))}',
+                          _CalView.month => '${DateFmt.arabicMonths[(_day.month - 1).clamp(0, 11)]} ${_day.year}',
                         },
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
@@ -631,7 +631,7 @@ class _AppointmentFormDialogState extends State<AppointmentFormDialog> {
                         if (picked != null) setState(() => _date = picked);
                       },
                       icon: const Icon(Icons.calendar_today, size: 18),
-                      label: LtrText(DateFmt.date(_date)),
+                      label: Text(DateFmt.arabicDateWithDay(_date)),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -725,7 +725,7 @@ class _RescheduleDialogState extends State<RescheduleDialog> {
                 if (picked != null) setState(() => _date = picked);
               },
               icon: const Icon(Icons.calendar_today, size: 18),
-              label: LtrText(DateFmt.date(_date)),
+              label: Text(DateFmt.arabicDateWithDay(_date)),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(

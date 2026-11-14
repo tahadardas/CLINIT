@@ -40,7 +40,7 @@ class DashboardPage extends StatelessWidget {
             children: [
               PageHeader(
                 title: 'لوحة المعلومات',
-                subtitle: '${DateFmt.date(today)} · ${store.currentUser?.roleLabel ?? ''}',
+                subtitle: '${DateFmt.arabicDateWithDay(today)} · ${store.currentUser?.roleLabel ?? ''}',
                 actions: [
                   _quickAction(context, '/patients', 'مريض جديد', Icons.person_add_alt_outlined),
                   _quickAction(context, '/schedule', 'موعد جديد', Icons.event_available_outlined),

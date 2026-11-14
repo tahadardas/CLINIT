@@ -749,6 +749,7 @@ class _ToothDialogState extends State<_ToothDialog> {
   final _addonName = TextEditingController();
   final _notes = TextEditingController();
   bool _syncBilling = true;
+  bool _showAddonFields = false;
   String? _error;
   bool _saving = false;
 
@@ -887,7 +888,33 @@ class _ToothDialogState extends State<_ToothDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('السن $tooth — ${DentalRules.description(tooth)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'السن $tooth — ${DentalRules.description(tooth)}',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: (findings.isEmpty && procedures.isEmpty) ? Colors.green.withValues(alpha: 0.12) : const Color(0xFF0F766E).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          (findings.isEmpty && procedures.isEmpty) ? 'سليم 🌿' : '${procedures.length + findings.length} سجل',
+                          style: TextStyle(
+                            color: (findings.isEmpty && procedures.isEmpty) ? Colors.green[800] : const Color(0xFF0F766E),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   Text('الأسطح: ${surfaces.map(DentalRules.surfaceLabel).join('، ')}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                 ],
               ),
@@ -895,8 +922,8 @@ class _ToothDialogState extends State<_ToothDialog> {
           ],
         ),
         content: SizedBox(
-          width: dialogWidth(context, max: 540),
-          height: 560,
+          width: dialogWidth(context, max: 560),
+          height: 580,
           child: Column(
             children: [
               const Material(
@@ -968,9 +995,50 @@ class _ToothDialogState extends State<_ToothDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 1. Current Tooth Status Glance Banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: (findings.isEmpty && procedures.isEmpty)
+                  ? Colors.green.withValues(alpha: 0.08)
+                  : const Color(0xFF164E63).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: (findings.isEmpty && procedures.isEmpty)
+                    ? Colors.green.withValues(alpha: 0.25)
+                    : const Color(0xFF164E63).withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  (findings.isEmpty && procedures.isEmpty) ? Icons.check_circle_outline : Icons.info_outline,
+                  size: 16,
+                  color: (findings.isEmpty && procedures.isEmpty) ? Colors.green[700] : const Color(0xFF164E63),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    (findings.isEmpty && procedures.isEmpty)
+                        ? 'حالة السن: سليم وطبيعي (لا توجد معالجات أو كشوف مسجلة)'
+                        : 'الحالة الحالية: ${[...procedures.map((p) => p.procedureName), ...findings.map((f) => f.conditionLabel)].join(' · ')}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: (findings.isEmpty && procedures.isEmpty) ? Colors.green[800] : const Color(0xFF164E63),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           if (store.can('dental', 'edit')) ...[
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(10),
@@ -981,54 +1049,90 @@ class _ToothDialogState extends State<_ToothDialog> {
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.healing_outlined, color: Color(0xFF0F766E), size: 18),
+                      Icon(Icons.flash_on, color: Color(0xFF0F766E), size: 18),
                       SizedBox(width: 8),
-                      Text('تنفيذ معالجة وتحديد التكلفة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Text('المعالجة السريعة (اختر بنقرة واحدة)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     ],
                   ),
                   const SizedBox(height: 8),
+
+                  // Quick presets with colors & icons
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      DentalChartTool.crown,
-                      DentalChartTool.filling,
-                      DentalChartTool.endo,
-                      DentalChartTool.implant,
-                      DentalChartTool.veneer,
-                      DentalChartTool.extraction,
-                    ].map((t) {
-                      final isSelected = _activeTool == t;
+                      (DentalChartTool.crown, '👑 تاج / تلبيسة', const Color(0xFF9333EA)),
+                      (DentalChartTool.filling, '🔹 حشوة تجميلية', const Color(0xFF64748B)),
+                      (DentalChartTool.endo, '🩺 معالجة لبية', const Color(0xFF0284C7)),
+                      (DentalChartTool.extraction, '🦷 قلع سن', const Color(0xFFEF4444)),
+                      (DentalChartTool.veneer, '✨ فينير إيماكس', const Color(0xFF6366F1)),
+                      (DentalChartTool.implant, '🔩 زرعة سنية', const Color(0xFF475569)),
+                    ].map((item) {
+                      final isSelected = _activeTool == item.$1;
                       return ChoiceChip(
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(width: 8, height: 8, decoration: BoxDecoration(color: t.color, shape: BoxShape.circle)),
-                            const SizedBox(width: 4),
-                            Text(t.label),
-                          ],
+                        avatar: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(color: item.$3, shape: BoxShape.circle),
                         ),
+                        label: Text(item.$2),
                         selected: isSelected,
+                        selectedColor: item.$3.withValues(alpha: 0.15),
+                        labelStyle: TextStyle(
+                          color: isSelected ? item.$3 : const Color(0xFF1E293B),
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          fontSize: 11,
+                        ),
+                        side: BorderSide(
+                          color: isSelected ? item.$3 : const Color(0xFFCBD5E1),
+                          width: isSelected ? 1.5 : 1,
+                        ),
                         onSelected: (val) {
                           if (val) {
                             setState(() {
-                              _activeTool = t;
-                              _updateDefaultPrice(t, store);
+                              _activeTool = item.$1;
+                              _updateDefaultPrice(item.$1, store);
+                              if (item.$1 == DentalChartTool.crown || item.$1 == DentalChartTool.extraction || item.$1 == DentalChartTool.implant) {
+                                _surface = 'whole';
+                              }
                             });
                           }
                         },
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 10),
-                  SmartSelect<String>(
-                    label: 'السطح المعالج',
-                    value: surfaces.contains(_surface) ? _surface : 'whole',
-                    items: surfaces.map((s) => DropdownMenuItem(value: s, child: Text(DentalRules.surfaceLabel(s)))).toList(),
-                    onChanged: (v) => setState(() => _surface = v!),
+                  const SizedBox(height: 12),
+
+                  // Interactive Surface Selector Chips
+                  const Text('السطح المراد معالجته:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: surfaces.map((s) {
+                      final isSelected = _surface == s;
+                      return ChoiceChip(
+                        label: Text(DentalRules.surfaceLabel(s)),
+                        selected: isSelected,
+                        selectedColor: const Color(0xFF0F766E).withValues(alpha: 0.15),
+                        labelStyle: TextStyle(
+                          color: isSelected ? const Color(0xFF0F766E) : const Color(0xFF1E293B),
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          fontSize: 11,
+                        ),
+                        side: BorderSide(
+                          color: isSelected ? const Color(0xFF0F766E) : const Color(0xFFCBD5E1),
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                        onSelected: (val) {
+                          if (val) setState(() => _surface = s);
+                        },
+                      );
+                    }).toList(),
                   ),
-                  const SizedBox(height: 10),
-                  // Price and Add-ons Side-by-Side
+                  const SizedBox(height: 12),
+
+                  // Price and Add-ons
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1041,23 +1145,54 @@ class _ToothDialogState extends State<_ToothDialog> {
                           onChanged: (_) => setState(() {}),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SmartTextField(
-                          controller: _addonPrice,
-                          label: 'إضافات فوق السعر (${store.currency})',
-                          hint: '0',
-                          onChanged: (_) => setState(() {}),
+                      if (_showAddonFields) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SmartTextField(
+                            controller: _addonPrice,
+                            label: 'إضافات فوق السعر (${store.currency})',
+                            hint: '0',
+                            onChanged: (_) => setState(() {}),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  SmartTextField(
-                    controller: _addonName,
-                    label: 'بيان/سبب الإضافة (اختياري)',
-                    hint: 'مثلاً: وتد معدني، مادة تبييض إضافية، تخدير خاص...',
-                  ),
+
+                  if (!_showAddonFields) ...[
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _showAddonFields = true),
+                        icon: const Icon(Icons.add, size: 14, color: Color(0xFF0F766E)),
+                        label: const Text('إضافة تكلفة خاصة (تخدير خاص، وتد معدني...)', style: TextStyle(fontSize: 11, color: Color(0xFF0F766E))),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SmartTextField(
+                            controller: _addonName,
+                            label: 'بيان/سبب الإضافة (اختياري)',
+                            hint: 'مثلاً: وتد معدني، مادة تبييض إضافية، تخدير خاص...',
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 16, color: Color(0xFF64748B)),
+                          tooltip: 'إخفاء الإضافات',
+                          onPressed: () => setState(() {
+                            _showAddonFields = false;
+                            _addonPrice.text = '0';
+                            _addonName.clear();
+                          }),
+                        ),
+                      ],
+                    ),
+                  ],
+
                   const SizedBox(height: 8),
                   // Live Total Card
                   Container(
@@ -1103,6 +1238,82 @@ class _ToothDialogState extends State<_ToothDialog> {
                     const SizedBox(height: 4),
                     Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
                   ],
+                  const SizedBox(height: 10),
+
+                  // Prominent Save Treatment Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : () => _applyTreatment(store),
+                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                      label: Text(
+                        _saving ? 'جاري الحفظ...' : 'حفظ المعالجة وتحديث المخطط 💾 (${totalPrice.toStringAsFixed(0)} ${store.currency})',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F766E),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Quick Diagnostic / Finding Section
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.visibility_outlined, color: Color(0xFFD97706), size: 18),
+                          SizedBox(width: 6),
+                          Text('كشف وتشخيص سريع للسن:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFB45309))),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final added = await showDialog<bool>(
+                            context: context,
+                            builder: (_) => _FindingFormDialog(patientId: widget.patientId, tooth: widget.tooth),
+                          );
+                          if (added == true && mounted) setState(() {});
+                        },
+                        icon: const Icon(Icons.add_circle_outline, size: 14),
+                        label: const Text('كشف مفصل', style: TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      ('caries', '⚠️ تسوس (Caries)', 'تسوس'),
+                      ('fracture', '⚡ كسر سن', 'كسر سن'),
+                      ('pulpitis', '🩸 ألم/التهاب عصب', 'التهاب عصب'),
+                      ('gingivitis', '📉 تراجع لثوي', 'تراجع لثوي'),
+                      ('missing', '❌ سن مفقود', 'سن مفقود'),
+                    ].map((f) => ActionChip(
+                      avatar: const Icon(Icons.add, size: 12, color: Color(0xFFB45309)),
+                      label: Text(f.$2, style: const TextStyle(fontSize: 10, color: Color(0xFF78350F))),
+                      backgroundColor: Colors.white,
+                      side: BorderSide(color: Colors.amber.withValues(alpha: 0.4)),
+                      onPressed: () => _quickAddFinding(store, f.$1, f.$3),
+                    )).toList(),
+                  ),
                 ],
               ),
             ),
@@ -1116,7 +1327,7 @@ class _ToothDialogState extends State<_ToothDialog> {
             spacing: 8,
             runSpacing: 4,
             children: [
-              const Text('سجل المعالجات والكشوف الحالية:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              Text('سجل المعالجات والكشوف الحالية (${findings.length + procedures.length}):', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               if ((findings.isNotEmpty || procedures.isNotEmpty) && store.can('dental', 'edit'))
                 TextButton.icon(
                   onPressed: () => _clearAllToothRecords(store),
@@ -1170,7 +1381,7 @@ class _ToothDialogState extends State<_ToothDialog> {
                           style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 12),
                         ),
                       ),
-                      Text(DateFmt.date(f.createdAt), style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)), textDirection: TextDirection.ltr),
+                      Text(DateFmt.smart(f.createdAt), style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
                       if (store.can('dental', 'edit'))
                         IconButton(
                           icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
@@ -1208,6 +1419,7 @@ class _ToothDialogState extends State<_ToothDialog> {
                           ],
                         ),
                       ),
+                      Text(DateFmt.smart(p.plannedAt), style: const TextStyle(fontSize: 10, color: Color(0xFF64748B))),
                       if (store.can('dental', 'edit'))
                         IconButton(
                           icon: const Icon(Icons.delete_forever_outlined, size: 16, color: Colors.red),
@@ -1296,10 +1508,10 @@ class _ToothDialogState extends State<_ToothDialog> {
                                 padding: const EdgeInsets.only(left: 12),
                                 child: Text('اللون (Shade): ${o.shade}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                               ),
-                            Text('الإرسال: ${DateFmt.date(o.sentAt)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Text('الإرسال: ${DateFmt.smart(o.sentAt)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                             if (o.expectedAt != null) ...[
                               const SizedBox(width: 12),
-                              Text('المتوقع: ${DateFmt.date(o.expectedAt!)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                              Text('المتوقع: ${DateFmt.smart(o.expectedAt!)}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                             ],
                           ],
                         ),
@@ -1392,15 +1604,67 @@ class _ToothDialogState extends State<_ToothDialog> {
                   ),
                   const SizedBox(height: 8),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: SmartTextField(controller: _labCost, label: 'تكلفة المخبر (${store.currency})', required: true),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: SmartTextField(controller: _expectedDate, label: 'تاريخ الاستلام المتوقع'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('تاريخ الاستلام المتوقع', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B))),
+                            const SizedBox(height: 4),
+                            InkWell(
+                              onTap: () => _pickExpectedDate(context),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.calendar_today_outlined, size: 16, color: Color(0xFF7C3AED)),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        DateFmt.formatIso(_expectedDate.text, smartMode: false),
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                      ),
+                                    ),
+                                    const Icon(Icons.arrow_drop_down, size: 18, color: Color(0xFF64748B)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      ('بعد 3 أيام', 3),
+                      ('بعد 5 أيام', 5),
+                      ('بعد أسبوع', 7),
+                      ('بعد 10 أيام', 10),
+                      ('بعد أسبوعين', 14),
+                    ].map((preset) {
+                      return ActionChip(
+                        label: Text(preset.$1, style: const TextStyle(fontSize: 10)),
+                        onPressed: () {
+                          final d = DateTime.now().add(Duration(days: preset.$2));
+                          setState(() => _expectedDate.text = DateFmt.date(d));
+                        },
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 8),
                   SmartTextField(controller: _labNotes, label: 'تعليمات إضافية للمخبر (اختياري)'),
@@ -1666,6 +1930,36 @@ class _ToothDialogState extends State<_ToothDialog> {
         'cancelled' => Colors.red,
         _ => Colors.grey,
       };
+
+  void _quickAddFinding(ClinicStore store, String conditionCode, String conditionName) {
+    try {
+      store.addFinding(
+        patientId: widget.patientId,
+        tooth: widget.tooth,
+        surface: _surface,
+        condition: conditionCode,
+        notes: '',
+      );
+      setState(() {});
+      showSnack(context, 'تم تسجيل $conditionName للسن ${widget.tooth} (${DentalRules.surfaceLabel(_surface)}) بنجاح');
+    } catch (e) {
+      showSnack(context, describeError(e), error: true);
+    }
+  }
+
+  Future<void> _pickExpectedDate(BuildContext context) async {
+    final now = DateTime.now();
+    final current = DateTime.tryParse(_expectedDate.text) ?? now.add(const Duration(days: 5));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: now.subtract(const Duration(days: 30)),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (picked != null) {
+      setState(() => _expectedDate.text = DateFmt.date(picked));
+    }
+  }
 
   void _applyTreatment(ClinicStore store) {
     final basePriceMinor = MoneyRules.tryParseMinor(_price.text) ?? 0;

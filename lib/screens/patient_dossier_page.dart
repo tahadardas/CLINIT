@@ -367,9 +367,9 @@ class _SummaryTab extends StatelessWidget {
               row('المهنة', p.occupation),
               row('جهة الطوارئ', p.emergencyName),
               row('هاتف الطوارئ', p.emergencyPhone, ltr: true),
-              row('تاريخ الميلاد', p.birth, ltr: true),
-              row('أُنشئ في', DateFmt.date(p.createdAt), ltr: true),
-              row('آخر تحديث', DateFmt.date(p.updatedAt), ltr: true),
+              row('تاريخ الميلاد', DateFmt.formatIso(p.birth, smartMode: false)),
+              row('أُنشئ في', DateFmt.arabicDateTime(p.createdAt)),
+              row('آخر تحديث', DateFmt.smart(p.updatedAt)),
             ],
           ),
         ),
@@ -640,7 +640,7 @@ class _EncountersTab extends StatelessWidget {
               pageSize: 10,
               onRowTap: (e) => _openDetail(context, e),
               columns: [
-                GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => LtrText(DateFmt.date(e.visitAt))),
+                GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => Text(DateFmt.smart(e.visitAt))),
                 GridColumn(label: 'الطبيب', flex: 2, cell: (_, e) => Text(e.doctorName)),
                 GridColumn(label: 'سبب المراجعة', flex: 4, cell: (_, e) => Text(e.complaint, overflow: TextOverflow.ellipsis)),
                 GridColumn(
@@ -773,7 +773,7 @@ class _AppointmentsTab extends StatelessWidget {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.event_outlined),
-                        title: LtrText('${DateFmt.date(a.start)} ${DateFmt.time(a.start)} — ${a.chair}'),
+                        title: Text('${DateFmt.smart(a.start)} — كرسي ${a.chair}'),
                         subtitle: Text(a.doctorName),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -847,7 +847,7 @@ class _FinanceTab extends StatelessWidget {
                   onRowTap: (inv) => _openDetail(context, inv),
                   columns: [
                     GridColumn(label: 'الرقم', flex: 2, cell: (_, i) => LtrText(i.no)),
-                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => LtrText(DateFmt.date(i.issuedAt))),
+                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => Text(DateFmt.smart(i.issuedAt))),
                     GridColumn(label: 'الإجمالي', flex: 2, cell: (_, i) => MoneyText(i.totalMinor, currency: store.currency)),
                     GridColumn(label: 'المدفوع', flex: 2, cell: (_, i) => MoneyText(i.paidMinor, currency: store.currency)),
                     GridColumn(label: 'الحالة', flex: 2, cell: (_, i) => StatusChip(i.statusLabel, tone: i.status == 'paid' ? StatusTone.success : StatusTone.pending, compact: true)),

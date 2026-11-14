@@ -90,7 +90,7 @@ class _BillingPageState extends State<BillingPage> {
                   columns: [
                     GridColumn(label: 'الرقم', flex: 2, cell: (_, i) => LtrText(i.no)),
                     GridColumn(label: 'المريض', flex: 3, cell: (_, i) => Text(i.patientName, overflow: TextOverflow.ellipsis)),
-                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => LtrText(DateFmt.date(i.issuedAt))),
+                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (i) => i.issuedAt.millisecondsSinceEpoch, cell: (_, i) => Text(DateFmt.smart(i.issuedAt))),
                     GridColumn(label: 'الإجمالي', flex: 2, cell: (_, i) => MoneyText(i.totalMinor, currency: store.currency)),
                     GridColumn(label: 'المتبقي', flex: 2, cell: (_, i) => MoneyText(i.remainingMinor, currency: store.currency)),
                     GridColumn(
@@ -354,7 +354,7 @@ class _InvoiceDetailDialogState extends State<InvoiceDetailDialog> {
               Wrap(
                 spacing: 16,
                 children: [
-                  LtrText(DateFmt.date(inv.issuedAt)),
+                  Text(DateFmt.smart(inv.issuedAt)),
                   StatusChip(inv.statusLabel, tone: inv.isPaid ? StatusTone.success : StatusTone.pending, compact: true),
                   if (inv.isPendingCommit) const StatusChip('بانتظار التأكيد', tone: StatusTone.warning, compact: true),
                 ],

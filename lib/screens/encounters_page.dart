@@ -68,7 +68,7 @@ class _EncountersPageState extends State<EncountersPage> {
                   rows: rows,
                   pageSize: 15,
                   columns: [
-                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => LtrText(DateFmt.date(e.visitAt))),
+                    GridColumn(label: 'التاريخ', flex: 2, sortValue: (e) => e.visitAt.millisecondsSinceEpoch, cell: (_, e) => Text(DateFmt.smart(e.visitAt))),
                     GridColumn(label: 'المريض', flex: 3, cell: (_, e) => Text(e.patientName, overflow: TextOverflow.ellipsis)),
                     GridColumn(label: 'الطبيب', flex: 2, cell: (_, e) => Text(e.doctorName)),
                     GridColumn(label: 'سبب المراجعة', flex: 4, cell: (_, e) => Text(e.complaint, overflow: TextOverflow.ellipsis)),
@@ -309,7 +309,7 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
               Wrap(
                 spacing: 12,
                 children: [
-                  LtrText(DateFmt.dateTime(e.visitAt)),
+                  Text(DateFmt.smart(e.visitAt)),
                   Text(e.doctorName),
                   e.isSigned
                       ? const StatusChip('موقعة', tone: StatusTone.success, compact: true)

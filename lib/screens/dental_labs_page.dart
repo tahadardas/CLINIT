@@ -212,7 +212,7 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
                     GridColumn(label: 'اسم المخبر', flex: 3, cell: (_, o) => Text(o.labName)),
                     GridColumn(label: 'نوع العمل / التعويض', flex: 3, cell: (_, o) => Text('${o.workType} ${o.shade.isEmpty ? '' : '(${o.shade})'}')),
                     GridColumn(label: 'أجرة المخبر', flex: 2, cell: (_, o) => MoneyText(o.costMinor, currency: store.currency)),
-                    GridColumn(label: 'تاريخ الإرسال', flex: 2, cell: (_, o) => LtrText(DateFmt.date(o.sentAt))),
+                    GridColumn(label: 'تاريخ الإرسال', flex: 2, cell: (_, o) => Text(DateFmt.smart(o.sentAt))),
                     GridColumn(
                       label: 'الحالة',
                       flex: 2,

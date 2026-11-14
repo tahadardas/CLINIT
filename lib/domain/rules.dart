@@ -573,6 +573,31 @@ class AccessRules {
 class DateFmt {
   DateFmt._();
 
+  static const List<String> arabicMonths = [
+    'كانون الثاني',
+    'شباط',
+    'آذار',
+    'نيسان',
+    'أيار',
+    'حزيران',
+    'تموز',
+    'آب',
+    'أيلول',
+    'تشرين الأول',
+    'تشرين الثاني',
+    'كانون الأول',
+  ];
+
+  static const List<String> arabicWeekdays = [
+    'الإثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+    'الأحد',
+  ];
+
   static String date(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -580,6 +605,55 @@ class DateFmt {
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   static String dateTime(DateTime d) => '${date(d)} ${time(d)}';
+
+  /// Arabic 12-hour formatted time (e.g. 04:30 م or 09:15 ص).
+  static String arabicTime(DateTime d) {
+    final period = d.hour >= 12 ? 'م' : 'ص';
+    var hour = d.hour % 12;
+    if (hour == 0) hour = 12;
+    final min = d.minute.toString().padLeft(2, '0');
+    return '$hour:$min $period';
+  }
+
+  /// Arabic formatted date (e.g. 14 تشرين الثاني 2026).
+  static String arabicDate(DateTime d) {
+    final mIndex = (d.month - 1).clamp(0, 11);
+    return '${d.day} ${arabicMonths[mIndex]} ${d.year}';
+  }
+
+  /// Arabic formatted date with day name (e.g. السبت، 14 تشرين الثاني 2026).
+  static String arabicDateWithDay(DateTime d) {
+    final wIndex = (d.weekday - 1).clamp(0, 6);
+    return '${arabicWeekdays[wIndex]}، ${arabicDate(d)}';
+  }
+
+  /// Arabic formatted date and 12-hour time (e.g. 14 تشرين الثاني 2026 · 04:30 م).
+  static String arabicDateTime(DateTime d) => '${arabicDate(d)} · ${arabicTime(d)}';
+
+  /// Smart humanized date: اليوم, أمس, غداً, or relative within 7 days, else Arabic date.
+  static String smart(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(d.year, d.month, d.day);
+    final dayDiff = target.difference(today).inDays;
+
+    if (dayDiff == 0) return 'اليوم (${arabicTime(d)})';
+    if (dayDiff == -1) return 'أمس (${arabicTime(d)})';
+    if (dayDiff == 1) return 'غداً (${arabicTime(d)})';
+
+    if (dayDiff > 1 && dayDiff <= 7) return 'بعد $dayDiff أيام';
+    if (dayDiff < -1 && dayDiff >= -7) return 'منذ ${-dayDiff} أيام';
+
+    return arabicDate(d);
+  }
+
+  /// Safe helper that formats an ISO string or returns placeholder if null/empty.
+  static String formatIso(String? raw, {bool smartMode = true}) {
+    if (raw == null || raw.trim().isEmpty) return '—';
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return raw;
+    return smartMode ? smart(parsed) : arabicDate(parsed);
+  }
 
   static String relative(DateTime d) {
     final diff = DateTime.now().difference(d);

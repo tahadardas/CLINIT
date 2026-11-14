@@ -1120,10 +1120,10 @@ class DentalTreatmentLogCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                     child: Row(
                       children: [
-                        // 1. Date
+                        // 1. Date (Formatted Arabic/Smart)
                         Text(
-                          r.date,
-                          style: TextStyle(fontSize: 13, color: t.inkMuted, fontWeight: FontWeight.w500),
+                          DateFmt.formatIso(r.date),
+                          style: TextStyle(fontSize: 12, color: t.inkMuted, fontWeight: FontWeight.w600),
                         ),
                         const Spacer(),
 
