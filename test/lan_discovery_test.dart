@@ -156,6 +156,20 @@ void main() {
       ..add(_u16(1));
     expect(() => parseDnsPacket(looping.takeBytes()), throwsFormatException);
   });
+
+  test('primaryLanAddress and allLanAddresses return valid IPv4 addresses', () async {
+    final primary = await primaryLanAddress();
+    expect(primary, isNotNull);
+    expect(primary.type, InternetAddressType.IPv4);
+    expect(primary.address, isNotEmpty);
+
+    final all = await allLanAddresses();
+    expect(all, isA<List<InternetAddress>>());
+    for (final addr in all) {
+      expect(addr.type, InternetAddressType.IPv4);
+      expect(addr.isLoopback, isFalse);
+    }
+  });
 }
 
 DnsPacket _singleRecordPacket(DnsRecord record) {

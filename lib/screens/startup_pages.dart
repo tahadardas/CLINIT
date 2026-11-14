@@ -445,7 +445,9 @@ class _JoinClinicFormState extends State<_JoinClinicForm> {
         );
         if (!mounted) return;
         if (confirmed) {
-          final deviceId = _deviceIdForFingerprint(fingerprint) ?? peer?.deviceId;
+          final deviceId = (result.peerDeviceId.isNotEmpty ? result.peerDeviceId : null) ??
+              _deviceIdForFingerprint(fingerprint) ??
+              peer?.deviceId;
           if (deviceId == null || deviceId.isEmpty) {
             setState(() => _error = 'تعذر تحديد هوية الجهاز المقابل؛ أعد المحاولة');
             return;

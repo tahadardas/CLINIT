@@ -38,7 +38,7 @@ extension ClinicStoreAdmin on ClinicStore {
         'language': 'ar',
         'policy_version': '1',
         'created_at': now,
-        'sync_enabled': '0',
+        'sync_enabled': '1',
         'coordinator_device_id': identity.deviceId,
         'app_version': '1.0.0',
       };

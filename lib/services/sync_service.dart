@@ -116,16 +116,87 @@ class SyncService extends ChangeNotifier {
       .query("SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')").first['c'] as int;
   int get conflictCount =>
       store.database.query("SELECT COUNT(*) AS c FROM sync_conflicts WHERE status='open'").first['c'] as int;
+  Map<String, String> get manualHosts => Map.unmodifiable(_manualHosts);
+
+  void _loadManualHosts() {
+    try {
+      final raw = store.getSetting('manual_sync_hosts');
+      if (raw != null && raw.isNotEmpty) {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        for (final e in map.entries) {
+          _manualHosts[e.key] = e.value.toString();
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _saveManualHosts() {
+    try {
+      store.setSetting('manual_sync_hosts', jsonEncode(_manualHosts));
+    } catch (_) {}
+  }
 
   /// Manual endpoint fallback when mDNS is unavailable (REQ-SYN-001).
   void addManualHost(String deviceId, String host, int port) {
     _manualHosts[deviceId] = '$host:$port';
+    _saveManualHosts();
     notifyListeners();
   }
 
   void removeManualHost(String deviceId) {
     _manualHosts.remove(deviceId);
+    _saveManualHosts();
     notifyListeners();
+  }
+
+  /// Connects directly to a host:port, handshakes, registers it, and initiates sync.
+  Future<SyncSessionResult> connectDirect(String host, int port) async {
+    final cleanHost = host.trim();
+    final result = await syncWith(cleanHost, port);
+    final peerId = result.peerDeviceId;
+    final key = peerId.isNotEmpty ? peerId : 'host:$cleanHost:$port';
+    _manualHosts[key] = '$cleanHost:$port';
+    _saveManualHosts();
+    notifyListeners();
+    return result;
+  }
+
+  /// Diagnostic TCP ping to verify socket connectivity and round-trip time.
+  Future<({bool ok, String message, int latencyMs})> pingPeer(String host, int port) async {
+    final cleanHost = host.trim();
+    final sw = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(cleanHost, port, timeout: const Duration(seconds: 4));
+      sw.stop();
+      socket.destroy();
+      return (
+        ok: true,
+        message: 'تم الاتصال بالمنفذ بنجاح خلال ${sw.elapsedMilliseconds} مللي ثانية',
+        latencyMs: sw.elapsedMilliseconds,
+      );
+    } on SocketException catch (e) {
+      sw.stop();
+      final err = e.osError?.message ?? e.message;
+      return (
+        ok: false,
+        message: 'تعذر الاتصال بـ $cleanHost:$port ($err). تأكد من اتصال الجهازين بنفس شبكة Wi-Fi وسماح جدار الحماية.',
+        latencyMs: sw.elapsedMilliseconds,
+      );
+    } on TimeoutException {
+      sw.stop();
+      return (
+        ok: false,
+        message: 'انتهت مهلة الاتصال بـ $cleanHost:$port. قد يكون الجهاز الآخر متوقفاً أو تحجبه إعدادات الشبكة/جدار الحماية.',
+        latencyMs: sw.elapsedMilliseconds,
+      );
+    } catch (e) {
+      sw.stop();
+      return (
+        ok: false,
+        message: 'فشل الفحص: $e',
+        latencyMs: sw.elapsedMilliseconds,
+      );
+    }
   }
 
   Future<void> start() async {
@@ -133,6 +204,7 @@ class SyncService extends ChangeNotifier {
     if (!store.configured) throw StateError('لا يمكن بدء المزامنة قبل إعداد العيادة');
     _running = true;
     _lastError = '';
+    _loadManualHosts();
     ServerSocket? server;
     for (var candidate = port; candidate < port + 10; candidate++) {
       try {
@@ -216,13 +288,26 @@ class SyncService extends ChangeNotifier {
   void _registerPeer(String deviceId, String name, String host, int port, {String fingerprint = ''}) {
     if (deviceId == store.identity.deviceId) return;
     final existing = _peers[deviceId];
-    if (existing != null && existing.host == host && existing.port == port) return;
+    if (existing != null) {
+      existing.host = host;
+      existing.port = port;
+      if (fingerprint.isNotEmpty && existing.fingerprint.isEmpty) {
+        _peers[deviceId] = PeerSyncState(
+          deviceId: deviceId,
+          name: name.isNotEmpty ? name : existing.name,
+          host: host,
+          port: port,
+          fingerprint: fingerprint,
+        );
+      }
+      return;
+    }
     _peers[deviceId] = PeerSyncState(
       deviceId: deviceId,
       name: name,
       host: host,
       port: port,
-      fingerprint: fingerprint.isEmpty ? existing?.fingerprint ?? '' : fingerprint,
+      fingerprint: fingerprint,
     );
   }
 
@@ -241,32 +326,43 @@ class SyncService extends ChangeNotifier {
       (fingerprint.isNotEmpty && _confirmedFingerprints[deviceId] == fingerprint);
 
   /// One pass over every known endpoint: discovered, manual, and last known trusted peers.
-  Future<List<SyncSessionResult>> syncAll() async {
+  Future<List<SyncSessionResult>> syncAll({bool force = false}) async {
     if (!_running || _clientBusy || !store.syncEnabled) return const [];
+    if (force) {
+      for (final p in _peers.values) {
+        p.nextRetry = null;
+        p.failures = 0;
+      }
+    }
     final targets = <String, List<Object>>{};
     for (final peer in discovered) {
-      targets[peer.deviceId] = [peer.host, peer.port];
+      targets[peer.deviceId] = [peer.host, peer.port, peer.deviceId];
     }
     for (final entry in _manualHosts.entries) {
       final parts = entry.value.split(':');
-      targets[entry.key] = [parts[0], int.tryParse(parts.length > 1 ? parts[1] : '') ?? port];
+      final pHost = parts[0];
+      final pPort = int.tryParse(parts.length > 1 ? parts[1] : '') ?? port;
+      final expectedId = entry.key.startsWith('host:') ? '' : entry.key;
+      targets[entry.key] = [pHost, pPort, expectedId];
     }
     for (final row in store.database.query("SELECT id,name,last_host,last_port FROM devices WHERE status='active' AND id!=?", [store.identity.deviceId])) {
       final id = row['id'] as String;
       final host = row['last_host'] as String? ?? '';
       final peerPort = (row['last_port'] as num?)?.toInt() ?? 0;
       if (host.isNotEmpty && peerPort > 0 && !targets.containsKey(id)) {
-        targets[id] = [host, peerPort];
+        targets[id] = [host, peerPort, id];
       }
     }
     final out = <SyncSessionResult>[];
     for (final entry in targets.entries) {
       final peer = _peers[entry.key];
-      if (peer != null && peer.nextRetry != null && DateTime.now().isBefore(peer.nextRetry!)) continue;
-      if (!store.isDeviceTrusted(entry.key) && !_manualHosts.containsKey(entry.key)) {
-        // Unknown devices are still contacted so they can ask for pairing.
-      }
-      out.add(await syncWith(entry.value[0] as String, (entry.value[1] as num).toInt(), expectedDeviceId: entry.key));
+      if (!force && peer != null && peer.nextRetry != null && DateTime.now().isBefore(peer.nextRetry!)) continue;
+      final expected = entry.value.length > 2 ? entry.value[2] as String : entry.key;
+      out.add(await syncWith(
+        entry.value[0] as String,
+        (entry.value[1] as num).toInt(),
+        expectedDeviceId: expected.isEmpty || expected.startsWith('host:') ? null : expected,
+      ));
     }
     if (out.any((r) => r.ok)) {
       _lastSyncAt = DateTime.now();
@@ -471,10 +567,21 @@ class SyncService extends ChangeNotifier {
   }
 
   String _safeError(Object error) {
-    if (error is SocketException) return 'تعذر الوصول إلى الجهاز عبر الشبكة';
-    if (error is TimeoutException) return 'انتهت مهلة الاتصال بالجهاز';
-    if (error is StateError) return error.message;
-    if (error is SecretBoxAuthenticationError) return 'رسالة غير موثقة؛ تم إغلاق الجلسة';
+    if (error is SocketException) return 'تعذر الوصول إلى الجهاز عبر الشبكة: تحقق من اتصال Wi-Fi وجدار الحماية';
+    if (error is TimeoutException) return 'انتهت مهلة الاتصال بالجهاز: تأكد من تشغيل التطبيق على الجهاز المقابل';
+    if (error is SecretBoxAuthenticationError) return 'رسالة غير موثقة؛ تم إغلاق الجلسة لأسباب أمنية';
+    if (error is StateError) {
+      final msg = error.message;
+      if (msg.contains('reject') || msg.contains('رفض')) {
+        if (msg.contains('clinic')) return 'رفض الجهاز الاتصال: معرّف العيادة غير متطابق بين الجهازين';
+        if (msg.contains('schema')) return 'رفض الجهاز الاتصال: إصدار قاعدة البيانات غير متطابق؛ يرجى تحديث التطبيق';
+        if (msg.contains('protocol')) return 'رفض الجهاز الاتصال: إصدار بروتوكول المزامنة غير متوافق';
+        if (msg.contains('signature')) return 'رفض الجهاز الاتصال: توقيع هوية الجهاز غير صالح أو غير معتمد';
+        if (msg.contains('untrusted')) return 'رفض الجهاز الاتصال: الجهاز غير معتمد بعد من قِبل مالك العيادة';
+        if (msg.contains('busy')) return 'رفض الجهاز الاتصال: الجهاز الآخر مشغول بجلسة مزامنة حالياً';
+      }
+      return msg;
+    }
     return 'فشل المزامنة';
   }
 

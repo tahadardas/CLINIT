@@ -380,13 +380,69 @@ class PeerAssembler {
 
 // ---------------------------------------------------------------------- sockets
 
-Future<InternetAddress> primaryLanAddress() async {
-  final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
-  for (final interface in interfaces) {
-    for (final address in interface.addresses) {
-      if (!address.isLoopback && address.address != '0.0.0.0') return address;
+/// Evaluates and sorts all usable local IPv4 addresses.
+/// Excludes virtual interfaces (WSL, Hyper-V, Docker, VMware, VirtualBox, Bluetooth)
+/// and gives highest priority to Wi-Fi/wireless and physical Ethernet.
+Future<List<InternetAddress>> allLanAddresses() async {
+  final out = <InternetAddress>[];
+  try {
+    final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+    
+    interfaces.sort((a, b) => _scoreInterface(b.name).compareTo(_scoreInterface(a.name)));
+
+    for (final iface in interfaces) {
+      if (_scoreInterface(iface.name) < -50) continue; // skip virtual adapters entirely
+      for (final addr in iface.addresses) {
+        if (!addr.isLoopback && addr.address != '0.0.0.0' && !addr.address.startsWith('127.')) {
+          out.add(addr);
+        }
+      }
     }
+    
+    // If all adapters were filtered out, fall back to any non-loopback
+    if (out.isEmpty) {
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          if (!addr.isLoopback && addr.address != '0.0.0.0') {
+            out.add(addr);
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+int _scoreInterface(String name) {
+  final lower = name.toLowerCase();
+  if (lower.contains('vethernet') ||
+      lower.contains('wsl') ||
+      lower.contains('virtual') ||
+      lower.contains('vmware') ||
+      lower.contains('docker') ||
+      lower.contains('hyper-v') ||
+      lower.contains('bluetooth') ||
+      lower.contains('pseudo') ||
+      lower.contains('teredo') ||
+      lower.contains('npcap') ||
+      lower.contains('tap') ||
+      lower.contains('tun') ||
+      lower.contains('tailscale') ||
+      lower.contains('zerotier')) {
+    return -100;
   }
+  if (lower.contains('wi-fi') || lower.contains('wifi') || lower.contains('wireless') || lower.contains('wlan')) {
+    return 100;
+  }
+  if (lower.contains('ethernet') || lower.contains('eth') || lower.contains('en0') || lower.contains('en1') || lower.contains('lan')) {
+    return 80;
+  }
+  return 10;
+}
+
+Future<InternetAddress> primaryLanAddress() async {
+  final addrs = await allLanAddresses();
+  if (addrs.isNotEmpty) return addrs.first;
   return InternetAddress.loopbackIPv4;
 }
 
@@ -481,25 +537,48 @@ class LanDiscovery {
     } catch (_) {}
   }
 
-  void _announce({InternetAddress? unicastTo, int? port}) {
+  void _announce({InternetAddress? unicastTo, int? port}) async {
     final socket = _socket;
     final address = _address;
-    if (socket == null || address == null) return;
-    final packet = buildAnnouncement(
-      deviceId: deviceId,
-      alias: alias,
-      fingerprint: fingerprint,
-      protocolVersion: protocolVersion,
-      port: this.port,
-      address: address,
-    );
-    if (unicastTo != null && port != null) {
-      socket.send(packet, unicastTo, port);
+    if (socket == null) return;
+    if (unicastTo != null && port != null && address != null) {
+      final packet = buildAnnouncement(
+        deviceId: deviceId,
+        alias: alias,
+        fingerprint: fingerprint,
+        protocolVersion: protocolVersion,
+        port: this.port,
+        address: address,
+      );
+      try {
+        socket.send(packet, unicastTo, port);
+      } catch (_) {}
       return;
     }
-    socket.send(packet, InternetAddress(kMdnsGroup), kMdnsPort);
-    final broadcast = _broadcastFor(address);
-    if (broadcast != null) socket.send(packet, broadcast, kMdnsPort);
+    final targets = await allLanAddresses();
+    final list = targets.isNotEmpty ? targets : [address ?? InternetAddress.loopbackIPv4];
+    for (final addr in list) {
+      final packet = buildAnnouncement(
+        deviceId: deviceId,
+        alias: alias,
+        fingerprint: fingerprint,
+        protocolVersion: protocolVersion,
+        port: this.port,
+        address: addr,
+      );
+      try {
+        socket.send(packet, InternetAddress(kMdnsGroup), kMdnsPort);
+      } catch (_) {}
+      final broadcast = _broadcastFor(addr);
+      if (broadcast != null) {
+        try {
+          socket.send(packet, broadcast, kMdnsPort);
+        } catch (_) {}
+      }
+      try {
+        socket.send(packet, InternetAddress('255.255.255.255'), kMdnsPort);
+      } catch (_) {}
+    }
   }
 
   /// Directed broadcast for the interface subnet, used as the Android-safe fallback.
@@ -513,12 +592,22 @@ class LanDiscovery {
     final socket = _socket;
     if (socket == null) return current;
     final query = buildQuery();
-    socket.send(query, InternetAddress(kMdnsGroup), kMdnsPort);
-    final address = _address;
-    if (address != null) {
-      final broadcast = _broadcastFor(address);
-      if (broadcast != null) socket.send(query, broadcast, kMdnsPort);
+    try {
+      socket.send(query, InternetAddress(kMdnsGroup), kMdnsPort);
+    } catch (_) {}
+    final targets = await allLanAddresses();
+    final list = targets.isNotEmpty ? targets : [_address ?? InternetAddress.loopbackIPv4];
+    for (final addr in list) {
+      final broadcast = _broadcastFor(addr);
+      if (broadcast != null) {
+        try {
+          socket.send(query, broadcast, kMdnsPort);
+        } catch (_) {}
+      }
     }
+    try {
+      socket.send(query, InternetAddress('255.255.255.255'), kMdnsPort);
+    } catch (_) {}
     await Future<void>.delayed(timeout);
     final found = current.where((p) => p.deviceId != deviceId).toList();
     _controller.add(found);
