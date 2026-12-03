@@ -61,6 +61,8 @@ void main() {
     raw.execute("INSERT INTO settings VALUES('clinic_name','عيادة الاختبار')");
     raw.execute("INSERT INTO users VALUES('owner','طبيب','owner','h','s',1,'2026-01-01T00:00:00.000Z')");
     raw.execute("INSERT INTO patients(id,mrn,name,normalized_name,sex,created_at) VALUES('p1','MRN-000001','مريض تجريبي','مريض تجريبي','male','2026-01-01T00:00:00.000Z')");
+    raw.execute("INSERT INTO encounters(id,patient_id,doctor_id,visit_at,notes,diagnosis,is_signed) VALUES('e1','p1','owner','2026-01-01T00:00:00.000Z','ملاحظة أصلية','تشخيص محفوظ',1)");
+    raw.execute("INSERT INTO encounter_amendments VALUES('am1','e1','تصحيح ملاحظة','ملاحظة أصلية','ملاحظة مصححة','owner','2026-01-02T00:00:00.000Z')");
     raw.execute("INSERT INTO invoices VALUES('i1','INV-1','p1','2026-01-01T00:00:00.000Z',10000,2500,'partially_paid')");
     raw.execute("INSERT INTO invoice_lines VALUES('l1','i1','حشوة',1,10000,0)");
     raw.execute("INSERT INTO audit_events VALUES('a1','owner','clinic.setup','owner','2026-01-01T00:00:00.000Z','')");
@@ -96,6 +98,11 @@ void main() {
     expect(invoiceColumns, containsAll(['commit_state', 'doctor_id', 'encounter_id']));
     final paymentColumns = db.query('PRAGMA table_info(payments)').map((r) => r['name']).toSet();
     expect(paymentColumns, containsAll(['commit_state', 'shift_id']));
+    final amendmentColumns = db.query('PRAGMA table_info(encounter_amendments)').map((r) => r['name']).toSet();
+    expect(amendmentColumns, containsAll(['old_diagnosis', 'new_diagnosis']));
+    final migratedAmendment = db.query("SELECT * FROM encounter_amendments WHERE id='am1'").single;
+    expect(migratedAmendment['old_diagnosis'], 'تشخيص محفوظ');
+    expect(migratedAmendment['new_diagnosis'], 'تشخيص محفوظ');
     expect(db.query('SELECT * FROM cash_shifts'), isEmpty);
     expect(db.query('SELECT * FROM service_price_history'), isEmpty);
     expect(db.query('PRAGMA table_info(devices)').map((r) => r['name']), contains('clinical_access'));

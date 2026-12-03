@@ -95,7 +95,12 @@ class _DevicesPageState extends State<DevicesPage> {
                       children: [
                         Icon(Icons.wifi_tethering, size: 18),
                         SizedBox(width: 6),
-                        Text('عنوان هذا الجهاز على شبكة العيادة (Wi-Fi/LAN):', style: TextStyle(fontWeight: FontWeight.bold)),
+                        Expanded(
+                          child: Text(
+                            'عنوان هذا الجهاز على شبكة العيادة (Wi-Fi/LAN):',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),

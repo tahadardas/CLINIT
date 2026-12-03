@@ -4,23 +4,40 @@ part of 'clinic_store.dart';
 enum SyncOutcome { applied, duplicate, rejected, conflict }
 
 class SyncApplyResult {
-  const SyncApplyResult(this.outcome, this.opId, {this.reason = '', this.sequence});
+  const SyncApplyResult(
+    this.outcome,
+    this.opId, {
+    this.reason = '',
+    this.sequence,
+  });
   final SyncOutcome outcome;
   final String opId;
   final String reason;
   final int? sequence;
 
-  bool get ok => outcome == SyncOutcome.applied || outcome == SyncOutcome.duplicate;
+  bool get ok =>
+      outcome == SyncOutcome.applied || outcome == SyncOutcome.duplicate;
 }
 
 /// LAN replication: trust, scoped signed envelopes, idempotent apply, conflict queue.
 extension ClinicStoreSync on ClinicStore {
   static const _clinicalAggregates = <String>{
-    'encounter', 'encounter_amendment', 'dental_finding', 'dental_procedure',
-    'dental_lab_order', 'procedure_consumable',
-    'orthopedic_bone', 'orthopedic_procedure', 'orthopedic_consumable',
-    'prescription', 'patient_allergy', 'patient_condition', 'patient_medication',
-    'patient_history', 'form_response', 'attachment',
+    'encounter',
+    'encounter_amendment',
+    'dental_finding',
+    'dental_procedure',
+    'dental_lab_order',
+    'procedure_consumable',
+    'orthopedic_bone',
+    'orthopedic_procedure',
+    'orthopedic_consumable',
+    'prescription',
+    'patient_allergy',
+    'patient_condition',
+    'patient_medication',
+    'patient_history',
+    'form_response',
+    'attachment',
   };
 
   static const _syncTables = <String, String>{
@@ -52,42 +69,68 @@ extension ClinicStoreSync on ClinicStore {
     'form_response': 'clinical_form_responses',
   };
 
-  bool get hasPendingOutbox =>
-      database.query("SELECT 1 FROM outbox WHERE delivery_state IN ('pending','failed') LIMIT 1").isNotEmpty;
+  bool get hasPendingOutbox => database
+      .query(
+        "SELECT 1 FROM outbox WHERE delivery_state IN ('pending','failed') LIMIT 1",
+      )
+      .isNotEmpty;
 
   // ------------------------------------------------------------------ trust
 
   bool isDeviceTrusted(String deviceId) {
     if (deviceId == identity.deviceId) return true;
-    final revoked = database.query('SELECT 1 FROM device_revocations WHERE device_id=?', [deviceId]);
+    final revoked = database.query(
+      'SELECT 1 FROM device_revocations WHERE device_id=?',
+      [deviceId],
+    );
     if (revoked.isNotEmpty) return false;
-    final rows = database.query("SELECT status FROM devices WHERE id=? AND status='active'", [deviceId]);
+    final rows = database.query(
+      "SELECT status FROM devices WHERE id=? AND status='active'",
+      [deviceId],
+    );
     return rows.isNotEmpty;
   }
 
   String? devicePublicKey(String deviceId) {
-    final rows = database.query('SELECT public_key FROM devices WHERE id=?', [deviceId]);
+    final rows = database.query('SELECT public_key FROM devices WHERE id=?', [
+      deviceId,
+    ]);
     return rows.isEmpty ? null : rows.first['public_key'] as String;
   }
 
   bool deviceClinicalAccess(String deviceId) {
-    final rows = database.query('SELECT clinical_access FROM devices WHERE id=?', [deviceId]);
+    final rows = database.query(
+      'SELECT clinical_access FROM devices WHERE id=?',
+      [deviceId],
+    );
     return rows.isEmpty ? false : rows.first['clinical_access'] == 1;
   }
 
   void setDeviceClinicalAccess(String deviceId, bool allowed) {
     require('licensing', 'edit');
-    if (!isOwner) throw StateError('نطاق المزامنة السريرية من صلاحية المالك فقط');
-    if (deviceId == identity.deviceId) throw StateError('لا يمكن تقييد الجهاز الحالي');
+    if (!isOwner) {
+      throw StateError('نطاق المزامنة السريرية من صلاحية المالك فقط');
+    }
+    if (deviceId == identity.deviceId) {
+      throw StateError('لا يمكن تقييد الجهاز الحالي');
+    }
     database.transaction(() {
-      database.execute('UPDATE devices SET clinical_access=? WHERE id=?', [allowed ? 1 : 0, deviceId]);
-      audit('device.scope', deviceId, details: 'clinical_access=${allowed ? 1 : 0}');
+      database.execute('UPDATE devices SET clinical_access=? WHERE id=?', [
+        allowed ? 1 : 0,
+        deviceId,
+      ]);
+      audit(
+        'device.scope',
+        deviceId,
+        details: 'clinical_access=${allowed ? 1 : 0}',
+      );
     });
     updated();
   }
 
-  List<Map<String, Object?>> get deviceRevocations =>
-      database.query('SELECT * FROM device_revocations ORDER BY revoked_at DESC');
+  List<Map<String, Object?>> get deviceRevocations => database.query(
+    'SELECT * FROM device_revocations ORDER BY revoked_at DESC',
+  );
 
   /// Registers an inbound pairing advertisement. Approval stays an owner action.
   Map<String, Object?> createPairingRequest({
@@ -100,12 +143,26 @@ extension ClinicStoreSync on ClinicStore {
     required String code,
   }) {
     if (!syncEnabled) throw StateError('المزامنة غير مفعلة على هذا الجهاز');
-    if (deviceId == identity.deviceId) throw StateError('لا يمكن اقتران الجهاز بنفسه');
-    if (!RegExp(r'^\d{6}$').hasMatch(code)) throw ArgumentError('رمز الاقتران يجب أن يكون 6 أرقام');
-    final revoked = database.query('SELECT 1 FROM device_revocations WHERE device_id=?', [deviceId]);
-    if (revoked.isNotEmpty) throw StateError('هذا الجهاز ملغى؛ لا يمكن إعادة اقترانه دون موافقة المالك');
+    if (deviceId == identity.deviceId) {
+      throw StateError('لا يمكن اقتران الجهاز بنفسه');
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      throw ArgumentError('رمز الاقتران يجب أن يكون 6 أرقام');
+    }
+    final revoked = database.query(
+      'SELECT 1 FROM device_revocations WHERE device_id=?',
+      [deviceId],
+    );
+    if (revoked.isNotEmpty) {
+      throw StateError(
+        'هذا الجهاز ملغى؛ لا يمكن إعادة اقترانه دون موافقة المالك',
+      );
+    }
     final id = newId;
-    final expires = DateTime.now().toUtc().add(const Duration(minutes: 10)).toIso8601String();
+    final expires = DateTime.now()
+        .toUtc()
+        .add(const Duration(minutes: 10))
+        .toIso8601String();
     database.transaction(() {
       database.execute(
         "UPDATE pairing_requests SET status='expired' WHERE device_id=? AND status='pending'",
@@ -114,39 +171,85 @@ extension ClinicStoreSync on ClinicStore {
       database.execute(
         'INSERT INTO pairing_requests(id,device_id,name,platform,public_key,x_public_key,fingerprint,code,created_at,expires_at,status) '
         "VALUES(?,?,?,?,?,?,?,?,?,?,'pending')",
-        [id, deviceId, name, platform, publicKey, xPublicKey, fingerprint, code, now, expires],
+        [
+          id,
+          deviceId,
+          name,
+          platform,
+          publicKey,
+          xPublicKey,
+          fingerprint,
+          code,
+          now,
+          expires,
+        ],
       );
-      audit('device.pairing.request', deviceId, details: 'fingerprint=$fingerprint');
+      audit(
+        'device.pairing.request',
+        deviceId,
+        details: 'fingerprint=$fingerprint',
+      );
     });
     updated();
-    return {'id': id, 'device_id': deviceId, 'fingerprint': fingerprint, 'expires_at': expires};
+    return {
+      'id': id,
+      'device_id': deviceId,
+      'fingerprint': fingerprint,
+      'expires_at': expires,
+    };
   }
 
   // ------------------------------------------------------------------ outgoing
 
   int get logHeadSequence {
-    final rows = database.query('SELECT COALESCE(MAX(sequence),0) AS s FROM sync_log');
+    final rows = database.query(
+      'SELECT COALESCE(MAX(sequence),0) AS s FROM sync_log',
+    );
     return rows.first['s'] as int;
   }
 
   int peerAckSequence(String deviceId) {
-    final rows = database.query('SELECT last_ack_sequence FROM sync_peer_state WHERE device_id=?', [deviceId]);
+    final rows = database.query(
+      'SELECT last_ack_sequence FROM sync_peer_state WHERE device_id=?',
+      [deviceId],
+    );
     return rows.isEmpty ? 0 : rows.first['last_ack_sequence'] as int;
   }
 
   void acknowledgePeer(String deviceId, int sequence) {
+    final head = logHeadSequence;
+    if (sequence < 0 || sequence > head) {
+      recordSyncEvent(
+        direction: 'in',
+        deviceId: deviceId,
+        detail: 'rejected ack sequence=$sequence head=$head',
+      );
+      throw StateError('مؤشر ACK خارج نطاق سجل المزامنة');
+    }
     database.execute(
       'INSERT INTO sync_peer_state(device_id,last_ack_sequence,policy_version,schema_version,last_seen) VALUES(?,?,?,?,?) '
       'ON CONFLICT(device_id) DO UPDATE SET last_ack_sequence=MAX(last_ack_sequence,excluded.last_ack_sequence),'
       'policy_version=excluded.policy_version,schema_version=excluded.schema_version,last_seen=excluded.last_seen',
-      [deviceId, sequence, policyVersion, ClinicDatabase.latestSchemaVersion, now],
+      [
+        deviceId,
+        sequence,
+        policyVersion,
+        ClinicDatabase.latestSchemaVersion,
+        now,
+      ],
     );
-    database.execute('UPDATE devices SET last_seen=? WHERE id=?', [now, deviceId]);
+    database.execute('UPDATE devices SET last_seen=? WHERE id=?', [
+      now,
+      deviceId,
+    ]);
   }
 
   /// How much of a peer's log this device has already applied (survives restarts).
   int peerInboundSequence(String deviceId) {
-    final rows = database.query('SELECT inbound_sequence FROM sync_peer_state WHERE device_id=?', [deviceId]);
+    final rows = database.query(
+      'SELECT inbound_sequence FROM sync_peer_state WHERE device_id=?',
+      [deviceId],
+    );
     return rows.isEmpty ? 0 : rows.first['inbound_sequence'] as int;
   }
 
@@ -177,13 +280,30 @@ extension ClinicStoreSync on ClinicStore {
     final id = newId;
     database.execute(
       "INSERT INTO sync_transfers(id,attachment_id,peer_device_id,direction,total_bytes,chunk_size,state,sha256,updated_at) VALUES(?,?,?,?,?,?,'queued',?,?)",
-      [id, attachmentId, peerDeviceId, direction, totalBytes, chunkSize, sha256, now],
+      [
+        id,
+        attachmentId,
+        peerDeviceId,
+        direction,
+        totalBytes,
+        chunkSize,
+        sha256,
+        now,
+      ],
     );
     return id;
   }
 
-  void updateTransfer(String id, {int? transferredBytes, String? state, String? error}) {
-    final rows = database.query('SELECT transferred_bytes FROM sync_transfers WHERE id=?', [id]);
+  void updateTransfer(
+    String id, {
+    int? transferredBytes,
+    String? state,
+    String? error,
+  }) {
+    final rows = database.query(
+      'SELECT transferred_bytes FROM sync_transfers WHERE id=?',
+      [id],
+    );
     if (rows.isEmpty) return;
     final bytes = transferredBytes ?? rows.first['transferred_bytes'] as int;
     database.execute(
@@ -194,7 +314,10 @@ extension ClinicStoreSync on ClinicStore {
 
   /// Offer metadata of an in-flight inbound transfer, so a restart can resume the same file.
   void setTransferMeta(String id, String json) {
-    database.execute('UPDATE sync_transfers SET meta=?,updated_at=? WHERE id=?', [json, now, id]);
+    database.execute(
+      'UPDATE sync_transfers SET meta=?,updated_at=? WHERE id=?',
+      [json, now, id],
+    );
   }
 
   String? transferMeta(String attachmentId) {
@@ -209,11 +332,17 @@ extension ClinicStoreSync on ClinicStore {
   }
 
   Map<String, Object?>? transferById(String id) {
-    final rows = database.query('SELECT * FROM sync_transfers WHERE id=?', [id]);
+    final rows = database.query('SELECT * FROM sync_transfers WHERE id=?', [
+      id,
+    ]);
     return rows.isEmpty ? null : rows.first;
   }
 
-  List<Map<String, Object?>> transfers({String? peerDeviceId, String? state, int limit = 100}) {
+  List<Map<String, Object?>> transfers({
+    String? peerDeviceId,
+    String? state,
+    int limit = 100,
+  }) {
     final where = <String>[];
     final args = <Object?>[];
     if (peerDeviceId != null) {
@@ -238,23 +367,29 @@ extension ClinicStoreSync on ClinicStore {
     int limit = 200,
   }) async {
     if (!isDeviceTrusted(peerDeviceId)) throw StateError('الجهاز غير موثوق');
+    final safeLimit = limit.clamp(1, 200);
     // A device that only ever serves peers must still publish its own operations.
     await sealPendingOperations();
     final from = afterSequence ?? peerAckSequence(peerDeviceId);
     final rows = database.query(
       'SELECT sequence,envelope FROM sync_log WHERE sequence>? ORDER BY sequence LIMIT ?',
-      [from, limit],
+      [from, safeLimit],
     );
     final clinical = deviceClinicalAccess(peerDeviceId);
     final out = <Map<String, Object?>>[];
     for (final r in rows) {
-      final envelope = jsonDecode(r['envelope'] as String) as Map<String, Object?>;
+      final envelope =
+          jsonDecode(r['envelope'] as String) as Map<String, Object?>;
       if ((envelope['origin_device_id'] as String?) == peerDeviceId) {
         // A peer already holds what it produced; echoing it back would be rejected as a relay mismatch.
         acknowledgePeer(peerDeviceId, r['sequence'] as int);
         continue;
       }
-      final scoped = await _scopeForPeer(envelope, clinical: clinical, peerDeviceId: peerDeviceId);
+      final scoped = await _scopeForPeer(
+        envelope,
+        clinical: clinical,
+        peerDeviceId: peerDeviceId,
+      );
       if (scoped == null) {
         // Withheld payloads must not stall the peer's cursor.
         acknowledgePeer(peerDeviceId, r['sequence'] as int);
@@ -266,16 +401,22 @@ extension ClinicStoreSync on ClinicStore {
   }
 
   /// Local operations still awaiting delivery. Sealing is idempotent.
-  Future<List<Map<String, Object?>>> pendingEnvelopes({String? peerDeviceId, int limit = 200}) async {
+  Future<List<Map<String, Object?>>> pendingEnvelopes({
+    String? peerDeviceId,
+    int limit = 200,
+  }) async {
     await sealPendingOperations();
-    final clinical = peerDeviceId == null ? true : deviceClinicalAccess(peerDeviceId);
+    final clinical = peerDeviceId == null
+        ? true
+        : deviceClinicalAccess(peerDeviceId);
     final rows = database.query(
       "SELECT id,payload,signature FROM outbox WHERE delivery_state IN ('pending','failed') AND signature!='' ORDER BY created_at LIMIT ?",
       [limit],
     );
     final out = <Map<String, Object?>>[];
     for (final r in rows) {
-      final envelope = jsonDecode(r['payload'] as String) as Map<String, Object?>;
+      final envelope =
+          jsonDecode(r['payload'] as String) as Map<String, Object?>;
       final scoped = await _scopeForPeer(
         {...envelope, 'signature': r['signature']},
         clinical: clinical,
@@ -294,7 +435,9 @@ extension ClinicStoreSync on ClinicStore {
     required String peerDeviceId,
   }) async {
     final type = envelope['aggregate_type'] as String? ?? '';
-    final payload = Map<String, Object?>.from(envelope['payload'] as Map<String, Object?>? ?? {});
+    final payload = Map<String, Object?>.from(
+      envelope['payload'] as Map<String, Object?>? ?? {},
+    );
     var redacted = false;
 
     // Password credentials must never be broadcast to peer devices
@@ -323,7 +466,9 @@ extension ClinicStoreSync on ClinicStore {
     // The original signature covers the redacted fields, so a redacted copy is re-issued
     // and signed by this device instead of forwarding a signature that cannot verify.
     final sourceOpId = envelope['op_id'] as String? ?? '';
-    final digest = await Sha256().hash(utf8.encode('$sourceOpId|$peerDeviceId|redacted'));
+    final digest = await Sha256().hash(
+      utf8.encode('$sourceOpId|$peerDeviceId|redacted'),
+    );
     final derived = Map<String, Object?>.from(envelope)
       ..remove('signature')
       ..remove('_sequence')
@@ -337,11 +482,23 @@ extension ClinicStoreSync on ClinicStore {
 
   // ------------------------------------------------------------------ incoming
 
-  Future<SyncApplyResult> receiveEnvelope(Map<String, Object?> wire, {String? transportDeviceId}) async {
+  Future<SyncApplyResult> receiveEnvelope(
+    Map<String, Object?> wire, {
+    String? transportDeviceId,
+  }) async {
     final opId = (wire['op_id'] as String?) ?? '';
-    if (opId.isEmpty) return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'معرّف العملية مفقود');
+    if (opId.isEmpty) {
+      return SyncApplyResult(
+        SyncOutcome.rejected,
+        opId,
+        reason: 'معرّف العملية مفقود',
+      );
+    }
 
-    final seen = database.query('SELECT result FROM inbox_operations WHERE op_id=?', [opId]);
+    final seen = database.query(
+      'SELECT result FROM inbox_operations WHERE op_id=?',
+      [opId],
+    );
     // A rejection may be transient (device not yet approved), so only terminal results short-circuit.
     if (seen.isNotEmpty && seen.first['result'] != 'rejected') {
       return SyncApplyResult(SyncOutcome.duplicate, opId);
@@ -353,7 +510,11 @@ extension ClinicStoreSync on ClinicStore {
         'ON CONFLICT(op_id) DO UPDATE SET received_at=excluded.received_at,result=excluded.result,rejection_reason=excluded.rejection_reason',
         [opId, transportDeviceId ?? '', now, 'rejected', reason],
       );
-      recordSyncEvent(direction: 'in', deviceId: transportDeviceId ?? '', detail: 'rejected $opId: $reason');
+      recordSyncEvent(
+        direction: 'in',
+        deviceId: transportDeviceId ?? '',
+        detail: 'rejected $opId: $reason',
+      );
     }
 
     if (wire['protocol_version'] != ClinicStore.protocolVersion) {
@@ -365,8 +526,8 @@ extension ClinicStoreSync on ClinicStore {
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinic');
     }
     final schemaVersion = (wire['schema_version'] as num?)?.toInt() ?? 0;
-    if (schemaVersion > ClinicDatabase.latestSchemaVersion) {
-      reject('مخطط أحدث من هذا الجهاز');
+    if (schemaVersion != ClinicDatabase.latestSchemaVersion) {
+      reject('إصدار مخطط غير متطابق مع هذا الجهاز');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'schema');
     }
     final origin = (wire['origin_device_id'] as String?) ?? '';
@@ -384,7 +545,9 @@ extension ClinicStoreSync on ClinicStore {
       reject('توقيع أو مفتاح الجهاز مفقود');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'signature');
     }
-    final unsigned = Map<String, Object?>.from(wire)..remove('signature')..remove('_sequence');
+    final unsigned = Map<String, Object?>.from(wire)
+      ..remove('signature')
+      ..remove('_sequence');
     final valid = await DeviceIdentity.verify(
       publicKeyBase64: publicKey,
       bytes: utf8.encode(canonicalJson(unsigned)),
@@ -400,20 +563,30 @@ extension ClinicStoreSync on ClinicStore {
     final entityId = (wire['aggregate_id'] as String?) ?? '';
     final actorId = (wire['actor_user_id'] as String?) ?? '';
     final baseVersion = (wire['base_version'] as num?)?.toInt() ?? 0;
-    final payload = Map<String, Object?>.from(wire['payload'] as Map<String, Object?>? ?? {});
+    final payload = Map<String, Object?>.from(
+      wire['payload'] as Map<String, Object?>? ?? {},
+    );
     final epoch = (wire['coordinator_epoch'] as num?)?.toInt() ?? 0;
 
     // Reject empty actor or unauthorized transmission
     if (actorId.isEmpty) {
       reject('معرّف فاعل العملية (actor_user_id) مفقود؛ تم رفض العملية');
-      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'missing_actor');
+      return SyncApplyResult(
+        SyncOutcome.rejected,
+        opId,
+        reason: 'missing_actor',
+      );
     }
 
     // Inbound clinical scope enforcement
     final originClinical = deviceClinicalAccess(origin);
     if (!originClinical && _clinicalAggregates.contains(type)) {
       reject('الجهاز الناقل لا يملك نطاق الوصول السريري');
-      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_scope_denied');
+      return SyncApplyResult(
+        SyncOutcome.rejected,
+        opId,
+        reason: 'clinical_scope_denied',
+      );
     }
 
     // Fencing: a deposed coordinator must not keep committing after a new term (REQ-SYN-011).
@@ -426,7 +599,14 @@ extension ClinicStoreSync on ClinicStore {
       return _applyPermissionPolicy(wire, opId, actorId, payload, reject);
     }
     if (type == 'coordinator') {
-      return _applyCoordinatorElection(wire, opId, actorId, payload, epoch, reject);
+      return _applyCoordinatorElection(
+        wire,
+        opId,
+        actorId,
+        payload,
+        epoch,
+        reject,
+      );
     }
     if (type == 'commit') {
       return _applyCommitConfirmation(wire, opId, payload, reject);
@@ -445,7 +625,11 @@ extension ClinicStoreSync on ClinicStore {
     if (type == 'user') {
       if (payload['role'] == 'owner' || entityId == 'owner') {
         reject('لا يمكن تعديل أو ترقية حساب المالك عبر المزامنة');
-        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'owner_tampering');
+        return SyncApplyResult(
+          SyncOutcome.rejected,
+          opId,
+          reason: 'owner_tampering',
+        );
       }
       payload.remove('pass_hash');
       payload.remove('pass_salt');
@@ -458,10 +642,16 @@ extension ClinicStoreSync on ClinicStore {
     }
 
     if (type == 'device' && action == 'revoke') {
-      final actorRow = database.query('SELECT role FROM users WHERE id=?', [actorId]);
+      final actorRow = database.query('SELECT role FROM users WHERE id=?', [
+        actorId,
+      ]);
       if (actorRow.isEmpty || actorRow.first['role'] != 'owner') {
         reject('إلغاء اعتماد الأجهزة يتطلب تفويض المالك حصراً');
-        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'unauthorized_revoke');
+        return SyncApplyResult(
+          SyncOutcome.rejected,
+          opId,
+          reason: 'unauthorized_revoke',
+        );
       }
     }
 
@@ -469,21 +659,33 @@ extension ClinicStoreSync on ClinicStore {
     var reason = '';
     int? sequence;
     database.transaction(() {
-      final columns = database.query('PRAGMA table_info($table)').map((r) => r['name'] as String).toSet();
+      final columns = database
+          .query('PRAGMA table_info($table)')
+          .map((r) => r['name'] as String)
+          .toSet();
       // Column names come from the network: only accept names the local schema declares.
       final fields = <String, Object?>{};
       for (final e in payload.entries) {
         if (columns.contains(e.key) && e.key != 'id') fields[e.key] = e.value;
       }
-      final localRows = database.query('SELECT * FROM $table WHERE id=?', [entityId]);
+      final localRows = database.query('SELECT * FROM $table WHERE id=?', [
+        entityId,
+      ]);
       final local = localRows.isEmpty ? null : localRows.first;
 
       if (type == 'device' && action == 'revoke') {
-        database.execute("UPDATE devices SET status='revoked' WHERE id=?", [entityId]);
+        database.execute("UPDATE devices SET status='revoked' WHERE id=?", [
+          entityId,
+        ]);
         database.execute(
           'INSERT INTO device_revocations(device_id,revoked_at,approved_by,reason) VALUES(?,?,?,?) '
           'ON CONFLICT(device_id) DO UPDATE SET revoked_at=excluded.revoked_at,reason=excluded.reason',
-          [entityId, now, actorId, payload['reason']?.toString() ?? 'replicated'],
+          [
+            entityId,
+            now,
+            actorId,
+            payload['reason']?.toString() ?? 'replicated',
+          ],
         );
       } else if (action == 'insert' || local == null) {
         if (local != null) {
@@ -496,8 +698,11 @@ extension ClinicStoreSync on ClinicStore {
             insertFields.values.toList(),
           );
           // Domain handler for invoice lines
-          if (type == 'invoice' && payload.containsKey('lines') && payload['lines'] is List) {
-            final rawLines = (payload['lines'] as List).cast<Map<String, dynamic>>();
+          if (type == 'invoice' &&
+              payload.containsKey('lines') &&
+              payload['lines'] is List) {
+            final rawLines = (payload['lines'] as List)
+                .cast<Map<String, dynamic>>();
             for (final l in rawLines) {
               database.execute(
                 'INSERT OR REPLACE INTO invoice_lines(id,invoice_id,description,qty,unit_minor,discount_minor,service_id,tax_bp,line_total_minor) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -516,8 +721,11 @@ extension ClinicStoreSync on ClinicStore {
             }
           }
           // Domain handler for prescription items
-          if (type == 'prescription' && payload.containsKey('items') && payload['items'] is List) {
-            final rawItems = (payload['items'] as List).cast<Map<String, dynamic>>();
+          if (type == 'prescription' &&
+              payload.containsKey('items') &&
+              payload['items'] is List) {
+            final rawItems = (payload['items'] as List)
+                .cast<Map<String, dynamic>>();
             for (final it in rawItems) {
               database.execute(
                 'INSERT OR REPLACE INTO prescription_items(id,prescription_id,medication,strength,dose,route,frequency,duration,instructions) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -541,7 +749,9 @@ extension ClinicStoreSync on ClinicStore {
         if (columns.contains('active')) {
           database.execute('UPDATE $table SET active=0 WHERE id=?', [entityId]);
         } else if (columns.contains('status')) {
-          database.execute("UPDATE $table SET status='cancelled' WHERE id=?", [entityId]);
+          database.execute("UPDATE $table SET status='cancelled' WHERE id=?", [
+            entityId,
+          ]);
         }
       } else {
         final localVersion = (local['version'] as num?)?.toInt() ?? 0;
@@ -549,8 +759,16 @@ extension ClinicStoreSync on ClinicStore {
           outcome = SyncOutcome.conflict;
           reason = 'version';
           _queueConflict(
-            entity: type, entityId: entityId, remoteOpId: opId, conflictType: 'stale_version',
-            detail: {'remote': unsigned, 'local': local, 'local_version': localVersion, 'base_version': baseVersion},
+            entity: type,
+            entityId: entityId,
+            remoteOpId: opId,
+            conflictType: 'stale_version',
+            detail: {
+              'remote': unsigned,
+              'local': local,
+              'local_version': localVersion,
+              'base_version': baseVersion,
+            },
           );
         } else if (fields.isNotEmpty) {
           final names = fields.keys.toList();
@@ -558,9 +776,14 @@ extension ClinicStoreSync on ClinicStore {
             'UPDATE $table SET ${names.map((n) => '$n=?').join(',')} WHERE id=?',
             [...fields.values, entityId],
           );
-          if (type == 'invoice' && payload.containsKey('lines') && payload['lines'] is List) {
-            database.execute('DELETE FROM invoice_lines WHERE invoice_id=?', [entityId]);
-            final rawLines = (payload['lines'] as List).cast<Map<String, dynamic>>();
+          if (type == 'invoice' &&
+              payload.containsKey('lines') &&
+              payload['lines'] is List) {
+            database.execute('DELETE FROM invoice_lines WHERE invoice_id=?', [
+              entityId,
+            ]);
+            final rawLines = (payload['lines'] as List)
+                .cast<Map<String, dynamic>>();
             for (final l in rawLines) {
               database.execute(
                 'INSERT OR REPLACE INTO invoice_lines(id,invoice_id,description,qty,unit_minor,discount_minor,service_id,tax_bp,line_total_minor) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -583,18 +806,33 @@ extension ClinicStoreSync on ClinicStore {
 
       // Maintain summaries for child clinical records
       if (type == 'patient_allergy') {
-        final pid = payload['patient_id']?.toString() ?? (local?['patient_id']?.toString() ?? '');
+        final pid =
+            payload['patient_id']?.toString() ??
+            (local?['patient_id']?.toString() ?? '');
         if (pid.isNotEmpty) _refreshAllergySummary(pid);
       }
 
       if (outcome == SyncOutcome.applied) {
-        final conflictReason = _postApplyGuards(type: type, entityId: entityId, table: table, columns: columns);
+        final conflictReason = _postApplyGuards(
+          type: type,
+          entityId: entityId,
+          table: table,
+          columns: columns,
+        );
         if (conflictReason != null) {
           outcome = SyncOutcome.conflict;
           reason = conflictReason;
           _queueConflict(
-            entity: type, entityId: entityId, remoteOpId: opId, conflictType: conflictReason,
-            detail: {'remote': unsigned, 'local': database.query('SELECT * FROM $table WHERE id=?', [entityId]).first},
+            entity: type,
+            entityId: entityId,
+            remoteOpId: opId,
+            conflictType: conflictReason,
+            detail: {
+              'remote': unsigned,
+              'local': database.query('SELECT * FROM $table WHERE id=?', [
+                entityId,
+              ]).first,
+            },
           );
         }
       }
@@ -604,15 +842,35 @@ extension ClinicStoreSync on ClinicStore {
         'INSERT OR IGNORE INTO sync_log(op_id,envelope,committed_at,committed_by) VALUES(?,?,?,?)',
         [opId, wireJson, now, origin],
       );
-      sequence = (database.query('SELECT sequence FROM sync_log WHERE op_id=?', [opId]).first['sequence'] as int);
+      sequence =
+          (database.query('SELECT sequence FROM sync_log WHERE op_id=?', [
+                opId,
+              ]).first['sequence']
+              as int);
       database.execute(
         'INSERT INTO inbox_operations(op_id,device_id,received_at,applied_at,result,rejection_reason) VALUES(?,?,?,?,?,?) '
         'ON CONFLICT(op_id) DO UPDATE SET applied_at=excluded.applied_at,result=excluded.result,rejection_reason=excluded.rejection_reason',
-        [opId, origin, now, outcome == SyncOutcome.conflict ? null : now, outcome.name, reason],
+        [
+          opId,
+          origin,
+          now,
+          outcome == SyncOutcome.conflict ? null : now,
+          outcome.name,
+          reason,
+        ],
       );
-      audit('sync.apply', entityId, details: '$type/$action outcome=${outcome.name} op=$opId', actor: actorId);
+      audit(
+        'sync.apply',
+        entityId,
+        details: '$type/$action outcome=${outcome.name} op=$opId',
+        actor: actorId,
+      );
     });
-    recordSyncEvent(direction: 'in', deviceId: origin, detail: '${outcome.name} $type/$entityId op=$opId');
+    recordSyncEvent(
+      direction: 'in',
+      deviceId: origin,
+      detail: '${outcome.name} $type/$entityId op=$opId',
+    );
     updated();
     return SyncApplyResult(outcome, opId, reason: reason, sequence: sequence);
   }
@@ -625,16 +883,27 @@ extension ClinicStoreSync on ClinicStore {
     required Set<String> columns,
   }) {
     if (type == 'appointment' && columns.contains('commit_state')) {
-      final row = database.query('SELECT * FROM appointments WHERE id=?', [entityId]).first;
+      final row = database.query('SELECT * FROM appointments WHERE id=?', [
+        entityId,
+      ]).first;
       final status = row['status'] as String;
       if (AppointmentRules.blocksSlot(status)) {
         final overlaps = database.query(
           "SELECT id FROM appointments WHERE id!=? AND status NOT IN ('cancelled','no_show') "
           'AND start_at<? AND end_at>? AND (doctor_id=? OR chair=?)',
-          [entityId, row['end_at'], row['start_at'], row['doctor_id'], row['chair']],
+          [
+            entityId,
+            row['end_at'],
+            row['start_at'],
+            row['doctor_id'],
+            row['chair'],
+          ],
         );
         if (overlaps.isNotEmpty) {
-          database.execute("UPDATE appointments SET commit_state='pending' WHERE id=?", [entityId]);
+          database.execute(
+            "UPDATE appointments SET commit_state='pending' WHERE id=?",
+            [entityId],
+          );
           return 'booking_overlap';
         }
       }
@@ -643,43 +912,62 @@ extension ClinicStoreSync on ClinicStore {
     if (type == 'payment' || type == 'refund' || type == 'invoice') {
       final invoiceId = type == 'invoice'
           ? entityId
-          : (database.query('SELECT invoice_id FROM $table WHERE id=?', [entityId]).first['invoice_id'] as String);
-      final inv = database.query('SELECT total_minor,status FROM invoices WHERE id=?', [invoiceId]);
+          : (database.query('SELECT invoice_id FROM $table WHERE id=?', [
+                  entityId,
+                ]).first['invoice_id']
+                as String);
+      final inv = database.query(
+        'SELECT total_minor,status FROM invoices WHERE id=?',
+        [invoiceId],
+      );
       if (inv.isEmpty) return null;
-      final collected = (database.query(
-        'SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE invoice_id=? AND voided_at IS NULL',
-        [invoiceId],
-      ).first['s'] as int);
-      final refunded = (database.query(
-        'SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds WHERE invoice_id=?',
-        [invoiceId],
-      ).first['s'] as int);
+      final collected =
+          (database.query(
+                'SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE invoice_id=? AND voided_at IS NULL',
+                [invoiceId],
+              ).first['s']
+              as int);
+      final refunded =
+          (database.query(
+                'SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds WHERE invoice_id=?',
+                [invoiceId],
+              ).first['s']
+              as int);
       final paid = collected - refunded;
       final total = inv.first['total_minor'] as int;
-      if (inv.first['status'] != 'void') {
-        final status = paid <= 0 ? 'unpaid' : (paid >= total ? 'paid' : 'partially_paid');
-        database.execute('UPDATE invoices SET paid_minor=?,status=? WHERE id=?', [paid.clamp(0, total).toInt(), status, invoiceId]);
-      }
       if (paid > total) {
         if (columns.contains('commit_state')) {
-          database.execute("UPDATE $table SET commit_state='pending' WHERE id=?", [entityId]);
+          database.execute(
+            "UPDATE $table SET commit_state='pending' WHERE id=?",
+            [entityId],
+          );
         }
         return 'payment_overrun';
       }
       _confirmCommit(type, entityId, table, columns);
+      _recomputeInvoiceBalance(invoiceId);
     }
     return null;
   }
 
   /// Commit authority is the elected coordinator; everyone else waits for its confirmation.
-  void _confirmCommit(String type, String entityId, String table, Set<String> columns) {
+  void _confirmCommit(
+    String type,
+    String entityId,
+    String table,
+    Set<String> columns,
+  ) {
     if (!columns.contains('commit_state') || !isCommitAuthority) return;
-    database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [entityId]);
+    database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [
+      entityId,
+    ]);
     if (hasRemotePeers) {
-      enqueueOperation(entity: 'commit', entityId: entityId, action: 'confirm', payload: {
-        'entity': type,
-        'entity_id': entityId,
-      });
+      enqueueOperation(
+        entity: 'commit',
+        entityId: entityId,
+        action: 'confirm',
+        payload: {'entity': type, 'entity_id': entityId},
+      );
     }
   }
 
@@ -702,7 +990,11 @@ extension ClinicStoreSync on ClinicStore {
     }
     return _recordAdminApply(wire, opId, () {
       markEntityCommitted(entity, entityId);
-      audit('sync.commit', entityId, details: '$entity confirmed by coordinator');
+      audit(
+        'sync.commit',
+        entityId,
+        details: '$entity confirmed by coordinator',
+      );
     }, 'commit $entity/$entityId');
   }
 
@@ -715,10 +1007,16 @@ extension ClinicStoreSync on ClinicStore {
     int epoch,
     void Function(String) reject,
   ) {
-    final actor = database.query('SELECT role FROM users WHERE id=?', [actorId]);
+    final actor = database.query('SELECT role FROM users WHERE id=?', [
+      actorId,
+    ]);
     if (actor.isEmpty || actor.first['role'] != 'owner') {
       reject('انتخاب المنسق يتطلب توقيع المالك');
-      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_forbidden');
+      return SyncApplyResult(
+        SyncOutcome.rejected,
+        opId,
+        reason: 'policy_forbidden',
+      );
     }
     final deviceId = payload['coordinator_device_id'] as String? ?? '';
     if (deviceId.isEmpty || !isDeviceTrusted(deviceId)) {
@@ -726,7 +1024,13 @@ extension ClinicStoreSync on ClinicStore {
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'untrusted');
     }
     if (epoch <= coordinatorEpoch) {
-      return _recordAdminApply(wire, opId, () {}, 'stale election', result: 'duplicate');
+      return _recordAdminApply(
+        wire,
+        opId,
+        () {},
+        'stale election',
+        result: 'duplicate',
+      );
     }
     return _recordAdminApply(wire, opId, () {
       database.execute(
@@ -738,8 +1042,15 @@ extension ClinicStoreSync on ClinicStore {
         [epoch.toString()],
       );
       database.execute("UPDATE devices SET role='peer'");
-      database.execute("UPDATE devices SET role='coordinator' WHERE id=?", [deviceId]);
-      audit('sync.coordinator', deviceId, details: 'epoch=$epoch replicated', actor: actorId);
+      database.execute("UPDATE devices SET role='coordinator' WHERE id=?", [
+        deviceId,
+      ]);
+      audit(
+        'sync.coordinator',
+        deviceId,
+        details: 'epoch=$epoch replicated',
+        actor: actorId,
+      );
     }, 'coordinator epoch=$epoch');
   }
 
@@ -755,12 +1066,23 @@ extension ClinicStoreSync on ClinicStore {
     int? sequence;
     database.transaction(() {
       apply();
-      final unsigned = Map<String, Object?>.from(wire)..remove('signature')..remove('_sequence');
+      final unsigned = Map<String, Object?>.from(wire)
+        ..remove('signature')
+        ..remove('_sequence');
       database.execute(
         'INSERT OR IGNORE INTO sync_log(op_id,envelope,committed_at,committed_by) VALUES(?,?,?,?)',
-        [opId, canonicalJson({...unsigned, 'signature': wire['signature']}), now, origin],
+        [
+          opId,
+          canonicalJson({...unsigned, 'signature': wire['signature']}),
+          now,
+          origin,
+        ],
       );
-      sequence = database.query('SELECT sequence FROM sync_log WHERE op_id=?', [opId]).first['sequence'] as int;
+      sequence =
+          database.query('SELECT sequence FROM sync_log WHERE op_id=?', [
+                opId,
+              ]).first['sequence']
+              as int;
       database.execute(
         'INSERT INTO inbox_operations(op_id,device_id,received_at,applied_at,result) VALUES(?,?,?,?,?) '
         "ON CONFLICT(op_id) DO UPDATE SET applied_at=excluded.applied_at,result=excluded.result,rejection_reason=''",
@@ -769,7 +1091,11 @@ extension ClinicStoreSync on ClinicStore {
     });
     recordSyncEvent(direction: 'in', deviceId: origin, detail: detail);
     updated();
-    return SyncApplyResult(result == 'applied' ? SyncOutcome.applied : SyncOutcome.duplicate, opId, sequence: sequence);
+    return SyncApplyResult(
+      result == 'applied' ? SyncOutcome.applied : SyncOutcome.duplicate,
+      opId,
+      sequence: sequence,
+    );
   }
 
   SyncApplyResult _applyPermissionPolicy(
@@ -782,7 +1108,11 @@ extension ClinicStoreSync on ClinicStore {
     final incomingVersion = (payload['policy_version'] as num?)?.toInt() ?? 0;
     if (actorId.isEmpty || !can('users', 'edit', userId: actorId)) {
       reject('الفاعل لا يملك صلاحية تعديل سياسة الصلاحيات');
-      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_forbidden');
+      return SyncApplyResult(
+        SyncOutcome.rejected,
+        opId,
+        reason: 'policy_forbidden',
+      );
     }
     if (incomingVersion <= policyVersion) {
       database.execute(
@@ -800,30 +1130,62 @@ extension ClinicStoreSync on ClinicStore {
         final userId = o['user_id'] as String? ?? '';
         final resource = o['resource'] as String? ?? '';
         final action = o['action'] as String? ?? '';
-        if (userId.isEmpty || !resources.containsKey(resource) || !actions.contains(action)) continue;
+        if (userId.isEmpty ||
+            !resources.containsKey(resource) ||
+            !actions.contains(action)) {
+          continue;
+        }
         database.execute(
           'INSERT INTO permission_overrides(user_id,resource,action,allowed,policy_version,updated_at,updated_by) VALUES(?,?,?,?,?,?,?)',
-          [userId, resource, action, o['allowed'] == 1 ? 1 : 0, incomingVersion, now, actorId],
+          [
+            userId,
+            resource,
+            action,
+            o['allowed'] == 1 ? 1 : 0,
+            incomingVersion,
+            now,
+            actorId,
+          ],
         );
       }
       database.execute(
         "INSERT INTO settings(k,v) VALUES('policy_version',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
         [incomingVersion.toString()],
       );
-      final unsigned = Map<String, Object?>.from(wire)..remove('signature')..remove('_sequence');
+      final unsigned = Map<String, Object?>.from(wire)
+        ..remove('signature')
+        ..remove('_sequence');
       database.execute(
         'INSERT OR IGNORE INTO sync_log(op_id,envelope,committed_at,committed_by) VALUES(?,?,?,?)',
-        [opId, canonicalJson({...unsigned, 'signature': wire['signature']}), now, wire['origin_device_id']],
+        [
+          opId,
+          canonicalJson({...unsigned, 'signature': wire['signature']}),
+          now,
+          wire['origin_device_id'],
+        ],
       );
-      sequence = (database.query('SELECT sequence FROM sync_log WHERE op_id=?', [opId]).first['sequence'] as int);
+      sequence =
+          (database.query('SELECT sequence FROM sync_log WHERE op_id=?', [
+                opId,
+              ]).first['sequence']
+              as int);
       database.execute(
         'INSERT INTO inbox_operations(op_id,device_id,received_at,applied_at,result) VALUES(?,?,?,?,?) '
         "ON CONFLICT(op_id) DO UPDATE SET applied_at=excluded.applied_at,result=excluded.result,rejection_reason=''",
         [opId, wire['origin_device_id'], now, now, 'applied'],
       );
-      audit('sync.policy', clinicId, details: 'policy_version=$incomingVersion', actor: actorId);
+      audit(
+        'sync.policy',
+        clinicId,
+        details: 'policy_version=$incomingVersion',
+        actor: actorId,
+      );
     });
-    recordSyncEvent(direction: 'in', deviceId: wire['origin_device_id'] as String? ?? '', detail: 'policy v$incomingVersion');
+    recordSyncEvent(
+      direction: 'in',
+      deviceId: wire['origin_device_id'] as String? ?? '',
+      detail: 'policy v$incomingVersion',
+    );
     updated();
     return SyncApplyResult(SyncOutcome.applied, opId, sequence: sequence);
   }
@@ -847,7 +1209,16 @@ extension ClinicStoreSync on ClinicStore {
     database.execute(
       'INSERT INTO sync_conflicts(id,entity,entity_id,local_op_id,remote_op_id,conflict_type,status,created_at,detail) '
       "VALUES(?,?,?,?,?,?,'open',?,?)",
-      [newId, entity, entityId, localOp.isEmpty ? '' : localOp.first['id'], remoteOpId, conflictType, now, canonicalJson(detail)],
+      [
+        newId,
+        entity,
+        entityId,
+        localOp.isEmpty ? '' : localOp.first['id'],
+        remoteOpId,
+        conflictType,
+        now,
+        canonicalJson(detail),
+      ],
     );
     audit('sync.conflict', entityId, details: '$entity/$conflictType');
   }
@@ -856,45 +1227,74 @@ extension ClinicStoreSync on ClinicStore {
 
   List<SyncConflict> syncConflicts({bool openOnly = true}) {
     require('licensing', 'view');
-    return database.query(
-      "SELECT * FROM sync_conflicts ${openOnly ? "WHERE status='open'" : ''} ORDER BY created_at DESC",
-    ).map(SyncConflict.fromRow).toList();
+    return database
+        .query(
+          "SELECT * FROM sync_conflicts ${openOnly ? "WHERE status='open'" : ''} ORDER BY created_at DESC",
+        )
+        .map(SyncConflict.fromRow)
+        .toList();
   }
 
   Map<String, Object?>? conflictDetail(String conflictId) {
     require('licensing', 'view');
-    final rows = database.query('SELECT detail FROM sync_conflicts WHERE id=?', [conflictId]);
+    final rows = database.query(
+      'SELECT detail FROM sync_conflicts WHERE id=?',
+      [conflictId],
+    );
     if (rows.isEmpty || (rows.first['detail'] as String).isEmpty) return null;
     return jsonDecode(rows.first['detail'] as String) as Map<String, Object?>;
   }
 
   /// Owner-only resolution. `keepLocal` re-publishes the local row; otherwise the remote payload wins.
-  void resolveConflict(String conflictId, {required bool keepLocal, String note = ''}) {
+  void resolveConflict(
+    String conflictId, {
+    required bool keepLocal,
+    String note = '',
+  }) {
     require('licensing', 'edit');
     if (!isOwner) throw StateError('حل التعارضات من صلاحية المالك فقط');
-    final rows = database.query('SELECT * FROM sync_conflicts WHERE id=?', [conflictId]);
+    final rows = database.query('SELECT * FROM sync_conflicts WHERE id=?', [
+      conflictId,
+    ]);
     if (rows.isEmpty) throw StateError('التعارض غير موجود');
     final conflict = rows.first;
-    if (conflict['status'] != 'open') throw StateError('تمت معالجة هذا التعارض مسبقاً');
+    if (conflict['status'] != 'open') {
+      throw StateError('تمت معالجة هذا التعارض مسبقاً');
+    }
     final entity = conflict['entity'] as String;
     final entityId = conflict['entity_id'] as String;
     final table = _syncTables[entity];
-    final detail = jsonDecode(conflict['detail'] as String) as Map<String, Object?>;
+    final detail =
+        jsonDecode(conflict['detail'] as String) as Map<String, Object?>;
     database.transaction(() {
       if (keepLocal) {
         if (table != null) {
-          final local = database.query('SELECT * FROM $table WHERE id=?', [entityId]);
+          final local = database.query('SELECT * FROM $table WHERE id=?', [
+            entityId,
+          ]);
           if (local.isNotEmpty) {
-            enqueueOperation(entity: entity, entityId: entityId, action: 'update', payload: local.first);
+            enqueueOperation(
+              entity: entity,
+              entityId: entityId,
+              action: 'update',
+              payload: local.first,
+            );
           }
         }
       } else {
-        final remote = (detail['remote'] as Map<String, Object?>?)?['payload'] as Map<String, Object?>?;
+        final remote =
+            (detail['remote'] as Map<String, Object?>?)?['payload']
+                as Map<String, Object?>?;
         if (table != null && remote != null) {
-          final columns = database.query('PRAGMA table_info($table)').map((r) => r['name'] as String).toSet();
+          final columns = database
+              .query('PRAGMA table_info($table)')
+              .map((r) => r['name'] as String)
+              .toSet();
           final fields = <String, Object?>{};
           for (final e in remote.entries) {
-            if (columns.contains(e.key) && e.key != 'id') fields[e.key] = e.value;
+            if (columns.contains(e.key) && e.key != 'id') {
+              fields[e.key] = e.value;
+            }
           }
           if (fields.isNotEmpty) {
             database.execute(
@@ -904,7 +1304,10 @@ extension ClinicStoreSync on ClinicStore {
           }
         }
         if (entity == 'appointment') {
-          database.execute("UPDATE appointments SET commit_state='committed' WHERE id=?", [entityId]);
+          database.execute(
+            "UPDATE appointments SET commit_state='committed' WHERE id=?",
+            [entityId],
+          );
         }
         if (entity == 'payment' || entity == 'refund' || entity == 'invoice') {
           markEntityCommitted(entity, entityId);
@@ -912,34 +1315,57 @@ extension ClinicStoreSync on ClinicStore {
       }
       database.execute(
         "UPDATE sync_conflicts SET status='resolved',resolved_at=?,detail=? WHERE id=?",
-        [now, canonicalJson({...detail, 'resolution': keepLocal ? 'local' : 'remote', 'note': note, 'resolved_by': currentUserId}), conflictId],
+        [
+          now,
+          canonicalJson({
+            ...detail,
+            'resolution': keepLocal ? 'local' : 'remote',
+            'note': note,
+            'resolved_by': currentUserId,
+          }),
+          conflictId,
+        ],
       );
-      audit('sync.conflict.resolve', entityId, details: '${keepLocal ? 'local' : 'remote'} $note');
+      audit(
+        'sync.conflict.resolve',
+        entityId,
+        details: '${keepLocal ? 'local' : 'remote'} $note',
+      );
     });
     updated();
   }
 
   // ------------------------------------------------------------------ diagnostics
 
-  void recordSyncEvent({required String direction, required String deviceId, required String detail}) {
+  void recordSyncEvent({
+    required String direction,
+    required String deviceId,
+    required String detail,
+  }) {
     database.execute(
       'INSERT INTO sync_events(id,direction,device_id,detail,created_at) VALUES(?,?,?,?,?)',
       [newId, direction, deviceId, detail, now],
     );
   }
 
-  List<Map<String, Object?>> syncEvents({int limit = 100}) =>
-      database.query('SELECT * FROM sync_events ORDER BY created_at DESC LIMIT ?', [limit]);
+  List<Map<String, Object?>> syncEvents({int limit = 100}) => database.query(
+    'SELECT * FROM sync_events ORDER BY created_at DESC LIMIT ?',
+    [limit],
+  );
 
-  List<Map<String, Object?>> get peerStates =>
-      database.query('SELECT s.*,d.name,d.status FROM sync_peer_state s LEFT JOIN devices d ON d.id=s.device_id ORDER BY d.name');
+  List<Map<String, Object?>> get peerStates => database.query(
+    'SELECT s.*,d.name,d.status FROM sync_peer_state s LEFT JOIN devices d ON d.id=s.device_id ORDER BY d.name',
+  );
 
   /// Trusted peers this device can talk to right now.
   List<Device> get syncPeers {
     require('licensing', 'view');
-    return database.query(
-      "SELECT * FROM devices WHERE status='active' AND id!=? AND id NOT IN (SELECT device_id FROM device_revocations) ORDER BY name",
-      [identity.deviceId],
-    ).map((r) => Device.fromRow(r, selfId: identity.deviceId)).toList();
+    return database
+        .query(
+          "SELECT * FROM devices WHERE status='active' AND id!=? AND id NOT IN (SELECT device_id FROM device_revocations) ORDER BY name",
+          [identity.deviceId],
+        )
+        .map((r) => Device.fromRow(r, selfId: identity.deviceId))
+        .toList();
   }
 }

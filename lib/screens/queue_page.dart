@@ -168,10 +168,7 @@ class _QueuePageState extends State<QueuePage> {
                   icon: const Icon(Icons.campaign_outlined, color: Color(0xFF0F766E), size: 22),
                   onPressed: () {
                     try {
-                      store.database.execute(
-                        "UPDATE waiting_queue SET status='called',called_at=? WHERE appointment_id=?",
-                        [DateTime.now().toIso8601String(), appointmentId],
-                      );
+                      store.callPatient(appointmentId);
                       setState(() {});
                       showSnack(context, 'تمت مناداة المريض $name 📢');
                     } catch (e) {

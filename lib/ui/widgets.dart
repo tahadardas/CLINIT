@@ -939,6 +939,109 @@ Future<String?> askReason(
   );
 }
 
+class ClinicalCorrection {
+  const ClinicalCorrection({required this.reason, required this.notes, required this.diagnosis});
+  final String reason;
+  final String notes;
+  final String diagnosis;
+}
+
+Future<ClinicalCorrection?> askClinicalCorrection(
+  BuildContext context, {
+  required String initialNotes,
+  required String initialDiagnosis,
+}) {
+  return showDialog<ClinicalCorrection>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ClinicalCorrectionDialog(initialNotes: initialNotes, initialDiagnosis: initialDiagnosis),
+  );
+}
+
+class _ClinicalCorrectionDialog extends StatefulWidget {
+  const _ClinicalCorrectionDialog({required this.initialNotes, required this.initialDiagnosis});
+  final String initialNotes;
+  final String initialDiagnosis;
+
+  @override
+  State<_ClinicalCorrectionDialog> createState() => _ClinicalCorrectionDialogState();
+}
+
+class _ClinicalCorrectionDialogState extends State<_ClinicalCorrectionDialog> {
+  late final TextEditingController _reason;
+  late final TextEditingController _notes;
+  late final TextEditingController _diagnosis;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _reason = TextEditingController();
+    _notes = TextEditingController(text: widget.initialNotes);
+    _diagnosis = TextEditingController(text: widget.initialDiagnosis);
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    _notes.dispose();
+    _diagnosis.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final reason = _reason.text.trim();
+    final notes = _notes.text.trim();
+    final diagnosis = _diagnosis.text.trim();
+    if (reason.length < 5) {
+      setState(() => _error = 'اكتب سبباً واضحاً للتصحيح (5 أحرف على الأقل)');
+      return;
+    }
+    if (notes.isEmpty && diagnosis.isEmpty) {
+      setState(() => _error = 'يجب إبقاء ملاحظة أو تشخيص واحد على الأقل');
+      return;
+    }
+    if (notes == widget.initialNotes && diagnosis == widget.initialDiagnosis) {
+      setState(() => _error = 'لم يتغير محتوى الزيارة؛ عدّل الملاحظات أو التشخيص');
+      return;
+    }
+    Navigator.pop(context, ClinicalCorrection(reason: reason, notes: notes, diagnosis: diagnosis));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تصحيح زيارة موقعة'),
+      content: SizedBox(
+        width: dialogWidth(context, max: 560),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('يبقى المحتوى الأصلي محفوظاً، ويُضاف هذا التصحيح مؤرخاً إلى سجل الزيارة.'),
+              const SizedBox(height: 12),
+              TextField(controller: _reason, autofocus: true, decoration: const InputDecoration(labelText: 'سبب التصحيح *')),
+              const SizedBox(height: 10),
+              TextField(controller: _notes, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'الملاحظات المصححة')),
+              const SizedBox(height: 10),
+              TextField(controller: _diagnosis, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'التشخيص المصحح')),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        FilledButton(onPressed: _submit, child: const Text('حفظ التصحيح')),
+      ],
+    );
+  }
+}
+
 class _ReasonDialog extends StatefulWidget {
   final String title;
   final String label;

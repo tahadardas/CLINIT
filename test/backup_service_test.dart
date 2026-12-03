@@ -97,7 +97,7 @@ void main() {
     final truncated = File('${env.directory.path}${Platform.pathSeparator}cut.clinicbak');
     await truncated.writeAsBytes(bytes.sublist(0, bytes.length - 60));
     await expectLater(backup.verifyArchive(truncated.path, passphrase), throwsA(isA<StateError>()));
-  });
+  }, timeout: const Timeout(Duration(seconds: 90)));
 
   test('restore replaces the live database and keeps an encrypted safety copy', () async {
     await seedData();
@@ -132,7 +132,7 @@ void main() {
     } finally {
       db.close();
     }
-  });
+  }, timeout: const Timeout(Duration(seconds: 90)));
 
   test('restore brings attachments back with matching digests', () async {
     final patientId = await seedData();
@@ -158,7 +158,7 @@ void main() {
     expect(rows.length, 1);
     final bytes = await reopened.readAttachment(attachment['id'] as String);
     expect(utf8.decode(bytes), 'synthetic-note');
-  });
+  }, timeout: const Timeout(Duration(seconds: 90)));
 
   test('backup ledger records failures instead of hiding them', () async {
     await expectLater(backup.createArchive('short'), throwsArgumentError);

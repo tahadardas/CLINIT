@@ -530,6 +530,11 @@ extension ClinicStoreClinical on ClinicStore {
   void checkInWithUrgency(String appointmentId, {String urgency = 'normal'}) {
     require('appointments', 'edit');
     if (!const ['normal', 'priority', 'urgent'].contains(urgency)) throw ArgumentError('درجة أولوية غير صالحة');
+    final appointment = appointmentById(appointmentId);
+    if (appointment == null) throw StateError('الموعد غير موجود');
+    if (!AppointmentRules.canTransition(appointment.status, 'arrived')) {
+      throw StateError('لا يمكن تسجيل وصول موعد حالته ${appointment.statusLabel}');
+    }
     database.transaction(() {
       database.execute(
         "UPDATE appointments SET status='arrived',version=version+1,updated_at=? WHERE id=?",
@@ -541,6 +546,9 @@ extension ClinicStoreClinical on ClinicStore {
         [newId, appointmentId, now, urgency],
       );
       audit('appointment.checkin', appointmentId, details: 'urgency=$urgency');
+      enqueueOperation(entity: 'appointment', entityId: appointmentId, action: 'update', baseVersion: appointment.version, payload: {
+        'id': appointmentId, 'status': 'arrived', 'version': appointment.version + 1,
+      });
       final qRow = database.query('SELECT * FROM waiting_queue WHERE appointment_id=?', [appointmentId]).first;
       enqueueOperation(
         entity: 'waiting_queue',
@@ -650,6 +658,31 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
+  void callPatient(String appointmentId) {
+    require('appointments', 'edit');
+    final rows = database.query(
+      "SELECT * FROM waiting_queue WHERE appointment_id=? AND status='waiting'",
+      [appointmentId],
+    );
+    if (rows.isEmpty) throw StateError('المريض ليس في حالة انتظار قابلة للمناداة');
+    final queueId = rows.first['id'] as String;
+    database.transaction(() {
+      database.execute(
+        "UPDATE waiting_queue SET status='called',called_at=? WHERE id=? AND status='waiting'",
+        [now, queueId],
+      );
+      audit('queue.call', appointmentId);
+      final qRow = database.query('SELECT * FROM waiting_queue WHERE id=?', [queueId]).first;
+      enqueueOperation(
+        entity: 'waiting_queue',
+        entityId: queueId,
+        action: 'update',
+        payload: Map<String, Object?>.from(qRow),
+      );
+    });
+    updated();
+  }
+
   // ------------------------------------------------------------------ encounters
 
   List<Encounter> encounters({String? patientId, int limit = 500}) {
@@ -684,6 +717,19 @@ extension ClinicStoreClinical on ClinicStore {
     require('encounters', 'create');
     if (complaint.trim().isEmpty && notes.trim().isEmpty) {
       throw ArgumentError('أدخل سبب المراجعة أو ملاحظات الفحص');
+    }
+    if (database.query('SELECT id FROM patients WHERE id=?', [patientId]).isEmpty) {
+      throw StateError('المريض غير موجود');
+    }
+    if (appointmentId.isNotEmpty) {
+      final appointment = appointmentById(appointmentId);
+      if (appointment == null) throw StateError('الموعد غير موجود');
+      if (appointment.patientId != patientId) {
+        throw StateError('لا يمكن ربط الزيارة بموعد يعود إلى مريض آخر');
+      }
+      if (appointment.status != 'scheduled' && appointment.status != 'arrived') {
+        throw StateError('لا يمكن بدء زيارة من موعد حالته ${appointment.statusLabel}');
+      }
     }
     final id = newId;
     database.transaction(() {
@@ -745,23 +791,31 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
-  void amendEncounter(String id, String reason, String revisedNotes, {String revisedDiagnosis = ''}) {
+  void amendEncounter(String id, String reason, String revisedNotes, {String? revisedDiagnosis}) {
     require('encounters', 'sign');
     if (reason.trim().length < 5) throw ArgumentError('سبب التصحيح مطلوب (5 أحرف على الأقل)');
     final e = encounterById(id);
     if (e == null) throw StateError('الزيارة غير موجودة');
     if (!e.isSigned) throw StateError('التصحيح الموثق للزيارات المعتمدة فقط؛ عدّل المسودة مباشرة');
+    final oldNotes = effectiveNotes(id);
+    final oldDiagnosis = effectiveDiagnosis(id);
+    final newNotes = revisedNotes.trim();
+    final newDiagnosis = revisedDiagnosis?.trim() ?? oldDiagnosis;
+    if (newNotes == oldNotes && newDiagnosis == oldDiagnosis) {
+      throw StateError('يجب أن يغيّر التصحيح الملاحظات أو التشخيص');
+    }
     database.transaction(() {
       final amendmentId = newId;
       database.execute(
-        'INSERT INTO encounter_amendments(id,encounter_id,reason,old_notes,new_notes,doctor_id,created_at) VALUES(?,?,?,?,?,?,?)',
-        [amendmentId, id, reason, effectiveNotes(id), revisedNotes, currentUserId, now],
+        'INSERT INTO encounter_amendments(id,encounter_id,reason,old_notes,new_notes,doctor_id,created_at,old_diagnosis,new_diagnosis) VALUES(?,?,?,?,?,?,?,?,?)',
+        [amendmentId, id, reason.trim(), oldNotes, newNotes, currentUserId, now, oldDiagnosis, newDiagnosis],
       );
       database.execute('UPDATE encounters SET version=version+1,updated_at=? WHERE id=?', [now, id]);
       audit('encounter.amend', id, details: reason);
       enqueueOperation(entity: 'encounter_amendment', entityId: amendmentId, action: 'insert', payload: {
-        'id': amendmentId, 'encounter_id': id, 'reason': reason, 'old_notes': effectiveNotes(id),
-        'new_notes': revisedNotes, 'doctor_id': currentUserId, 'created_at': now,
+        'id': amendmentId, 'encounter_id': id, 'reason': reason.trim(), 'old_notes': oldNotes,
+        'new_notes': newNotes, 'old_diagnosis': oldDiagnosis, 'new_diagnosis': newDiagnosis,
+        'doctor_id': currentUserId, 'created_at': now,
       });
     });
     updated();
@@ -777,6 +831,13 @@ extension ClinicStoreClinical on ClinicStore {
     if (rows.isNotEmpty) return rows.first['new_notes'] as String;
     final e = database.query('SELECT notes FROM encounters WHERE id=?', [encounterId]);
     return e.isEmpty ? '' : e.first['notes'] as String;
+  }
+
+  String effectiveDiagnosis(String encounterId) {
+    final rows = database.query('SELECT new_diagnosis FROM encounter_amendments WHERE encounter_id=? ORDER BY created_at DESC LIMIT 1', [encounterId]);
+    if (rows.isNotEmpty) return rows.first['new_diagnosis'] as String;
+    final e = database.query('SELECT diagnosis FROM encounters WHERE id=?', [encounterId]);
+    return e.isEmpty ? '' : e.first['diagnosis'] as String;
   }
 
   // ------------------------------------------------------------------ prescriptions

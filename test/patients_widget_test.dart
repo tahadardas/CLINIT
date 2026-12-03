@@ -139,7 +139,9 @@ void main() {
       expect(find.text('أبو النور'), findsWidgets);
 
       // Open Medical History tab
-      await tester.tap(find.text('التاريخ الطبي'));
+      final historyTab = find.text('التاريخ الطبي');
+      await tester.ensureVisible(historyTab);
+      await tester.tap(historyTab);
       await settle(tester);
 
       // Add allergy with tri-state status and date

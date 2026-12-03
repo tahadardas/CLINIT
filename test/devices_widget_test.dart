@@ -43,10 +43,10 @@ void main() {
       await openRoute(tester, '/devices');
 
       expect(find.byType(DevicesPage), findsOneWidget);
-      expect(find.text('حالة المزامنة'), findsOneWidget);
+      expect(find.text('حالة المزامنة والشبكة المحلية'), findsOneWidget);
       expect(find.text('الأجهزة المسجلة'), findsOneWidget);
-      expect(find.text('رمز الاقتران:'), findsNothing);
-      expect(find.textContaining('رمز الاقتران:'), findsOneWidget);
+      expect(find.text('رمز الاقتران الحالي:'), findsNothing);
+      expect(find.textContaining('رمز الاقتران الحالي:'), findsOneWidget);
     });
 
     test('المالك يعتمد طلب اقتران ثم يلغي ثقة الجهاز', () async {

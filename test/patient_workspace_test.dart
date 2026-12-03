@@ -105,6 +105,10 @@ void main() {
     await tester.tap(find.text('مريض الموعد'));
     await settle(tester);
 
+    final appointmentsTab = find.text('المواعيد');
+    await tester.ensureVisible(appointmentsTab);
+    await tester.tap(appointmentsTab);
+    await settle(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'موعد جديد').first);
     await settle(tester);
     expect(find.text('بحث عن مريض'), findsNothing);

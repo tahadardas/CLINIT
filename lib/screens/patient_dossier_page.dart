@@ -664,16 +664,14 @@ class _EncountersTab extends StatelessWidget {
                       if (e.isSigned && store.can('encounters', 'edit'))
                         TextButton(
                           onPressed: () async {
-                            final reason = await askReason(
+                            final correction = await askClinicalCorrection(
                               context,
-                              title: 'تصحيح زيارة موقعة',
-                              label: 'سبب التصحيح',
-                              message: 'يبقى النص الأصلي محفوظاً؛ يُضاف التصحيح مؤرخاً ومسبباً ولا يستبدل الأصل.',
-                              confirmLabel: 'حفظ التصحيح',
+                              initialNotes: store.effectiveNotes(e.id),
+                              initialDiagnosis: store.effectiveDiagnosis(e.id),
                             );
-                            if (reason == null || !context.mounted) return;
+                            if (correction == null || !context.mounted) return;
                             try {
-                              store.amendEncounter(e.id, reason, store.effectiveNotes(e.id));
+                              store.amendEncounter(e.id, correction.reason, correction.notes, revisedDiagnosis: correction.diagnosis);
                               showSnack(context, 'تم تسجيل التصحيح');
                             } catch (error) {
                               showSnack(context, describeError(error), error: true);

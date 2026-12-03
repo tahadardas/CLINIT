@@ -27,6 +27,7 @@ class ClinicStore extends ChangeNotifier {
   final DeviceIdentity identity;
 
   static const uuid = Uuid();
+  static const minimumProtocolVersion = 1;
   static const protocolVersion = 1;
 
   String get newId => uuid.v4();
@@ -37,13 +38,17 @@ class ClinicStore extends ChangeNotifier {
   String get currency => getSetting('currency') ?? 'USD';
   String get timezone => getSetting('timezone') ?? 'local';
   String get clinicSpecialty => getSetting('specialty') ?? 'all';
-  String get activeSpecialty => getSetting('active_specialty') ?? clinicSpecialty;
-  int get policyVersion => int.tryParse(getSetting('policy_version') ?? '1') ?? 1;
+  String get activeSpecialty =>
+      getSetting('active_specialty') ?? clinicSpecialty;
+  int get policyVersion =>
+      int.tryParse(getSetting('policy_version') ?? '1') ?? 1;
   bool get configured => clinicName.isNotEmpty;
   bool get syncEnabled => getSetting('sync_enabled') == '1';
-  String get coordinatorDeviceId => getSetting('coordinator_device_id') ?? identity.deviceId;
+  String get coordinatorDeviceId =>
+      getSetting('coordinator_device_id') ?? identity.deviceId;
   bool get isCoordinator => coordinatorDeviceId == identity.deviceId;
-  int get coordinatorEpoch => int.tryParse(getSetting('coordinator_epoch') ?? '1') ?? 1;
+  int get coordinatorEpoch =>
+      int.tryParse(getSetting('coordinator_epoch') ?? '1') ?? 1;
 
   String _currentUserId = '';
   User? _currentUser;
@@ -60,14 +65,18 @@ class ClinicStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  static Future<ClinicStore> boot(DatabaseGateway gateway, {String? deviceName}) async {
+  static Future<ClinicStore> boot(
+    DatabaseGateway gateway, {
+    String? deviceName,
+  }) async {
     final database = await ClinicDatabase.open(gateway);
-    final name = deviceName ??
+    final name =
+        deviceName ??
         (Platform.isWindows
             ? 'Windows — ${Platform.localHostname}'
             : Platform.isAndroid
-                ? 'Android — جهاز العيادة'
-                : 'جهاز العيادة');
+            ? 'Android — جهاز العيادة'
+            : 'جهاز العيادة');
     final identity = await DeviceIdentity.load(gateway, name: name);
     final store = ClinicStore(database: database, identity: identity);
     if (store.configured) store.registerSelfDevice();
@@ -107,8 +116,16 @@ class ClinicStore extends ChangeNotifier {
   // ------------------------------------------------------------------ session
 
   List<({String id, String name, String role})> get loginCandidates => database
-      .query('SELECT id,name,role FROM users WHERE active=1 ORDER BY created_at')
-      .map((r) => (id: r['id'] as String, name: r['name'] as String, role: r['role'] as String))
+      .query(
+        'SELECT id,name,role FROM users WHERE active=1 ORDER BY created_at',
+      )
+      .map(
+        (r) => (
+          id: r['id'] as String,
+          name: r['name'] as String,
+          role: r['role'] as String,
+        ),
+      )
       .toList();
 
   Future<User> login(String userId, String password) async {
@@ -117,26 +134,46 @@ class ClinicStore extends ChangeNotifier {
     final user = User.fromRow(rows.first);
     if (!user.active) throw StateError('هذا الحساب موقوف');
     if (user.isLocked) {
-      throw StateError('الحساب مقفل مؤقتاً بسبب محاولات فاشلة. حاول بعد ${DateFmt.time(user.lockedUntil!)}');
+      throw StateError(
+        'الحساب مقفل مؤقتاً بسبب محاولات فاشلة. حاول بعد ${DateFmt.time(user.lockedUntil!)}',
+      );
     }
-    final iterations = (rows.first['pass_iterations'] as num?)?.toInt() ?? PasswordService.legacyIterations;
-    final hash = await PasswordService.derive(password, rows.first['pass_salt'] as String, iterations: iterations);
+    final iterations =
+        (rows.first['pass_iterations'] as num?)?.toInt() ??
+        PasswordService.legacyIterations;
+    final hash = await PasswordService.derive(
+      password,
+      rows.first['pass_salt'] as String,
+      iterations: iterations,
+    );
     if (!PasswordService.same(hash, rows.first['pass_hash'] as String)) {
       final attempts = user.failedAttempts + 1;
       final locked = attempts >= PasswordService.maxFailedAttempts
-          ? DateTime.now().add(const Duration(minutes: PasswordService.lockoutMinutes)).toUtc().toIso8601String()
+          ? DateTime.now()
+                .add(const Duration(minutes: PasswordService.lockoutMinutes))
+                .toUtc()
+                .toIso8601String()
           : null;
-      database.execute('UPDATE users SET failed_attempts=?,locked_until=? WHERE id=?', [attempts, locked, userId]);
+      database.execute(
+        'UPDATE users SET failed_attempts=?,locked_until=? WHERE id=?',
+        [attempts, locked, userId],
+      );
       audit('auth.failed', userId, details: 'attempts=$attempts');
       updated();
-      throw StateError(locked == null ? 'كلمة المرور غير صحيحة' : 'تم قفل الحساب لمدة ${PasswordService.lockoutMinutes} دقيقة');
+      throw StateError(
+        locked == null
+            ? 'كلمة المرور غير صحيحة'
+            : 'تم قفل الحساب لمدة ${PasswordService.lockoutMinutes} دقيقة',
+      );
     }
     database.execute(
       'UPDATE users SET failed_attempts=0,locked_until=NULL,last_login_at=? WHERE id=?',
       [now, userId],
     );
     _currentUserId = userId;
-    _currentUser = User.fromRow(database.query('SELECT * FROM users WHERE id=?', [userId]).first);
+    _currentUser = User.fromRow(
+      database.query('SELECT * FROM users WHERE id=?', [userId]).first,
+    );
     audit('auth.login', userId);
     updated();
     return _currentUser!;
@@ -152,19 +189,29 @@ class ClinicStore extends ChangeNotifier {
   bool can(String resource, String action, {String? userId}) {
     final id = userId ?? _currentUserId;
     if (id.isEmpty) return false;
-    final rows = database.query('SELECT role FROM users WHERE id=? AND active=1', [id]);
+    final rows = database.query(
+      'SELECT role FROM users WHERE id=? AND active=1',
+      [id],
+    );
     if (rows.isEmpty) return false;
     final role = rows.first['role'] as String;
     final ov = database.query(
       'SELECT allowed FROM permission_overrides WHERE user_id=? AND resource=? AND action=?',
       [id, resource, action],
     );
-    return AccessRules.permitted(role, resource, action, override: ov.isEmpty ? null : ov.first['allowed'] == 1);
+    return AccessRules.permitted(
+      role,
+      resource,
+      action,
+      override: ov.isEmpty ? null : ov.first['allowed'] == 1,
+    );
   }
 
   void require(String resource, String action) {
     if (!can(resource, action)) {
-      throw StateError('ليس لديك صلاحية: ${resources[resource] ?? resource} / $action');
+      throw StateError(
+        'ليس لديك صلاحية: ${resources[resource] ?? resource} / $action',
+      );
     }
   }
 
@@ -172,9 +219,18 @@ class ClinicStore extends ChangeNotifier {
 
   // ------------------------------------------------------------------ audit
 
-  void audit(String event, String target, {String details = '', String? actor}) {
-    final rows = database.query('SELECT hash FROM audit_events ORDER BY rowid DESC LIMIT 1');
-    final prev = rows.isEmpty ? AuditChain.genesis : rows.first['hash'] as String;
+  void audit(
+    String event,
+    String target, {
+    String details = '',
+    String? actor,
+  }) {
+    final rows = database.query(
+      'SELECT hash FROM audit_events ORDER BY rowid DESC LIMIT 1',
+    );
+    final prev = rows.isEmpty
+        ? AuditChain.genesis
+        : rows.first['hash'] as String;
     final id = newId;
     final at = now;
     final actorId = actor ?? _currentUserId;
@@ -196,12 +252,20 @@ class ClinicStore extends ChangeNotifier {
 
   List<AuditEvent> auditEvents({int limit = 200, String? search}) {
     require('audit', 'view');
-    final rows = database.query(
-      'SELECT a.*,u.name AS actor_name FROM audit_events a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.rowid DESC LIMIT ?',
-      [limit],
-    ).map(AuditEvent.fromRow).toList();
+    final rows = database
+        .query(
+          'SELECT a.*,u.name AS actor_name FROM audit_events a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.rowid DESC LIMIT ?',
+          [limit],
+        )
+        .map(AuditEvent.fromRow)
+        .toList();
     if (search == null || search.trim().isEmpty) return rows;
-    return rows.where((e) => ArabicSearch.matches(search, [e.event, e.details, e.actorName])).toList();
+    return rows
+        .where(
+          (e) =>
+              ArabicSearch.matches(search, [e.event, e.details, e.actorName]),
+        )
+        .toList();
   }
 
   /// Returns null when the chain is intact.
@@ -256,7 +320,19 @@ class ClinicStore extends ChangeNotifier {
     // Signature is attached asynchronously by sealPendingOperations().
     database.execute(
       'INSERT INTO outbox(id,entity,entity_id,action,created_at,delivery_state,payload,actor_id,device_id,policy_version,base_version) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      [opId, entity, entityId, action, now, 'pending', canonicalJson(envelope), _currentUserId, identity.deviceId, policyVersion, baseVersion],
+      [
+        opId,
+        entity,
+        entityId,
+        action,
+        now,
+        'pending',
+        canonicalJson(envelope),
+        _currentUserId,
+        identity.deviceId,
+        policyVersion,
+        baseVersion,
+      ],
     );
   }
 
@@ -273,9 +349,15 @@ class ClinicStore extends ChangeNotifier {
       var signature = r['signature'] as String;
       if (signature.isEmpty) {
         signature = await identity.sign(utf8.encode(payload));
-        database.execute('UPDATE outbox SET signature=? WHERE id=?', [signature, opId]);
+        database.execute('UPDATE outbox SET signature=? WHERE id=?', [
+          signature,
+          opId,
+        ]);
       }
-      final wire = canonicalJson({...jsonDecode(payload) as Map<String, Object?>, 'signature': signature});
+      final wire = canonicalJson({
+        ...jsonDecode(payload) as Map<String, Object?>,
+        'signature': signature,
+      });
       database.execute(
         'INSERT OR IGNORE INTO sync_log(op_id,envelope,committed_at,committed_by) VALUES(?,?,?,?)',
         [opId, wire, now, identity.deviceId],
@@ -284,21 +366,39 @@ class ClinicStore extends ChangeNotifier {
     return rows.length;
   }
 
-  List<Map<String, Object?>> pendingOperations({int limit = 500}) => database.query(
-        "SELECT * FROM outbox WHERE delivery_state IN ('pending','failed') ORDER BY created_at LIMIT ?",
-        [limit],
-      );
+  List<Map<String, Object?>> pendingOperations({
+    int limit = 500,
+  }) => database.query(
+    "SELECT * FROM outbox WHERE delivery_state IN ('pending','failed') ORDER BY created_at LIMIT ?",
+    [limit],
+  );
 
   int get pendingOperationCount =>
-      (database.query("SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')").first['c'] as int);
+      (database
+              .query(
+                "SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')",
+              )
+              .first['c']
+          as int);
 
   /// Critical rows a partition left unconfirmed. The UI must never report these as
   /// committed until the coordinator's confirmation operation arrives.
   int get pendingCommitCount {
     require('dashboard', 'view');
     var total = 0;
-    for (final table in const ['appointments', 'invoices', 'payments', 'refunds']) {
-      total += (database.query("SELECT COUNT(*) AS c FROM $table WHERE commit_state='pending'").first['c'] as int);
+    for (final table in const [
+      'appointments',
+      'invoices',
+      'payments',
+      'refunds',
+    ]) {
+      total +=
+          (database
+                  .query(
+                    "SELECT COUNT(*) AS c FROM $table WHERE commit_state='pending'",
+                  )
+                  .first['c']
+              as int);
     }
     return total;
   }
@@ -324,11 +424,26 @@ class ClinicStore extends ChangeNotifier {
       _ => null,
     };
     if (table == null) return;
-    database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [entityId]);
+    database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [
+      entityId,
+    ]);
+    if (entity == 'payment' || entity == 'refund') {
+      final rows = database.query('SELECT invoice_id FROM $table WHERE id=?', [
+        entityId,
+      ]);
+      if (rows.isNotEmpty) {
+        _recomputeInvoiceBalance(rows.first['invoice_id'] as String);
+      }
+    }
   }
 
   bool get hasRemotePeers =>
-      (database.query("SELECT COUNT(*) AS c FROM devices WHERE status='active' AND id!=?", [identity.deviceId]).first['c'] as int) > 0;
+      (database.query(
+            "SELECT COUNT(*) AS c FROM devices WHERE status='active' AND id!=?",
+            [identity.deviceId],
+          ).first['c']
+          as int) >
+      0;
 
   /// Only the elected coordinator (or a lone device) may commit critical rows.
   /// Everyone else keeps them pending until the coordinator confirms (REQ-SYN-005/011).
@@ -338,13 +453,16 @@ class ClinicStore extends ChangeNotifier {
 
   /// Short issuing-device namespace for human readable business numbers.
   String get deviceTag {
-    final clean = identity.deviceId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final clean = identity.deviceId
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .toUpperCase();
     return clean.length <= 6 ? clean : clean.substring(clean.length - 6);
   }
 
   // Two partitions must never mint the same MRN/invoice/receipt, so the serial is
   // namespaced per issuing device as soon as the clinic has peers.
-  String _numberHead(String prefix) => hasRemotePeers ? '$prefix-$deviceTag-' : '$prefix-';
+  String _numberHead(String prefix) =>
+      hasRemotePeers ? '$prefix-$deviceTag-' : '$prefix-';
 
   String documentNumber(String prefix, int serial) =>
       '${_numberHead(prefix)}${serial.toString().padLeft(6, '0')}';
@@ -361,7 +479,9 @@ class ClinicStore extends ChangeNotifier {
   // ------------------------------------------------------------------ attachments
 
   Future<String> attachmentDirectory() async {
-    final dir = Directory('${File(database.path).parent.path}${Platform.pathSeparator}attachments');
+    final dir = Directory(
+      '${File(database.path).parent.path}${Platform.pathSeparator}attachments',
+    );
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir.path;
   }
@@ -382,8 +502,14 @@ class ClinicStore extends ChangeNotifier {
     if (!await file.exists()) throw StateError('الملف غير موجود');
     final size = await file.length();
     if (size > maxAttachmentBytes) throw StateError('حجم المرفق يتجاوز 25MB');
-    final name = file.uri.pathSegments.isEmpty ? 'attachment' : file.uri.pathSegments.last;
-    return addAttachmentBytes(patientId: patientId, filename: name, bytes: await file.readAsBytes());
+    final name = file.uri.pathSegments.isEmpty
+        ? 'attachment'
+        : file.uri.pathSegments.last;
+    return addAttachmentBytes(
+      patientId: patientId,
+      filename: name,
+      bytes: await file.readAsBytes(),
+    );
   }
 
   /// Imports an attachment from in-memory bytes (picker bytes/stream), encrypting it
@@ -398,7 +524,9 @@ class ClinicStore extends ChangeNotifier {
   }) async {
     require('patients', 'edit');
     if (bytes.isEmpty) throw StateError('الملف فارغ');
-    if (bytes.length > maxAttachmentBytes) throw StateError('حجم المرفق يتجاوز 25MB');
+    if (bytes.length > maxAttachmentBytes) {
+      throw StateError('حجم المرفق يتجاوز 25MB');
+    }
     final safeName = _safeFilename(filename);
     final digest = await Sha256().hash(bytes);
     final sha = hexEncode(digest.bytes);
@@ -406,9 +534,14 @@ class ClinicStore extends ChangeNotifier {
     final ref = '$sha.enc';
     final target = File('$dir${Platform.pathSeparator}$ref');
     var needsWrite = !await target.exists();
-    if (!needsWrite && await target.length() < 28) needsWrite = true; // repair truncated leftovers
+    if (!needsWrite && await target.length() < 28) {
+      needsWrite = true; // repair truncated leftovers
+    }
     if (needsWrite) {
-      final box = await AesGcm.with256bits().encrypt(bytes, secretKey: await _attachmentKey);
+      final box = await AesGcm.with256bits().encrypt(
+        bytes,
+        secretKey: await _attachmentKey,
+      );
       final payload = <int>[...box.nonce, ...box.mac.bytes, ...box.cipherText];
       final tmp = File('${target.path}.$newId.tmp');
       await tmp.writeAsBytes(payload, flush: true);
@@ -418,24 +551,51 @@ class ClinicStore extends ChangeNotifier {
     database.transaction(() {
       database.execute(
         'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
-        [id, patientId, safeName, mime ?? _mimeFor(safeName), sha, bytes.length, ref, _currentUserId, now],
+        [
+          id,
+          patientId,
+          safeName,
+          mime ?? _mimeFor(safeName),
+          sha,
+          bytes.length,
+          ref,
+          _currentUserId,
+          now,
+        ],
       );
-      audit('attachment.add', id, details: 'patient=$patientId bytes=${bytes.length}');
+      audit(
+        'attachment.add',
+        id,
+        details: 'patient=$patientId bytes=${bytes.length}',
+      );
     });
     updated();
-    return {'id': id, 'filename': safeName, 'sha256': sha, 'size_bytes': bytes.length};
+    return {
+      'id': id,
+      'filename': safeName,
+      'sha256': sha,
+      'size_bytes': bytes.length,
+    };
   }
 
   /// Strips directory components and control characters from picker-supplied names.
   String _safeFilename(String name) {
-    var n = name.replaceAll('\\', '/').split('/').last.replaceAll(RegExp(r'[\u0000-\u001F]'), '').trim();
+    var n = name
+        .replaceAll('\\', '/')
+        .split('/')
+        .last
+        .replaceAll(RegExp(r'[\u0000-\u001F]'), '')
+        .trim();
     if (n.isEmpty) n = 'attachment';
     return n.length > 120 ? n.substring(n.length - 120) : n;
   }
 
   List<Map<String, Object?>> attachmentsFor(String patientId) {
     require('patients', 'view');
-    return database.query('SELECT * FROM attachments WHERE patient_id=? ORDER BY created_at DESC', [patientId]);
+    return database.query(
+      'SELECT * FROM attachments WHERE patient_id=? ORDER BY created_at DESC',
+      [patientId],
+    );
   }
 
   Future<List<int>> readAttachment(String id) async {
@@ -451,7 +611,9 @@ class ClinicStore extends ChangeNotifier {
     final rows = database.query('SELECT * FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) throw StateError('المرفق غير موجود');
     final dir = await attachmentDirectory();
-    final file = File('$dir${Platform.pathSeparator}${rows.first['storage_ref']}');
+    final file = File(
+      '$dir${Platform.pathSeparator}${rows.first['storage_ref']}',
+    );
     if (!await file.exists()) throw StateError('ملف المرفق مفقود من التخزين');
     final payload = await file.readAsBytes();
     if (payload.length < 28) throw StateError('ملف المرفق تالف');
@@ -460,7 +622,10 @@ class ClinicStore extends ChangeNotifier {
       nonce: payload.sublist(0, 12),
       mac: Mac(payload.sublist(12, 28)),
     );
-    final bytes = await AesGcm.with256bits().decrypt(box, secretKey: await _attachmentKey);
+    final bytes = await AesGcm.with256bits().decrypt(
+      box,
+      secretKey: await _attachmentKey,
+    );
     final digest = await Sha256().hash(bytes);
     if (hexEncode(digest.bytes) != rows.first['sha256']) {
       throw StateError('بصمة المرفق غير مطابقة؛ الملف تالف');
@@ -495,8 +660,17 @@ class ClinicStore extends ChangeNotifier {
 
   int count(String table) {
     const allowed = {
-      'patients', 'appointments', 'dental_findings', 'dental_procedures', 'invoices',
-      'encounters', 'outbox', 'payments', 'devices', 'sync_conflicts', 'attachments',
+      'patients',
+      'appointments',
+      'dental_findings',
+      'dental_procedures',
+      'invoices',
+      'encounters',
+      'outbox',
+      'payments',
+      'devices',
+      'sync_conflicts',
+      'attachments',
     };
     if (!allowed.contains(table)) throw ArgumentError('table');
     return database.query('SELECT COUNT(*) AS c FROM $table').first['c'] as int;

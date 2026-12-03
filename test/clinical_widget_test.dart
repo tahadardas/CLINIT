@@ -109,12 +109,16 @@ void main() {
 
       expect(find.text('تصحيح زيارة موقعة'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'سبب التصحيح *'), 'تصحيح التشخيص بعد مراجعة الفحص');
+      await tester.enterText(find.widgetWithText(TextField, 'التشخيص المصحح'), 'التهاب الأذن الخارجية');
       await tester.tap(find.widgetWithText(FilledButton, 'حفظ التصحيح'));
       await settle(tester);
 
       final amendments = env.store.amendmentsFor(e.id);
       expect(amendments.length, 1);
       expect(amendments.first['reason'], 'تصحيح التشخيص بعد مراجعة الفحص');
+      expect(amendments.first['old_diagnosis'], 'التهاب أذن وسطى');
+      expect(amendments.first['new_diagnosis'], 'التهاب الأذن الخارجية');
+      expect(env.store.effectiveDiagnosis(e.id), 'التهاب الأذن الخارجية');
     });
   });
 

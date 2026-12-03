@@ -1,6 +1,6 @@
 {
   "baseline_version": "1.0.0",
-  "updated_at": "2026-11-07",
+  "updated_at": "2026-11-15",
   "requirements": [
     {
       "id": "REQ-PLAT-001",
@@ -416,7 +416,8 @@
         "lib/domain/models.dart"
       ],
       "test_evidence": [
-        "test/clinical_widget_test.dart: الزيارات السريرية توثيق زيارة كاملة مع الفحص والتشخيص والخطة وتوقيع الطبيب"
+      "test/clinical_widget_test.dart: الزيارات السريرية توثيق زيارة كاملة مع الفحص والتشخيص والخطة وتوقيع الطبيب",
+      "test/maintenance_integrity_test.dart: an encounter cannot reference an appointment owned by another patient"
       ],
       "assigned_phase": "P3",
       "notes": "Clinical encounters documenting complaint, examination, diagnosis, plan, amendment history, doctor signature, and patient dossier integration.",
@@ -431,7 +432,9 @@
         "lib/screens/patient_dossier_page.dart"
       ],
       "test_evidence": [
-        "test/clinical_widget_test.dart"
+      "test/clinical_widget_test.dart: تصحيح ملاحظات وتشخيص الزيارة الموقعة مع حفظ القيم الأصلية والجديدة",
+      "test/maintenance_integrity_test.dart: a signed encounter amendment preserves corrected notes and diagnosis",
+      "test/database_test.dart: migration adds old/new diagnosis columns without dropping clinical data"
       ],
       "assigned_phase": "P3",
       "notes": "Signed encounters cannot be directly mutated; corrections record dated and reasoned amendments preserving original notes and doctor ID.",
@@ -452,11 +455,13 @@
         "lib/screens/schedule_page.dart",
         "lib/screens/queue_page.dart",
         "lib/domain/rules.dart",
-        "lib/storage/store_clinic.dart"
+      "lib/storage/store_clinical.dart"
       ],
       "test_evidence": [
         "test/schedule_widget_test.dart",
-        "test/domain_rules_test.dart"
+      "test/domain_rules_test.dart",
+      "test/maintenance_integrity_test.dart: check-in cannot resurrect a completed appointment",
+      "test/maintenance_integrity_test.dart: check-in and calling a patient are audited and queued for sync"
       ],
       "assigned_phase": "P3",
       "notes": "Full appointment lifecycle: scheduled/arrived/in_progress/completed/cancelled/no_show with transition guards."
@@ -766,7 +771,8 @@
       ],
       "test_evidence": [
         "test/store_finance_test.dart",
-        "test/billing_widget_test.dart"
+      "test/billing_widget_test.dart",
+      "test/maintenance_integrity_test.dart: pending payments do not settle an invoice before coordinator confirmation"
       ],
       "assigned_phase": "P1",
       "notes": "Service catalog with versioned price history, per-line and invoice discounts requiring explicit approver authorization.",
@@ -1002,7 +1008,8 @@
       ],
       "test_evidence": [
         "test/store_sync_test.dart: a non-coordinator keeps bookings pending until the coordinator confirms",
-        "test/store_sync_test.dart: concurrent collections beyond the invoice total stay pending"
+      "test/store_sync_test.dart: concurrent collections beyond the invoice total stay pending",
+      "test/maintenance_integrity_test.dart: pending financial operations stay out of balances and reports until confirmation"
       ],
       "assigned_phase": "P2",
       "notes": "Pending rows are never reported as committed; dashboard banner counts them.",
@@ -1023,11 +1030,22 @@
     },
     {
       "id": "REQ-SYN-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart: a stale checkpoint catches up after the service restarts",
+        "test/sync_service_test.dart: a rejected pulled operation is not checkpointed and is retried after repair",
+        "test/sync_service_test.dart: a partial attachment resumes after the receiving service restarts",
+        "test/sync_service_test.dart: a silent connection times out and releases the inbound session slot",
+        "test/sync_service_test.dart: an outbound session times out when the peer never answers",
+        "test/store_sync_test.dart: commit-log replay clamps an invalid negative batch limit",
+        "test/store_sync_test.dart: an acknowledgement outside the local commit-log range is rejected"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Resend/ACK checkpoint safety, bounded batches, per-frame timeout, reconnect backoff, and progressive attachment resume are implemented in automated LAN tests. Invalid ACK attempts are rejected and logged. Physical Android-to-Windows interruption evidence remains required before Implemented/Verified."
     },
     {
       "id": "REQ-SYN-008",
@@ -1044,11 +1062,17 @@
     },
     {
       "id": "REQ-SYN-009",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/store_sync_test.dart: overlapping bookings stay pending and queue an owner-resolvable conflict",
+        "test/store_sync_test.dart: a stale update queues a version conflict instead of overwriting",
+        "test/store_sync_test.dart: keeping the local side re-publishes it to the log"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Conflict detection, pending safety, owner resolution, and audit paths have automated coverage; broader entity conflict matrix and physical partition exercise remain."
     },
     {
       "id": "REQ-SYN-010",
@@ -1080,11 +1104,19 @@
     },
     {
       "id": "REQ-SYN-012",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/services/sync_service.dart",
+        "lib/storage/clinic_store.dart",
+        "lib/storage/store_sync.dart"
+      ],
+      "test_evidence": [
+        "test/sync_service_test.dart: a peer requiring a newer protocol is rejected before a data session opens",
+        "test/sync_service_test.dart: a trusted peer with an older database schema is blocked",
+        "test/store_sync_test.dart: a correctly signed envelope from an older schema is rejected"
+      ],
       "assigned_phase": "P2",
-      "notes": ""
+      "notes": "Fail-closed protocol-range and exact schema gates are enforced in handshake and envelope application. Physical mixed-version device validation remains before Implemented/Verified."
     },
     {
       "id": "REQ-LIC-001",
@@ -1352,10 +1384,12 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/screens/home_shell.dart",
-        "lib/ui/widgets.dart"
+        "lib/ui/widgets.dart",
+        "lib/screens/devices_page.dart"
       ],
       "test_evidence": [
-        "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة"
+        "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة",
+        "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x"
       ],
       "assigned_phase": "P0-P5",
       "notes": ">=1024 permanent sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables.",
@@ -1367,11 +1401,13 @@
       "implementation_files": [
         "lib/ui/routes.dart",
         "lib/screens/home_shell.dart",
-        "lib/ui/widgets.dart"
+        "lib/ui/widgets.dart",
+        "lib/screens/patient_dossier_page.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart: كل مسار مرئي مسموح به فعلاً في طبقة التخزين",
-        "test/widget_test.dart: منع صريح يسحب المسار رغم أن الدور يمنحه افتراضياً"
+        "test/widget_test.dart: منع صريح يسحب المسار رغم أن الدور يمنحه افتراضياً",
+        "test/patient_workspace_test.dart: إنشاء موعد من تبويب ملف المريض مع تثبيت هوية المريض"
       ],
       "assigned_phase": "P0-P5",
       "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell.",
@@ -1564,10 +1600,23 @@
     {
       "id": "REQ-NFR-010",
       "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "implementation_files": [
+        "android/app/build.gradle.kts",
+        ".github/workflows/signed_release_candidate.yml",
+        "installer/windows/clinit.nsi",
+        "tools/sign_windows_artifact.ps1",
+        "tools/validate_release_config.py",
+        "tools/test_android_signing_gate.ps1",
+        "docs/SIGNED_RELEASE_RUNBOOK.md",
+        "docs/DEPENDENCY_LICENSE_AUDIT.md"
+      ],
+      "test_evidence": [
+        "tools/test_android_signing_gate.ps1: external ephemeral key builds APK/AAB and verifies both signatures",
+        "tools/validate_release_config.py: mismatched version, debug signing fallback, unsafe uninstaller targets, and incomplete signing workflows are rejected",
+        "flutter test: 208/208 passed with bounded integration-test concurrency"
+      ],
       "assigned_phase": "P0-P6",
-      "notes": ""
+      "notes": "Partial P6.2: Android APK/AAB external signing gate and an NSIS Windows installer/signing/silent-smoke workflow are implemented. Requirement remains Planned until the CI installer job runs with real production certificates, final release notes exist, and physical-device sign-off is recorded."
     },
     {
       "id": "REQ-NFR-011",
@@ -1604,10 +1653,18 @@
     {
       "id": "REQ-NFR-015",
       "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "implementation_files": [
+        ".github/workflows/signed_release_candidate.yml",
+        "android/app/build.gradle.kts",
+        "installer/windows/clinit.nsi",
+        "tools/sign_windows_artifact.ps1",
+        "docs/SIGNED_RELEASE_RUNBOOK.md"
+      ],
+      "test_evidence": [
+        "tools/test_android_signing_gate.ps1: production signing fails closed without credentials and verifies an externally signed artifact"
+      ],
       "assigned_phase": "P0-P6",
-      "notes": ""
+      "notes": "Partial P6.1: signed release-candidate artifacts and checksums are gated. Requirement remains Planned pending signed update delivery, downgrade enforcement, compatibility rollout testing, and migration rollback drill on physical devices."
     }
   ]
 }

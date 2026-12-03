@@ -329,9 +329,9 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
                 SmartTextField(controller: _plan, label: 'الخطة العلاجية', maxLines: 2),
               ] else ...[
                 _field('سبب المراجعة', e.complaint),
-                _field('ملاحظات الفحص', e.notes),
+                _field('ملاحظات الفحص', e.isSigned ? store.effectiveNotes(e.id) : e.notes),
                 _field('الفحص السريري', e.examination),
-                _field('التشخيص', e.diagnosis),
+                _field('التشخيص', e.isSigned ? store.effectiveDiagnosis(e.id) : e.diagnosis),
                 _field('الخطة العلاجية', e.plan),
               ],
               if (e.isSigned) ...[
@@ -340,7 +340,7 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
                 const SizedBox(height: 8),
                 ...store.amendmentsFor(e.id).map((a) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text('${a['reason']} — ${a['new_notes']}', style: Theme.of(context).textTheme.bodyMedium),
+                      child: Text('${a['reason']} — ${a['new_notes']} — التشخيص: ${a['new_diagnosis']}', style: Theme.of(context).textTheme.bodyMedium),
                     )),
               ],
             ],
@@ -409,16 +409,14 @@ class _EncounterDetailDialogState extends State<EncounterDetailDialog> {
           if (e.isSigned && store.can('encounters', 'edit'))
             OutlinedButton(
               onPressed: () async {
-                final reason = await askReason(
+                final correction = await askClinicalCorrection(
                   context,
-                  title: 'تصحيح زيارة موقعة',
-                  label: 'سبب التصحيح',
-                  message: 'يبقى النص الأصلي محفوظاً؛ يُضاف التصحيح مؤرخاً ومسبباً.',
-                  confirmLabel: 'حفظ التصحيح',
+                  initialNotes: store.effectiveNotes(e.id),
+                  initialDiagnosis: store.effectiveDiagnosis(e.id),
                 );
-                if (reason == null || !context.mounted) return;
+                if (correction == null || !context.mounted) return;
                 try {
-                  store.amendEncounter(e.id, reason, store.effectiveNotes(e.id));
+                  store.amendEncounter(e.id, correction.reason, correction.notes, revisedDiagnosis: correction.diagnosis);
                   showSnack(context, 'تم تسجيل التصحيح');
                   setState(() {});
                 } catch (err) {

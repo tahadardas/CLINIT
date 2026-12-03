@@ -425,22 +425,24 @@ extension ClinicStoreFinance on ClinicStore {
 
   void _recomputeInvoiceBalance(String invoiceId) {
     final collected = (database.query(
-      'SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE invoice_id=? AND voided_at IS NULL',
+      "SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE invoice_id=? AND voided_at IS NULL AND commit_state='committed'",
       [invoiceId],
     ).first['s'] as int);
     final refunded = (database.query(
-      'SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds WHERE invoice_id=?',
+      "SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds WHERE invoice_id=? AND commit_state='committed'",
       [invoiceId],
     ).first['s'] as int);
     final paid = (collected - refunded).clamp(0, 1 << 62).toInt();
-    final inv = database.query('SELECT total_minor,status FROM invoices WHERE id=?', [invoiceId]).first;
+    final inv = database.query('SELECT total_minor,paid_minor,status FROM invoices WHERE id=?', [invoiceId]).first;
     if (inv['status'] == 'void') return;
     final total = inv['total_minor'] as int;
     final status = paid <= 0 ? 'unpaid' : (paid >= total ? 'paid' : 'partially_paid');
-    database.execute(
-      'UPDATE invoices SET paid_minor=?,status=?,version=version+1 WHERE id=?',
-      [paid, status, invoiceId],
-    );
+    if (inv['paid_minor'] != paid || inv['status'] != status) {
+      database.execute(
+        'UPDATE invoices SET paid_minor=?,status=?,version=version+1 WHERE id=?',
+        [paid, status, invoiceId],
+      );
+    }
   }
 
   // ------------------------------------------------------------------ refunds
@@ -477,7 +479,7 @@ extension ClinicStoreFinance on ClinicStore {
       throw StateError('مبلغ الرد يتجاوز صافي المحصل (${MoneyRules.format(invoice.paidMinor)})');
     }
     if (paymentId.isNotEmpty) {
-      final p = database.query('SELECT invoice_id FROM payments WHERE id=? AND voided_at IS NULL', [paymentId]);
+      final p = database.query("SELECT invoice_id FROM payments WHERE id=? AND voided_at IS NULL AND commit_state='committed'", [paymentId]);
       if (p.isEmpty || p.first['invoice_id'] != invoiceId) throw StateError('الدفعة المرتبطة بالرد غير صالحة');
     }
     final id = newId;
@@ -654,7 +656,7 @@ extension ClinicStoreFinance on ClinicStore {
     final shift = currentShift();
     if (shift == null) throw StateError('لا توجد جلسة مفتوحة');
     final collected = (database.query(
-      "SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE shift_id=? AND method='cash' AND voided_at IS NULL",
+      "SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE shift_id=? AND method='cash' AND voided_at IS NULL AND commit_state='committed'",
       [shift.id],
     ).first['s'] as int);
     final expected = shift.openingMinor + collected;
@@ -695,7 +697,7 @@ extension ClinicStoreFinance on ClinicStore {
         : 0;
     final collected = finance
         ? (database.query(
-            'SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE voided_at IS NULL AND created_at>=? AND created_at<=?',
+            "SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments WHERE voided_at IS NULL AND commit_state='committed' AND created_at>=? AND created_at<=?",
             [start, end],
           ).first['s'] as int)
         : 0;
@@ -718,7 +720,7 @@ extension ClinicStoreFinance on ClinicStore {
     require('billing', 'view');
     final from = DateTime.now().subtract(Duration(days: days));
     final rows = database.query(
-      'SELECT amount_minor,created_at FROM payments WHERE voided_at IS NULL AND created_at>=?',
+      "SELECT amount_minor,created_at FROM payments WHERE voided_at IS NULL AND commit_state='committed' AND created_at>=?",
       [_dayStartUtc(from)],
     );
     final byDay = ReportRules.groupByDay(rows.map((r) => (
@@ -740,11 +742,11 @@ extension ClinicStoreFinance on ClinicStore {
       [start, end],
     );
     final collectedRows = database.query(
-      'SELECT amount_minor,created_at FROM payments WHERE voided_at IS NULL AND created_at>=? AND created_at<=?',
+      "SELECT amount_minor,created_at FROM payments WHERE voided_at IS NULL AND commit_state='committed' AND created_at>=? AND created_at<=?",
       [start, end],
     );
     final refunded = scalar(
-      'SELECT COALESCE(SUM(amount_minor),0) FROM refunds WHERE created_at>=? AND created_at<=?',
+      "SELECT COALESCE(SUM(amount_minor),0) FROM refunds WHERE commit_state='committed' AND created_at>=? AND created_at<=?",
       [start, end],
     );
     final appts = database.query(
@@ -817,10 +819,12 @@ extension ClinicStoreFinance on ClinicStore {
       where.add('created_at<=?');
       params.add(_dayEndUtc(to));
     }
-    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final clause = where.isEmpty
+        ? "WHERE commit_state='committed'"
+        : "WHERE ${where.join(' AND ')} AND commit_state='committed'";
     final collectedClause = where.isEmpty
-        ? 'WHERE voided_at IS NULL'
-        : 'WHERE ${where.join(' AND ')} AND voided_at IS NULL';
+        ? "WHERE voided_at IS NULL AND commit_state='committed'"
+        : "WHERE ${where.join(' AND ')} AND voided_at IS NULL AND commit_state='committed'";
     final collected = (database.query('SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments $collectedClause', params).first['s'] as int);
     final refunded = (database.query('SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds $clause', params).first['s'] as int);
     final expenseWhere = <String>[];

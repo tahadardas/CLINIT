@@ -1,0 +1,5 @@
+# Integration-heavy suites use encrypted SQLite snapshots and loopback sockets.
+# Bound parallelism to avoid CPU/disk starvation, while retaining a hard timeout
+# that still detects genuine hangs on CI and developer workstations.
+concurrency: 4
+timeout: 2m

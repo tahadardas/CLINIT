@@ -12,7 +12,15 @@ import '../storage/database.dart';
 import 'device_identity.dart';
 import 'lan_discovery.dart';
 
-enum SyncConnectionState { stopped, idle, listening, connecting, syncing, offline, error }
+enum SyncConnectionState {
+  stopped,
+  idle,
+  listening,
+  connecting,
+  syncing,
+  offline,
+  error,
+}
 
 class PeerSyncState {
   PeerSyncState({
@@ -73,7 +81,8 @@ class SyncService extends ChangeNotifier {
     this.autoInterval = const Duration(seconds: 30),
     this.chunkSize = 262144,
     this.enableDiscovery = true,
-  });
+    this.frameTimeout = const Duration(seconds: 30),
+  }) : assert(frameTimeout > Duration.zero);
 
   static const int maxFrameBytes = 8 * 1024 * 1024;
   static const int batchLimit = 200;
@@ -84,6 +93,7 @@ class SyncService extends ChangeNotifier {
   final Duration? autoInterval;
   final int chunkSize;
   final bool enableDiscovery;
+  final Duration frameTimeout;
 
   ServerSocket? _server;
   LanDiscovery? _discovery;
@@ -100,7 +110,8 @@ class SyncService extends ChangeNotifier {
   final Map<String, String> _manualHosts = {};
   final Map<String, String> _confirmedFingerprints = {};
   String? _pairingCode;
-  final StreamController<SyncSessionResult> _results = StreamController.broadcast();
+  final StreamController<SyncSessionResult> _results =
+      StreamController.broadcast();
 
   SyncConnectionState get state => _state;
   String get lastError => _lastError;
@@ -108,14 +119,25 @@ class SyncService extends ChangeNotifier {
   int get boundPort => _boundPort;
   bool get isRunning => _running;
   bool get isBusy => _clientBusy || _serverBusy;
-  List<PeerSyncState> get peers => _peers.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  List<PeerSyncState> get peers =>
+      _peers.values.toList()..sort((a, b) => a.name.compareTo(b.name));
   List<DiscoveredPeer> get discovered => _discovery?.current ?? const [];
   Stream<SyncSessionResult> get results => _results.stream;
 
-  int get pendingCount => store.database
-      .query("SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')").first['c'] as int;
+  int get pendingCount =>
+      store.database
+              .query(
+                "SELECT COUNT(*) AS c FROM outbox WHERE delivery_state IN ('pending','failed')",
+              )
+              .first['c']
+          as int;
   int get conflictCount =>
-      store.database.query("SELECT COUNT(*) AS c FROM sync_conflicts WHERE status='open'").first['c'] as int;
+      store.database
+              .query(
+                "SELECT COUNT(*) AS c FROM sync_conflicts WHERE status='open'",
+              )
+              .first['c']
+          as int;
   Map<String, String> get manualHosts => Map.unmodifiable(_manualHosts);
 
   void _loadManualHosts() {
@@ -162,16 +184,24 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Diagnostic TCP ping to verify socket connectivity and round-trip time.
-  Future<({bool ok, String message, int latencyMs})> pingPeer(String host, int port) async {
+  Future<({bool ok, String message, int latencyMs})> pingPeer(
+    String host,
+    int port,
+  ) async {
     final cleanHost = host.trim();
     final sw = Stopwatch()..start();
     try {
-      final socket = await Socket.connect(cleanHost, port, timeout: const Duration(seconds: 4));
+      final socket = await Socket.connect(
+        cleanHost,
+        port,
+        timeout: const Duration(seconds: 4),
+      );
       sw.stop();
       socket.destroy();
       return (
         ok: true,
-        message: 'تم الاتصال بالمنفذ بنجاح خلال ${sw.elapsedMilliseconds} مللي ثانية',
+        message:
+            'تم الاتصال بالمنفذ بنجاح خلال ${sw.elapsedMilliseconds} مللي ثانية',
         latencyMs: sw.elapsedMilliseconds,
       );
     } on SocketException catch (e) {
@@ -179,14 +209,16 @@ class SyncService extends ChangeNotifier {
       final err = e.osError?.message ?? e.message;
       return (
         ok: false,
-        message: 'تعذر الاتصال بـ $cleanHost:$port ($err). تأكد من اتصال الجهازين بنفس شبكة Wi-Fi وسماح جدار الحماية.',
+        message:
+            'تعذر الاتصال بـ $cleanHost:$port ($err). تأكد من اتصال الجهازين بنفس شبكة Wi-Fi وسماح جدار الحماية.',
         latencyMs: sw.elapsedMilliseconds,
       );
     } on TimeoutException {
       sw.stop();
       return (
         ok: false,
-        message: 'انتهت مهلة الاتصال بـ $cleanHost:$port. قد يكون الجهاز الآخر متوقفاً أو تحجبه إعدادات الشبكة/جدار الحماية.',
+        message:
+            'انتهت مهلة الاتصال بـ $cleanHost:$port. قد يكون الجهاز الآخر متوقفاً أو تحجبه إعدادات الشبكة/جدار الحماية.',
         latencyMs: sw.elapsedMilliseconds,
       );
     } catch (e) {
@@ -201,14 +233,20 @@ class SyncService extends ChangeNotifier {
 
   Future<void> start() async {
     if (_running) return;
-    if (!store.configured) throw StateError('لا يمكن بدء المزامنة قبل إعداد العيادة');
+    if (!store.configured) {
+      throw StateError('لا يمكن بدء المزامنة قبل إعداد العيادة');
+    }
     _running = true;
     _lastError = '';
     _loadManualHosts();
     ServerSocket? server;
     for (var candidate = port; candidate < port + 10; candidate++) {
       try {
-        server = await ServerSocket.bind(InternetAddress.anyIPv4, candidate, shared: false);
+        server = await ServerSocket.bind(
+          InternetAddress.anyIPv4,
+          candidate,
+          shared: false,
+        );
         _boundPort = candidate;
         break;
       } on SocketException {
@@ -217,14 +255,20 @@ class SyncService extends ChangeNotifier {
     }
     if (server == null) {
       _running = false;
-      _setState(SyncConnectionState.error, error: 'منفذ المزامنة محجوز على هذا الجهاز');
+      _setState(
+        SyncConnectionState.error,
+        error: 'منفذ المزامنة محجوز على هذا الجهاز',
+      );
       throw StateError('تعذر فتح منفذ المزامنة');
     }
     _server = server;
-    server.listen(_handleIncoming, onError: (Object error) {
-      _lastError = 'خطأ في استقبال الاتصال';
-      notifyListeners();
-    });
+    server.listen(
+      _handleIncoming,
+      onError: (Object error) {
+        _lastError = 'خطأ في استقبال الاتصال';
+        notifyListeners();
+      },
+    );
 
     if (store.syncEnabled) {
       if (enableDiscovery) {
@@ -250,7 +294,9 @@ class SyncService extends ChangeNotifier {
         }
       }
       final interval = autoInterval;
-      if (interval != null) _autoTimer = Timer.periodic(interval, (_) => syncAll());
+      if (interval != null) {
+        _autoTimer = Timer.periodic(interval, (_) => syncAll());
+      }
     }
     _setState(SyncConnectionState.listening);
   }
@@ -269,7 +315,9 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Triggers an immediate sync after mutations with a short debounce to batch rapid changes (REQ-SYN-001).
-  void triggerSyncDebounced([Duration delay = const Duration(milliseconds: 500)]) {
+  void triggerSyncDebounced([
+    Duration delay = const Duration(milliseconds: 500),
+  ]) {
     if (!_running) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(delay, () {
@@ -285,7 +333,13 @@ class SyncService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _registerPeer(String deviceId, String name, String host, int port, {String fingerprint = ''}) {
+  void _registerPeer(
+    String deviceId,
+    String name,
+    String host,
+    int port, {
+    String fingerprint = '',
+  }) {
     if (deviceId == store.identity.deviceId) return;
     final existing = _peers[deviceId];
     if (existing != null) {
@@ -313,7 +367,8 @@ class SyncService extends ChangeNotifier {
 
   /// The new device shows this code to the owner, who matches it on the coordinator
   /// screen before approving. Trust is never derived from the mDNS name or IP.
-  String get pairingCode => _pairingCode ??= (100000 + Random.secure().nextInt(900000)).toString();
+  String get pairingCode =>
+      _pairingCode ??= (100000 + Random.secure().nextInt(900000)).toString();
 
   /// Out-of-band verification of a device this clinic has never seen (docs/03 §2.6).
   void confirmFingerprint(String deviceId, String fingerprint) {
@@ -323,7 +378,8 @@ class SyncService extends ChangeNotifier {
 
   bool fingerprintConfirmed(String deviceId, String fingerprint) =>
       store.devicePublicKey(deviceId) != null ||
-      (fingerprint.isNotEmpty && _confirmedFingerprints[deviceId] == fingerprint);
+      (fingerprint.isNotEmpty &&
+          _confirmedFingerprints[deviceId] == fingerprint);
 
   /// One pass over every known endpoint: discovered, manual, and last known trusted peers.
   Future<List<SyncSessionResult>> syncAll({bool force = false}) async {
@@ -345,7 +401,10 @@ class SyncService extends ChangeNotifier {
       final expectedId = entry.key.startsWith('host:') ? '' : entry.key;
       targets[entry.key] = [pHost, pPort, expectedId];
     }
-    for (final row in store.database.query("SELECT id,name,last_host,last_port FROM devices WHERE status='active' AND id!=?", [store.identity.deviceId])) {
+    for (final row in store.database.query(
+      "SELECT id,name,last_host,last_port FROM devices WHERE status='active' AND id!=?",
+      [store.identity.deviceId],
+    )) {
       final id = row['id'] as String;
       final host = row['last_host'] as String? ?? '';
       final peerPort = (row['last_port'] as num?)?.toInt() ?? 0;
@@ -356,13 +415,24 @@ class SyncService extends ChangeNotifier {
     final out = <SyncSessionResult>[];
     for (final entry in targets.entries) {
       final peer = _peers[entry.key];
-      if (!force && peer != null && peer.nextRetry != null && DateTime.now().isBefore(peer.nextRetry!)) continue;
-      final expected = entry.value.length > 2 ? entry.value[2] as String : entry.key;
-      out.add(await syncWith(
-        entry.value[0] as String,
-        (entry.value[1] as num).toInt(),
-        expectedDeviceId: expected.isEmpty || expected.startsWith('host:') ? null : expected,
-      ));
+      if (!force &&
+          peer != null &&
+          peer.nextRetry != null &&
+          DateTime.now().isBefore(peer.nextRetry!)) {
+        continue;
+      }
+      final expected = entry.value.length > 2
+          ? entry.value[2] as String
+          : entry.key;
+      out.add(
+        await syncWith(
+          entry.value[0] as String,
+          (entry.value[1] as num).toInt(),
+          expectedDeviceId: expected.isEmpty || expected.startsWith('host:')
+              ? null
+              : expected,
+        ),
+      );
     }
     if (out.any((r) => r.ok)) {
       _lastSyncAt = DateTime.now();
@@ -374,12 +444,21 @@ class SyncService extends ChangeNotifier {
     return out;
   }
 
-  Future<SyncSessionResult> syncNow(String host, int port) => syncWith(host, port);
+  Future<SyncSessionResult> syncNow(String host, int port) =>
+      syncWith(host, port);
 
   /// Connects to one peer and runs the full exchange. Never throws: failures are reported.
-  Future<SyncSessionResult> syncWith(String host, int port, {String? expectedDeviceId}) async {
+  Future<SyncSessionResult> syncWith(
+    String host,
+    int port, {
+    String? expectedDeviceId,
+  }) async {
     if (_clientBusy) {
-      return SyncSessionResult(peerDeviceId: expectedDeviceId ?? '', ok: false, error: 'جلسة مزامنة أخرى جارية');
+      return SyncSessionResult(
+        peerDeviceId: expectedDeviceId ?? '',
+        ok: false,
+        error: 'جلسة مزامنة أخرى جارية',
+      );
     }
     _clientBusy = true;
     final started = DateTime.now();
@@ -389,7 +468,11 @@ class SyncService extends ChangeNotifier {
     var peerDeviceId = expectedDeviceId ?? '';
     var pushed = 0, pulled = 0, conflicts = 0, sentFiles = 0, receivedFiles = 0;
     try {
-      socket = await Socket.connect(host, port, timeout: const Duration(seconds: 8));
+      socket = await Socket.connect(
+        host,
+        port,
+        timeout: const Duration(seconds: 8),
+      );
       socket.setOption(SocketOption.tcpNoDelay, true);
       link = await _clientHandshake(socket, expectedDeviceId: expectedDeviceId);
       peerDeviceId = link.peerDeviceId;
@@ -405,7 +488,9 @@ class SyncService extends ChangeNotifier {
 
       if (!link.trusted) {
         final answer = link.pairingResponse;
-        final pending = answer?['type'] == 'pair_pending' && (answer?['request_id'] as String? ?? '').isNotEmpty;
+        final pending =
+            answer?['type'] == 'pair_pending' &&
+            (answer?['request_id'] as String? ?? '').isNotEmpty;
         store.recordSyncEvent(
           direction: 'out',
           deviceId: peerDeviceId,
@@ -428,12 +513,18 @@ class SyncService extends ChangeNotifier {
 
       // 1. push local operations
       for (var round = 0; round < maxPushRounds; round++) {
-        final batch = await store.pendingEnvelopes(peerDeviceId: peerDeviceId, limit: batchLimit);
+        final batch = await store.pendingEnvelopes(
+          peerDeviceId: peerDeviceId,
+          limit: batchLimit,
+        );
         if (batch.isEmpty) break;
         await link.send({'type': 'push', 'batch': batch});
         final answer = await link.next();
-        if (answer == null || answer['type'] != 'push_result') throw StateError('رد غير متوقع على دفع العمليات');
-        final results = (answer['results'] as List? ?? const []).cast<Map<String, Object?>>();
+        if (answer == null || answer['type'] != 'push_result') {
+          throw StateError('رد غير متوقع على دفع العمليات');
+        }
+        final results = (answer['results'] as List? ?? const [])
+            .cast<Map<String, Object?>>();
         var advanced = false;
         for (final r in results) {
           final opId = r['op_id'] as String? ?? '';
@@ -447,7 +538,10 @@ class SyncService extends ChangeNotifier {
             conflicts++;
             advanced = true;
           } else {
-            store.markOperationSent(opId, error: r['reason'] as String? ?? 'rejected');
+            store.markOperationSent(
+              opId,
+              error: r['reason'] as String? ?? 'rejected',
+            );
           }
         }
         if (!advanced) break;
@@ -456,21 +550,43 @@ class SyncService extends ChangeNotifier {
       // 2. pull the peer's commit log from our checkpoint
       for (var round = 0; round < maxPushRounds; round++) {
         final cursor = store.peerInboundSequence(peerDeviceId);
-        await link.send({'type': 'pull', 'after_sequence': cursor, 'limit': batchLimit});
+        await link.send({
+          'type': 'pull',
+          'after_sequence': cursor,
+          'limit': batchLimit,
+        });
         final answer = await link.next();
-        if (answer == null || answer['type'] != 'ops') throw StateError('رد غير متوقع على طلب السجل');
-        final batch = (answer['batch'] as List? ?? const []).cast<Map<String, Object?>>();
+        if (answer == null || answer['type'] != 'ops') {
+          throw StateError('رد غير متوقع على طلب السجل');
+        }
+        final batch = (answer['batch'] as List? ?? const [])
+            .cast<Map<String, Object?>>();
         if (batch.isEmpty) break;
         var highest = cursor;
+        SyncApplyResult? rejected;
         for (final wire in batch) {
-          final result = await store.receiveEnvelope(wire, transportDeviceId: peerDeviceId);
+          final result = await store.receiveEnvelope(
+            wire,
+            transportDeviceId: peerDeviceId,
+          );
           final sequence = (wire['_sequence'] as num?)?.toInt() ?? 0;
+          if (result.outcome == SyncOutcome.rejected) {
+            rejected = result;
+            break;
+          }
           if (sequence > highest) highest = sequence;
           if (result.outcome == SyncOutcome.conflict) conflicts++;
           if (result.outcome == SyncOutcome.applied) pulled++;
         }
-        store.recordInboundSequence(peerDeviceId, highest);
-        await link.send({'type': 'ack', 'up_to_sequence': highest});
+        if (highest > cursor) {
+          store.recordInboundSequence(peerDeviceId, highest);
+          await link.send({'type': 'ack', 'up_to_sequence': highest});
+        }
+        if (rejected != null) {
+          throw StateError(
+            'رفضت عملية مزامنة ${rejected.opId}: ${rejected.reason}',
+          );
+        }
         if (batch.length < batchLimit) break;
       }
 
@@ -478,12 +594,20 @@ class SyncService extends ChangeNotifier {
       if (store.deviceClinicalAccess(peerDeviceId)) {
         await link.send({'type': 'inventory_request'});
         final answer = await link.next();
-        final remoteHashes = ((answer?['hashes'] as List?) ?? const []).map((e) => e.toString()).toSet();
+        final remoteHashes = ((answer?['hashes'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toSet();
         // Peers that report attachment ids are matched per record, so the same file attached
         // to a second patient is still replicated. Older peers fall back to the hash.
-        final remoteIds = answer?['ids'] is List ? ((answer!['ids'] as List).map((e) => e.toString()).toSet()) : null;
-        for (final row in store.database.query('SELECT * FROM attachments ORDER BY created_at')) {
-          final known = remoteIds != null ? remoteIds.contains(row['id'] as String) : remoteHashes.contains(row['sha256'] as String);
+        final remoteIds = answer?['ids'] is List
+            ? ((answer!['ids'] as List).map((e) => e.toString()).toSet())
+            : null;
+        for (final row in store.database.query(
+          'SELECT * FROM attachments ORDER BY created_at',
+        )) {
+          final known = remoteIds != null
+              ? remoteIds.contains(row['id'] as String)
+              : remoteHashes.contains(row['sha256'] as String);
           if (known) continue;
           final sent = await _sendAttachment(link, row, peerDeviceId);
           if (sent) sentFiles++;
@@ -491,13 +615,25 @@ class SyncService extends ChangeNotifier {
       }
 
       // 4. receive attachments we lack
-      final myHashes = store.database.query('SELECT sha256 FROM attachments').map((r) => r['sha256'] as String).toList();
-      final myIds = store.database.query('SELECT id FROM attachments').map((r) => r['id'] as String).toList();
-      await link.send({'type': 'reverse_offers', 'hashes': myHashes, 'ids': myIds});
+      final myHashes = store.database
+          .query('SELECT sha256 FROM attachments')
+          .map((r) => r['sha256'] as String)
+          .toList();
+      final myIds = store.database
+          .query('SELECT id FROM attachments')
+          .map((r) => r['id'] as String)
+          .toList();
+      await link.send({
+        'type': 'reverse_offers',
+        'hashes': myHashes,
+        'ids': myIds,
+      });
       while (true) {
         final message = await link.next();
         if (message == null || message['type'] == 'reverse_done') break;
-        if (await _receiveAttachmentMessage(link, message, peerDeviceId)) receivedFiles++;
+        if (await _receiveAttachmentMessage(link, message, peerDeviceId)) {
+          receivedFiles++;
+        }
       }
 
       await link.send({'type': 'bye'});
@@ -508,7 +644,8 @@ class SyncService extends ChangeNotifier {
       store.recordSyncEvent(
         direction: 'out',
         deviceId: peerDeviceId,
-        detail: 'session ok pushed=$pushed pulled=$pulled conflicts=$conflicts files=$sentFiles/$receivedFiles '
+        detail:
+            'session ok pushed=$pushed pulled=$pulled conflicts=$conflicts files=$sentFiles/$receivedFiles '
             'ms=${DateTime.now().difference(started).inMilliseconds}',
       );
       final peerState = _peers[peerDeviceId];
@@ -541,10 +678,17 @@ class SyncService extends ChangeNotifier {
         peerState.failures++;
         peerState.lastError = message;
         peerState.lastAttempt = DateTime.now();
-        final backoff = min(300, 5 * pow(2, min(peerState.failures, 6))).toInt();
+        final backoff = min(
+          300,
+          5 * pow(2, min(peerState.failures, 6)),
+        ).toInt();
         peerState.nextRetry = DateTime.now().add(Duration(seconds: backoff));
       }
-      store.recordSyncEvent(direction: 'out', deviceId: peerDeviceId, detail: 'session failed: $message');
+      store.recordSyncEvent(
+        direction: 'out',
+        deviceId: peerDeviceId,
+        detail: 'session failed: $message',
+      );
       final result = SyncSessionResult(
         peerDeviceId: peerDeviceId,
         ok: false,
@@ -561,24 +705,47 @@ class SyncService extends ChangeNotifier {
       await link?.close();
       socket?.destroy();
       _clientBusy = false;
-      if (_running && _state != SyncConnectionState.error) _setState(SyncConnectionState.listening);
+      if (_running && _state != SyncConnectionState.error) {
+        _setState(SyncConnectionState.listening);
+      }
       notifyListeners();
     }
   }
 
   String _safeError(Object error) {
-    if (error is SocketException) return 'تعذر الوصول إلى الجهاز عبر الشبكة: تحقق من اتصال Wi-Fi وجدار الحماية';
-    if (error is TimeoutException) return 'انتهت مهلة الاتصال بالجهاز: تأكد من تشغيل التطبيق على الجهاز المقابل';
-    if (error is SecretBoxAuthenticationError) return 'رسالة غير موثقة؛ تم إغلاق الجلسة لأسباب أمنية';
+    if (error is SocketException) {
+      return 'تعذر الوصول إلى الجهاز عبر الشبكة: تحقق من اتصال Wi-Fi وجدار الحماية';
+    }
+    if (error is TimeoutException) {
+      return 'انتهت مهلة الاتصال بالجهاز: تأكد من تشغيل التطبيق على الجهاز المقابل';
+    }
+    if (error is SecretBoxAuthenticationError) {
+      return 'رسالة غير موثقة؛ تم إغلاق الجلسة لأسباب أمنية';
+    }
     if (error is StateError) {
       final msg = error.message;
+      if (msg.contains('رفضت عملية مزامنة')) {
+        return 'توقفت المزامنة عند عملية واردة مرفوضة؛ لم تُحرّك نقطة التقدم وستُعاد المحاولة بعد معالجة السبب';
+      }
       if (msg.contains('reject') || msg.contains('رفض')) {
-        if (msg.contains('clinic')) return 'رفض الجهاز الاتصال: معرّف العيادة غير متطابق بين الجهازين';
-        if (msg.contains('schema')) return 'رفض الجهاز الاتصال: إصدار قاعدة البيانات غير متطابق؛ يرجى تحديث التطبيق';
-        if (msg.contains('protocol')) return 'رفض الجهاز الاتصال: إصدار بروتوكول المزامنة غير متوافق';
-        if (msg.contains('signature')) return 'رفض الجهاز الاتصال: توقيع هوية الجهاز غير صالح أو غير معتمد';
-        if (msg.contains('untrusted')) return 'رفض الجهاز الاتصال: الجهاز غير معتمد بعد من قِبل مالك العيادة';
-        if (msg.contains('busy')) return 'رفض الجهاز الاتصال: الجهاز الآخر مشغول بجلسة مزامنة حالياً';
+        if (msg.contains('clinic')) {
+          return 'رفض الجهاز الاتصال: معرّف العيادة غير متطابق بين الجهازين';
+        }
+        if (msg.contains('schema')) {
+          return 'رفض الجهاز الاتصال: إصدار قاعدة البيانات غير متطابق؛ يرجى تحديث التطبيق';
+        }
+        if (msg.contains('protocol')) {
+          return 'رفض الجهاز الاتصال: إصدار بروتوكول المزامنة غير متوافق';
+        }
+        if (msg.contains('signature')) {
+          return 'رفض الجهاز الاتصال: توقيع هوية الجهاز غير صالح أو غير معتمد';
+        }
+        if (msg.contains('untrusted')) {
+          return 'رفض الجهاز الاتصال: الجهاز غير معتمد بعد من قِبل مالك العيادة';
+        }
+        if (msg.contains('busy')) {
+          return 'رفض الجهاز الاتصال: الجهاز الآخر مشغول بجلسة مزامنة حالياً';
+        }
       }
       return msg;
     }
@@ -587,14 +754,17 @@ class SyncService extends ChangeNotifier {
 
   // ------------------------------------------------------------------ handshake
 
-  Future<_PeerLink> _clientHandshake(Socket socket, {String? expectedDeviceId}) async {
+  Future<_PeerLink> _clientHandshake(
+    Socket socket, {
+    String? expectedDeviceId,
+  }) async {
     final ephemeral = await X25519().newKeyPair();
     final xPublic = await ephemeral.extractPublicKey();
     final nonce = _randomBytes(16);
     final hello = <String, Object?>{
       'type': 'hello',
       'protocol_version': ClinicStore.protocolVersion,
-      'min_protocol': ClinicStore.protocolVersion,
+      'min_protocol': ClinicStore.minimumProtocolVersion,
       'clinic_id': store.configured ? store.clinicId : '',
       'device_id': store.identity.deviceId,
       'device_name': store.identity.name,
@@ -607,45 +777,66 @@ class SyncService extends ChangeNotifier {
       'nonce': base64Encode(nonce),
       'listen_port': _boundPort,
     };
-    hello['signature'] = await store.identity.sign(utf8.encode(canonicalJson(hello)));
-    final link = _PeerLink(socket);
+    hello['signature'] = await store.identity.sign(
+      utf8.encode(canonicalJson(hello)),
+    );
+    final link = _PeerLink(socket, readTimeout: frameTimeout);
     await link.sendRaw(hello);
     final ack = await link.nextRaw();
     if (ack == null) throw StateError('أغلق الجهاز الاتصال قبل المصافحة');
-    if (ack['type'] == 'reject') throw StateError('رفض الجهاز الاتصال: ${ack['reason']}');
+    if (ack['type'] == 'reject') {
+      throw StateError('رفض الجهاز الاتصال: ${ack['reason']}');
+    }
     if (ack['type'] != 'hello_ack') throw StateError('مصافحة غير صالحة');
 
     final peerId = ack['device_id'] as String? ?? '';
     if (peerId.isEmpty) throw StateError('هوية الجهاز المقابل مفقودة');
-    if (expectedDeviceId != null && expectedDeviceId.isNotEmpty && expectedDeviceId != peerId) {
+    if (expectedDeviceId != null &&
+        expectedDeviceId.isNotEmpty &&
+        expectedDeviceId != peerId) {
       throw StateError('هوية الجهاز لا تطابق العنوان المتوقع');
     }
     final ackUnsigned = Map<String, Object?>.from(ack)..remove('signature');
-    final pinned = store.devicePublicKey(peerId) ?? ack['public_key'] as String? ?? '';
+    final pinned =
+        store.devicePublicKey(peerId) ?? ack['public_key'] as String? ?? '';
     if (pinned.isEmpty) throw StateError('المفتاح العام للجهاز المقابل مفقود');
     final valid = await DeviceIdentity.verify(
       publicKeyBase64: pinned,
       bytes: utf8.encode(canonicalJson(ackUnsigned)),
       signatureBase64: ack['signature'] as String? ?? '',
     );
-    if (!valid) throw StateError('توقيع الجهاز المقابل غير صالح؛ تم رفض الاتصال');
+    if (!valid) {
+      throw StateError('توقيع الجهاز المقابل غير صالح؛ تم رفض الاتصال');
+    }
     final peerFingerprint = DeviceIdentity.fingerprintFor(base64Decode(pinned));
     if (!fingerprintConfirmed(peerId, peerFingerprint)) {
-      _registerPeer(peerId, ack['device_name'] as String? ?? '', socket.remoteAddress.address,
-          (ack['listen_port'] as num?)?.toInt() ?? port,
-          fingerprint: peerFingerprint);
+      _registerPeer(
+        peerId,
+        ack['device_name'] as String? ?? '',
+        socket.remoteAddress.address,
+        (ack['listen_port'] as num?)?.toInt() ?? port,
+        fingerprint: peerFingerprint,
+      );
       throw StateError('يجب التحقق من بصمة الجهاز أولاً: $peerFingerprint');
     }
     final protocol = (ack['protocol_version'] as num?)?.toInt() ?? 0;
-    if (protocol != ClinicStore.protocolVersion) throw StateError('إصدار بروتوكول غير متوافق');
+    final minimumProtocol = (ack['min_protocol'] as num?)?.toInt() ?? protocol;
+    if (!_protocolRangesOverlap(minimumProtocol, protocol)) {
+      throw StateError('إصدار بروتوكول غير متوافق');
+    }
     final schema = (ack['schema_version'] as num?)?.toInt() ?? 0;
-    if (schema > ClinicDatabase.latestSchemaVersion) {
-      throw StateError('الجهاز المقابل يعمل بمخطط أحدث؛ حدّث هذا التطبيق قبل المزامنة');
+    if (schema != ClinicDatabase.latestSchemaVersion) {
+      throw StateError(
+        'إصدار قاعدة البيانات غير متطابق؛ حدّث التطبيق على الجهازين قبل المزامنة',
+      );
     }
     final channel = await SecureChannel.derive(
       localEphemeral: ephemeral,
       remotePublicBytes: base64Decode(ack['x_public'] as String),
-      transcript: canonicalJson({'client': hello..remove('signature'), 'server': ackUnsigned}),
+      transcript: canonicalJson({
+        'client': hello..remove('signature'),
+        'server': ackUnsigned,
+      }),
       role: SecureChannelRole.initiator,
     );
     link.channel = channel;
@@ -663,21 +854,30 @@ class SyncService extends ChangeNotifier {
         link.bootstrap = answer;
         link.trusted = true;
         final ready = await link.next();
-        if (ready == null || ready['type'] != 'session_ready') throw StateError('لم يكتمل تمهيد الجهاز الجديد');
+        if (ready == null || ready['type'] != 'session_ready') {
+          throw StateError('لم يكتمل تمهيد الجهاز الجديد');
+        }
       } else {
         link.pairingResponse = answer;
       }
       return link;
     }
 
-    await link.send({'type': 'session_start', 'needs_bootstrap': !store.configured});
+    await link.send({
+      'type': 'session_start',
+      'needs_bootstrap': !store.configured,
+    });
     final start = await link.next();
     if (start == null) throw StateError('انقطعت الجلسة بعد المصافحة');
-    if (start['type'] == 'reject') throw StateError('رفض الجهاز الجلسة: ${start['reason']}');
+    if (start['type'] == 'reject') {
+      throw StateError('رفض الجهاز الجلسة: ${start['reason']}');
+    }
     if (start['type'] == 'bootstrap') {
       link.bootstrap = start;
       final ready = await link.next();
-      if (ready == null || ready['type'] != 'session_ready') throw StateError('لم يكتمل تمهيد الجهاز الجديد');
+      if (ready == null || ready['type'] != 'session_ready') {
+        throw StateError('لم يكتمل تمهيد الجهاز الجديد');
+      }
     } else if (start['type'] != 'session_ready') {
       throw StateError('رد غير متوقع على بدء الجلسة');
     }
@@ -686,7 +886,7 @@ class SyncService extends ChangeNotifier {
 
   Future<void> _handleIncoming(Socket socket) async {
     socket.setOption(SocketOption.tcpNoDelay, true);
-    final link = _PeerLink(socket);
+    final link = _PeerLink(socket, readTimeout: frameTimeout);
     String peerDeviceId = '';
     try {
       if (_serverBusy) {
@@ -704,7 +904,16 @@ class SyncService extends ChangeNotifier {
         await link.sendRaw({'type': 'reject', 'reason': 'identity'});
         return;
       }
-      if ((hello['protocol_version'] as num?)?.toInt() != ClinicStore.protocolVersion) {
+      final peerMaximumProtocol =
+          (hello['protocol_version'] as num?)?.toInt() ?? 0;
+      final peerMinimumProtocol =
+          (hello['min_protocol'] as num?)?.toInt() ?? peerMaximumProtocol;
+      if (!_protocolRangesOverlap(peerMinimumProtocol, peerMaximumProtocol)) {
+        store.recordSyncEvent(
+          direction: 'in',
+          deviceId: peerDeviceId,
+          detail: 'handshake rejected: protocol',
+        );
         await link.sendRaw({'type': 'reject', 'reason': 'protocol'});
         return;
       }
@@ -713,13 +922,20 @@ class SyncService extends ChangeNotifier {
         await link.sendRaw({'type': 'reject', 'reason': 'clinic'});
         return;
       }
-      if (((hello['schema_version'] as num?)?.toInt() ?? 0) > ClinicDatabase.latestSchemaVersion) {
+      if (((hello['schema_version'] as num?)?.toInt() ?? 0) !=
+          ClinicDatabase.latestSchemaVersion) {
+        store.recordSyncEvent(
+          direction: 'in',
+          deviceId: peerDeviceId,
+          detail: 'handshake rejected: schema',
+        );
         await link.sendRaw({'type': 'reject', 'reason': 'schema'});
         return;
       }
       final known = store.devicePublicKey(peerDeviceId);
       final pinned = known ?? hello['public_key'] as String? ?? '';
-      final helloUnsigned = Map<String, Object?>.from(hello)..remove('signature');
+      final helloUnsigned = Map<String, Object?>.from(hello)
+        ..remove('signature');
       final valid = pinned.isEmpty
           ? false
           : await DeviceIdentity.verify(
@@ -728,7 +944,11 @@ class SyncService extends ChangeNotifier {
               signatureBase64: hello['signature'] as String? ?? '',
             );
       if (!valid) {
-        store.recordSyncEvent(direction: 'in', deviceId: peerDeviceId, detail: 'handshake rejected: signature');
+        store.recordSyncEvent(
+          direction: 'in',
+          deviceId: peerDeviceId,
+          detail: 'handshake rejected: signature',
+        );
         await link.sendRaw({'type': 'reject', 'reason': 'signature'});
         return;
       }
@@ -753,7 +973,7 @@ class SyncService extends ChangeNotifier {
       final ack = <String, Object?>{
         'type': 'hello_ack',
         'protocol_version': ClinicStore.protocolVersion,
-        'min_protocol': ClinicStore.protocolVersion,
+        'min_protocol': ClinicStore.minimumProtocolVersion,
         'clinic_id': store.clinicId,
         'device_id': store.identity.deviceId,
         'device_name': store.identity.name,
@@ -768,12 +988,17 @@ class SyncService extends ChangeNotifier {
         'x_public': base64Encode(xPublic.bytes),
         'nonce': base64Encode(_randomBytes(16)),
       };
-      ack['signature'] = await store.identity.sign(utf8.encode(canonicalJson(ack)));
+      ack['signature'] = await store.identity.sign(
+        utf8.encode(canonicalJson(ack)),
+      );
       await link.sendRaw(ack);
       link.channel = await SecureChannel.derive(
         localEphemeral: ephemeral,
         remotePublicBytes: base64Decode(hello['x_public'] as String),
-        transcript: canonicalJson({'client': helloUnsigned, 'server': ack..remove('signature')}),
+        transcript: canonicalJson({
+          'client': helloUnsigned,
+          'server': ack..remove('signature'),
+        }),
         role: SecureChannelRole.responder,
       );
       link.peerDeviceId = peerDeviceId;
@@ -808,7 +1033,11 @@ class SyncService extends ChangeNotifier {
       _setState(SyncConnectionState.syncing);
       await _serveSession(link, peerDeviceId);
     } catch (error) {
-      store.recordSyncEvent(direction: 'in', deviceId: peerDeviceId, detail: 'session failed: ${_safeError(error)}');
+      store.recordSyncEvent(
+        direction: 'in',
+        deviceId: peerDeviceId,
+        detail: 'session failed: ${_safeError(error)}',
+      );
     } finally {
       _serverBusy = false;
       await link.close();
@@ -818,8 +1047,18 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  bool _protocolRangesOverlap(int peerMinimum, int peerMaximum) {
+    if (peerMinimum <= 0 || peerMaximum < peerMinimum) return false;
+    return peerMaximum >= ClinicStore.minimumProtocolVersion &&
+        ClinicStore.protocolVersion >= peerMinimum;
+  }
+
   /// Returns true when the device may continue into a data session.
-  Future<bool> _handlePairRequest(_PeerLink link, Map<String, Object?> hello, Map<String, Object?> message) async {
+  Future<bool> _handlePairRequest(
+    _PeerLink link,
+    Map<String, Object?> hello,
+    Map<String, Object?> message,
+  ) async {
     final deviceId = hello['device_id'] as String;
     if (store.isDeviceTrusted(deviceId)) {
       await link.send(_bootstrapPayload(deviceId));
@@ -828,7 +1067,10 @@ class SyncService extends ChangeNotifier {
     }
     final code = (message['code'] as String?) ?? '';
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      await link.send({'type': 'pair_pending', 'reason': 'رمز الاقتران غير صالح'});
+      await link.send({
+        'type': 'pair_pending',
+        'reason': 'رمز الاقتران غير صالح',
+      });
       return false;
     }
     try {
@@ -838,7 +1080,9 @@ class SyncService extends ChangeNotifier {
         platform: hello['platform'] as String? ?? 'other',
         publicKey: hello['public_key'] as String,
         xPublicKey: hello['x_public'] as String? ?? '',
-        fingerprint: DeviceIdentity.fingerprintFor(base64Decode(hello['public_key'] as String)),
+        fingerprint: DeviceIdentity.fingerprintFor(
+          base64Decode(hello['public_key'] as String),
+        ),
         code: code,
       );
       await link.send({
@@ -856,7 +1100,9 @@ class SyncService extends ChangeNotifier {
   /// Clinic identity, accounts and public trust data for an approved device.
   /// Sent only inside the encrypted channel, never over plaintext TCP.
   Map<String, Object?> _bootstrapPayload(String deviceId) {
-    final settings = store.database.query("SELECT k,v FROM settings WHERE k NOT LIKE 'license_%'");
+    final settings = store.database.query(
+      "SELECT k,v FROM settings WHERE k NOT LIKE 'license_%'",
+    );
     final users = store.database.query(
       'SELECT id,name,role,pass_hash,pass_salt,pass_iterations,specialty,active,created_at FROM users WHERE active=1',
     );
@@ -877,9 +1123,12 @@ class SyncService extends ChangeNotifier {
 
   void _installBootstrap(Map<String, Object?> payload) {
     if (store.configured) return;
-    final settings = (payload['settings'] as List? ?? const []).cast<Map<String, Object?>>();
-    final users = (payload['users'] as List? ?? const []).cast<Map<String, Object?>>();
-    final devices = (payload['devices'] as List? ?? const []).cast<Map<String, Object?>>();
+    final settings = (payload['settings'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
+    final users = (payload['users'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
+    final devices = (payload['devices'] as List? ?? const [])
+        .cast<Map<String, Object?>>();
     store.database.transaction(() {
       for (final row in settings) {
         store.database.execute(
@@ -901,8 +1150,14 @@ class SyncService extends ChangeNotifier {
           row.values.toList(),
         );
       }
-      store.database.execute("UPDATE settings SET v='1' WHERE k='sync_enabled'");
-      store.audit('sync.bootstrap', store.identity.deviceId, details: 'clinic identity received from coordinator');
+      store.database.execute(
+        "UPDATE settings SET v='1' WHERE k='sync_enabled'",
+      );
+      store.audit(
+        'sync.bootstrap',
+        store.identity.deviceId,
+        details: 'clinic identity received from coordinator',
+      );
     });
     store.updated();
   }
@@ -917,11 +1172,19 @@ class SyncService extends ChangeNotifier {
       if (message == null) break;
       switch (message['type'] as String? ?? '') {
         case 'push':
-          final batch = (message['batch'] as List? ?? const []).cast<Map<String, Object?>>();
+          final batch = (message['batch'] as List? ?? const [])
+              .cast<Map<String, Object?>>();
           final results = <Map<String, Object?>>[];
           for (final wire in batch) {
-            final result = await store.receiveEnvelope(wire, transportDeviceId: peerDeviceId);
-            results.add({'op_id': result.opId, 'outcome': result.outcome.name, 'reason': result.reason});
+            final result = await store.receiveEnvelope(
+              wire,
+              transportDeviceId: peerDeviceId,
+            );
+            results.add({
+              'op_id': result.opId,
+              'outcome': result.outcome.name,
+              'reason': result.reason,
+            });
           }
           await link.send({'type': 'push_result', 'results': results});
         case 'pull':
@@ -930,32 +1193,55 @@ class SyncService extends ChangeNotifier {
           final batch = await store.replayLog(
             peerDeviceId: peerDeviceId,
             afterSequence: after,
-            limit: limit > batchLimit ? batchLimit : limit,
+            limit: limit.clamp(1, batchLimit),
           );
-          await link.send({'type': 'ops', 'batch': batch, 'head_sequence': store.logHeadSequence});
+          await link.send({
+            'type': 'ops',
+            'batch': batch,
+            'head_sequence': store.logHeadSequence,
+          });
         case 'ack':
-          store.acknowledgePeer(peerDeviceId, (message['up_to_sequence'] as num?)?.toInt() ?? 0);
+          store.acknowledgePeer(
+            peerDeviceId,
+            (message['up_to_sequence'] as num?)?.toInt() ?? 0,
+          );
         case 'inventory_request':
           final allowed = store.deviceClinicalAccess(peerDeviceId);
           await link.send({
             'type': 'inventory',
             'hashes': allowed
-                ? store.database.query('SELECT sha256 FROM attachments').map((r) => r['sha256']).toList()
+                ? store.database
+                      .query('SELECT sha256 FROM attachments')
+                      .map((r) => r['sha256'])
+                      .toList()
                 : const <String>[],
             'ids': allowed
-                ? store.database.query('SELECT id FROM attachments').map((r) => r['id']).toList()
+                ? store.database
+                      .query('SELECT id FROM attachments')
+                      .map((r) => r['id'])
+                      .toList()
                 : const <String>[],
           });
         case 'attachment_offer':
         case 'chunk':
         case 'attachment_done':
-          if (await _receiveAttachmentMessage(link, message, peerDeviceId)) receivedFiles++;
+          if (await _receiveAttachmentMessage(link, message, peerDeviceId)) {
+            receivedFiles++;
+          }
         case 'reverse_offers':
-          final have = ((message['hashes'] as List?) ?? const []).map((e) => e.toString()).toSet();
-          final haveIds = message['ids'] is List ? (message['ids'] as List).map((e) => e.toString()).toSet() : null;
+          final have = ((message['hashes'] as List?) ?? const [])
+              .map((e) => e.toString())
+              .toSet();
+          final haveIds = message['ids'] is List
+              ? (message['ids'] as List).map((e) => e.toString()).toSet()
+              : null;
           if (store.deviceClinicalAccess(peerDeviceId)) {
-            for (final row in store.database.query('SELECT * FROM attachments ORDER BY created_at')) {
-              final known = haveIds != null ? haveIds.contains(row['id'] as String) : have.contains(row['sha256'] as String);
+            for (final row in store.database.query(
+              'SELECT * FROM attachments ORDER BY created_at',
+            )) {
+              final known = haveIds != null
+                  ? haveIds.contains(row['id'] as String)
+                  : have.contains(row['sha256'] as String);
               if (known) continue;
               if (await _sendAttachment(link, row, peerDeviceId)) sentFiles++;
             }
@@ -977,7 +1263,11 @@ class SyncService extends ChangeNotifier {
 
   // ------------------------------------------------------------------ attachments
 
-  Future<bool> _sendAttachment(_PeerLink link, Map<String, Object?> row, String peerDeviceId) async {
+  Future<bool> _sendAttachment(
+    _PeerLink link,
+    Map<String, Object?> row,
+    String peerDeviceId,
+  ) async {
     final id = row['id'] as String;
     final sha = row['sha256'] as String;
     final size = (row['size_bytes'] as num).toInt();
@@ -993,7 +1283,11 @@ class SyncService extends ChangeNotifier {
     try {
       bytes = await store.readAttachmentBytes(id);
     } catch (_) {
-      store.updateTransfer(transferId, state: 'failed', error: 'الملف غير قابل للقراءة');
+      store.updateTransfer(
+        transferId,
+        state: 'failed',
+        error: 'الملف غير قابل للقراءة',
+      );
       return false;
     }
     store.updateTransfer(transferId, state: 'transferring');
@@ -1012,10 +1306,16 @@ class SyncService extends ChangeNotifier {
     final answer = await link.next();
     if (answer == null) throw StateError('انقطع الاتصال أثناء نقل المرفق');
     if (answer['type'] == 'attachment_reject') {
-      store.updateTransfer(transferId, state: 'paused', error: answer['reason'] as String? ?? 'مرفوض');
+      store.updateTransfer(
+        transferId,
+        state: 'paused',
+        error: answer['reason'] as String? ?? 'مرفوض',
+      );
       return false;
     }
-    if (answer['type'] != 'attachment_accept') throw StateError('رد غير متوقع على عرض المرفق');
+    if (answer['type'] != 'attachment_accept') {
+      throw StateError('رد غير متوقع على عرض المرفق');
+    }
     var offset = (answer['offset'] as num?)?.toInt() ?? 0;
     if (offset < 0 || offset > bytes.length) offset = 0;
     var index = offset ~/ chunkSize;
@@ -1035,24 +1335,45 @@ class SyncService extends ChangeNotifier {
       index++;
       store.updateTransfer(transferId, transferredBytes: offset);
     }
-    await link.send({'type': 'attachment_done', 'id': id, 'sha256': sha, 'size_bytes': bytes.length});
+    await link.send({
+      'type': 'attachment_done',
+      'id': id,
+      'sha256': sha,
+      'size_bytes': bytes.length,
+    });
     final verified = await link.next();
     if (verified == null || verified['type'] != 'attachment_verified') {
-      store.updateTransfer(transferId, state: 'failed', error: 'لم يتحقق الطرف الآخر من البصمة');
+      store.updateTransfer(
+        transferId,
+        state: 'failed',
+        error: 'لم يتحقق الطرف الآخر من البصمة',
+      );
       return false;
     }
-    store.updateTransfer(transferId, transferredBytes: bytes.length, state: 'verified');
+    store.updateTransfer(
+      transferId,
+      transferredBytes: bytes.length,
+      state: 'verified',
+    );
     return true;
   }
 
   /// Handles one inbound attachment message. Returns true when a file was completed.
-  Future<bool> _receiveAttachmentMessage(_PeerLink link, Map<String, Object?> message, String peerDeviceId) async {
+  Future<bool> _receiveAttachmentMessage(
+    _PeerLink link,
+    Map<String, Object?> message,
+    String peerDeviceId,
+  ) async {
     final type = message['type'] as String? ?? '';
     final id = message['id'] as String? ?? '';
     if (id.isEmpty) return false;
     if (!_mayReceiveClinical) {
       if (type == 'attachment_offer') {
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'هذا الجهاز غير مرخص له بالبيانات السريرية'});
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'هذا الجهاز غير مرخص له بالبيانات السريرية',
+        });
       }
       return false;
     }
@@ -1063,17 +1384,29 @@ class SyncService extends ChangeNotifier {
 
     if (type == 'attachment_offer') {
       final patientId = message['patient_id'] as String? ?? '';
-      if (store.database.query('SELECT id FROM patients WHERE id=?', [patientId]).isEmpty) {
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'سجل المريض لم يصل بعد'});
+      if (store.database.query('SELECT id FROM patients WHERE id=?', [
+        patientId,
+      ]).isEmpty) {
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'سجل المريض لم يصل بعد',
+        });
         return false;
       }
-      if (store.database.query('SELECT id FROM attachments WHERE id=?', [id]).isNotEmpty) {
+      if (store.database.query('SELECT id FROM attachments WHERE id=?', [
+        id,
+      ]).isNotEmpty) {
         await link.send({'type': 'attachment_verified', 'id': id});
         return false;
       }
       final size = (message['size_bytes'] as num?)?.toInt() ?? 0;
       if (size <= 0 || size > 25 * 1024 * 1024) {
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'حجم المرفق غير مقبول'});
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'حجم المرفق غير مقبول',
+        });
         return false;
       }
       final transferId = store.startTransfer(
@@ -1090,15 +1423,32 @@ class SyncService extends ChangeNotifier {
         await part.delete();
         offset = 0;
       }
-      store.setTransferMeta(transferId, jsonEncode({...message, 'transfer_id': transferId}));
-      store.updateTransfer(transferId, transferredBytes: offset, state: 'transferring');
-      await link.send({'type': 'attachment_accept', 'id': id, 'offset': offset});
+      store.setTransferMeta(
+        transferId,
+        jsonEncode({...message, 'transfer_id': transferId}),
+      );
+      store.updateTransfer(
+        transferId,
+        transferredBytes: offset,
+        state: 'transferring',
+      );
+      await link.send({
+        'type': 'attachment_accept',
+        'id': id,
+        'offset': offset,
+      });
       return false;
     }
 
     final metaRaw = store.transferMeta(id);
     if (metaRaw == null) {
-      if (type == 'chunk') await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'عرض مرفق مفقود'});
+      if (type == 'chunk') {
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'عرض مرفق مفقود',
+        });
+      }
       return false;
     }
     final meta = jsonDecode(metaRaw) as Map<String, Object?>;
@@ -1110,19 +1460,43 @@ class SyncService extends ChangeNotifier {
       final data = base64Decode(message['data'] as String? ?? '');
       final current = await part.exists() ? await part.length() : 0;
       if (offset != current) {
-        store.updateTransfer(transferId, state: 'paused', error: 'ترتيب الأجزاء غير مطابق');
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'ترتيب الأجزاء غير مطابق'});
+        store.updateTransfer(
+          transferId,
+          state: 'paused',
+          error: 'ترتيب الأجزاء غير مطابق',
+        );
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'ترتيب الأجزاء غير مطابق',
+        });
         return false;
       }
       final digest = await Sha256().hash(data);
       if (hexEncode(digest.bytes) != message['sha256']) {
-        store.updateTransfer(transferId, state: 'failed', error: 'بصمة الجزء غير مطابقة');
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'بصمة الجزء غير مطابقة'});
+        store.updateTransfer(
+          transferId,
+          state: 'failed',
+          error: 'بصمة الجزء غير مطابقة',
+        );
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'بصمة الجزء غير مطابقة',
+        });
         return false;
       }
       if (current + data.length > expectedSize) {
-        store.updateTransfer(transferId, state: 'failed', error: 'حجم أكبر من المعلن');
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'حجم أكبر من المعلن'});
+        store.updateTransfer(
+          transferId,
+          state: 'failed',
+          error: 'حجم أكبر من المعلن',
+        );
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'حجم أكبر من المعلن',
+        });
         return false;
       }
       await part.writeAsBytes(data, mode: FileMode.append, flush: true);
@@ -1131,13 +1505,23 @@ class SyncService extends ChangeNotifier {
     }
 
     if (type == 'attachment_done') {
-      final bytes = await part.exists() ? await part.readAsBytes() : Uint8List(0);
+      final bytes = await part.exists()
+          ? await part.readAsBytes()
+          : Uint8List(0);
       final digest = await Sha256().hash(bytes);
       final sha = hexEncode(digest.bytes);
       if (bytes.length != expectedSize || sha != (meta['sha256'] as String)) {
-        store.updateTransfer(transferId, state: 'failed', error: 'بصمة الملف النهائية غير مطابقة');
+        store.updateTransfer(
+          transferId,
+          state: 'failed',
+          error: 'بصمة الملف النهائية غير مطابقة',
+        );
         await part.delete();
-        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'بصمة الملف النهائية غير مطابقة'});
+        await link.send({
+          'type': 'attachment_reject',
+          'id': id,
+          'reason': 'بصمة الملف النهائية غير مطابقة',
+        });
         return false;
       }
       final ref = '$sha.enc';
@@ -1145,21 +1529,48 @@ class SyncService extends ChangeNotifier {
       // Write to a temp file and rename: a crash must never leave a truncated
       // `<sha>.enc` that a later transfer would treat as already present.
       if (!await target.exists() || await target.length() < 28) {
-        final box = await AesGcm.with256bits().encrypt(bytes, secretKey: SecretKey(hexDecode(store.database.keyHex)));
-        final tmp = File('${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
-        await tmp.writeAsBytes([...box.nonce, ...box.mac.bytes, ...box.cipherText], flush: true);
+        final box = await AesGcm.with256bits().encrypt(
+          bytes,
+          secretKey: SecretKey(hexDecode(store.database.keyHex)),
+        );
+        final tmp = File(
+          '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+        );
+        await tmp.writeAsBytes([
+          ...box.nonce,
+          ...box.mac.bytes,
+          ...box.cipherText,
+        ], flush: true);
         await tmp.rename(target.path);
       }
       store.database.transaction(() {
         store.database.execute(
           'INSERT OR REPLACE INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) '
           'VALUES(?,?,?,?,?,?,?,?,?)',
-          [id, meta['patient_id'], meta['filename'], meta['mime'], sha, bytes.length, ref, meta['created_by'], meta['created_at']],
+          [
+            id,
+            meta['patient_id'],
+            meta['filename'],
+            meta['mime'],
+            sha,
+            bytes.length,
+            ref,
+            meta['created_by'],
+            meta['created_at'],
+          ],
         );
-        store.audit('attachment.sync', id, details: 'from=$peerDeviceId bytes=${bytes.length}');
+        store.audit(
+          'attachment.sync',
+          id,
+          details: 'from=$peerDeviceId bytes=${bytes.length}',
+        );
       });
       await part.delete();
-      store.updateTransfer(transferId, transferredBytes: bytes.length, state: 'verified');
+      store.updateTransfer(
+        transferId,
+        transferredBytes: bytes.length,
+        state: 'verified',
+      );
       store.updated();
       await link.send({'type': 'attachment_verified', 'id': id});
       return true;
@@ -1168,7 +1579,10 @@ class SyncService extends ChangeNotifier {
   }
 
   bool get _mayReceiveClinical {
-    final rows = store.database.query('SELECT clinical_access FROM devices WHERE id=?', [store.identity.deviceId]);
+    final rows = store.database.query(
+      'SELECT clinical_access FROM devices WHERE id=?',
+      [store.identity.deviceId],
+    );
     return rows.isEmpty ? true : rows.first['clinical_access'] == 1;
   }
 
@@ -1180,11 +1594,13 @@ class SyncService extends ChangeNotifier {
 
 /// One connection: length-prefixed JSON frames, sealed once the channel is derived.
 class _PeerLink {
-  _PeerLink(Socket socket)
-      : _socket = socket,
-        _iterator = StreamIterator<Map<String, Object?>>(_frameStream(socket));
+  _PeerLink(Socket socket, {required Duration readTimeout})
+    : _socket = socket,
+      _readTimeout = readTimeout,
+      _iterator = StreamIterator<Map<String, Object?>>(_frameStream(socket));
 
   final Socket _socket;
+  final Duration _readTimeout;
   final StreamIterator<Map<String, Object?>> _iterator;
   SecureChannel? channel;
   String peerDeviceId = '';
@@ -1194,7 +1610,10 @@ class _PeerLink {
   Map<String, Object?>? pairingResponse;
   bool _closed = false;
 
-  Future<Map<String, Object?>?> nextRaw() async => await _iterator.moveNext() ? _iterator.current : null;
+  Future<Map<String, Object?>?> nextRaw() async =>
+      await _iterator.moveNext().timeout(_readTimeout)
+      ? _iterator.current
+      : null;
 
   Future<Map<String, Object?>?> next() async {
     final raw = await nextRaw();
@@ -1203,11 +1622,15 @@ class _PeerLink {
     return current == null ? raw : await current.open(raw);
   }
 
-  Future<void> sendRaw(Map<String, Object?> message) => _write(_socket, message);
+  Future<void> sendRaw(Map<String, Object?> message) =>
+      _write(_socket, message);
 
   Future<void> send(Map<String, Object?> message) async {
     final current = channel;
-    await _write(_socket, current == null ? message : await current.seal(message));
+    await _write(
+      _socket,
+      current == null ? message : await current.seal(message),
+    );
   }
 
   Future<void> close() async {
@@ -1218,9 +1641,14 @@ class _PeerLink {
     _socket.destroy();
   }
 
-  static Future<void> _write(Socket socket, Map<String, Object?> message) async {
+  static Future<void> _write(
+    Socket socket,
+    Map<String, Object?> message,
+  ) async {
     final bytes = utf8.encode(jsonEncode(message));
-    if (bytes.length > SyncService.maxFrameBytes) throw StateError('حجم الرسالة يتجاوز الحد المسموح');
+    if (bytes.length > SyncService.maxFrameBytes) {
+      throw StateError('حجم الرسالة يتجاوز الحد المسموح');
+    }
     final header = ByteData(4)..setUint32(0, bytes.length);
     socket.add(header.buffer.asUint8List());
     socket.add(bytes);
@@ -1233,15 +1661,25 @@ class _PeerLink {
       pending = Uint8List.fromList([...pending, ...chunk]);
       var offset = 0;
       while (pending.length - offset >= 4) {
-        final length = ByteData.sublistView(pending, offset, offset + 4).getUint32(0);
+        final length = ByteData.sublistView(
+          pending,
+          offset,
+          offset + 4,
+        ).getUint32(0);
         if (length == 0 || length > SyncService.maxFrameBytes) {
           throw StateError('إطار غير صالح الحجم');
         }
         if (pending.length - offset - 4 < length) break;
-        final body = Uint8List.sublistView(pending, offset + 4, offset + 4 + length);
+        final body = Uint8List.sublistView(
+          pending,
+          offset + 4,
+          offset + 4 + length,
+        );
         offset += 4 + length;
         final decoded = jsonDecode(utf8.decode(body));
-        if (decoded is! Map<String, Object?>) throw StateError('إطار ليس كائن JSON');
+        if (decoded is! Map<String, Object?>) {
+          throw StateError('إطار ليس كائن JSON');
+        }
         yield decoded;
       }
       if (offset > 0) pending = Uint8List.sublistView(pending, offset);

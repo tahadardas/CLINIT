@@ -16,30 +16,34 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.0'
           channel: stable
-      - run: flutter create --project-name clinit --platforms=android,windows .
       - run: flutter pub get
+      - run: python tools/check_source.py
+      - run: python tools/validate_srs.py
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --release
+      - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
           name: clinit-android-development
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.0'
           channel: stable
       - run: flutter config --enable-windows-desktop
-      - run: flutter create --project-name clinit --platforms=windows,android .
       - run: flutter pub get
+      - run: python tools/check_source.py
+      - run: python tools/validate_srs.py
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build windows --release
+      - run: flutter build windows --debug
       - uses: actions/upload-artifact@v4
         with:
           name: clinit-windows-development
-          path: build/windows/x64/runner/Release/
+          path: build/windows/x64/runner/Debug/

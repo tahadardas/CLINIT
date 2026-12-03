@@ -1,0 +1,163 @@
+name: CLINIT Signed Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact pubspec version (for example 0.1.0+1)'
+        required: true
+        type: string
+      confirmation:
+        description: 'Type SIGNED-RC to authorize creation of signed candidate artifacts'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - name: Validate release request
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
+        run: python tools/validate_release_config.py --version "$REQUESTED_VERSION" --confirmation "$RELEASE_CONFIRMATION"
+      - run: flutter pub get
+      - run: python tools/check_source.py
+      - run: python tools/validate_srs.py
+      - run: flutter analyze
+      - run: flutter test
+
+  android-signed:
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      CLINIT_REQUIRE_PRODUCTION_SIGNING: 'true'
+      CLINIT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/clinit-release.jks
+      CLINIT_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      CLINIT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      CLINIT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - name: Materialize Android signing key outside the repository
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$CLINIT_ANDROID_KEYSTORE_PATH"
+          chmod 600 "$CLINIT_ANDROID_KEYSTORE_PATH"
+      - run: flutter pub get
+      - run: flutter build appbundle --release
+      - run: flutter build apk --release
+      - name: Verify Android production signature
+        shell: bash
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk | tee android-signature.txt
+          ! grep -qi 'Android Debug' android-signature.txt
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab | tee android-aab-signature.txt
+          sha256sum build/app/outputs/flutter-apk/app-release.apk build/app/outputs/bundle/release/app-release.aab > android-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinit-android-signed-${{ inputs.version }}
+          if-no-files-found: error
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+            android-signature.txt
+            android-aab-signature.txt
+            android-sha256.txt
+
+  windows-signed-installer:
+    needs: validate
+    runs-on: windows-latest
+    env:
+      CLINIT_WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Materialize Windows signing certificate outside the repository
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:CLINIT_WINDOWS_PFX_PASSWORD)) {
+            throw 'Windows signing secrets are required.'
+          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'clinit-release.pfx'
+          [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          "CLINIT_WINDOWS_PFX_PATH=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Sign application binary
+        shell: pwsh
+        run: tools\sign_windows_artifact.ps1 build\windows\x64\runner\Release\clinit.exe 'Medical ID Application'
+      - name: Install audited NSIS compiler
+        shell: pwsh
+        run: choco install nsis --version=3.13.0 --yes --no-progress
+      - name: Build signed Windows installer
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:RELEASE_VERSION -notmatch '^(\d+)\.(\d+)\.(\d+)\+(\d+)$') {
+            throw 'Release version must use major.minor.patch+build format.'
+          }
+          $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$($Matches[4])"
+          New-Item -ItemType Directory -Path artifacts\release -Force | Out-Null
+          makensis.exe /WX "/DAPP_VERSION=$env:RELEASE_VERSION" "/DAPP_NUMERIC_VERSION=$numericVersion" "/DBUILD_DIR=$pwd\build\windows\x64\runner\Release" /DSIGN_WINDOWS=1 "/DSIGN_SCRIPT=$pwd\tools\sign_windows_artifact.ps1" installer\windows\clinit.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed.' }
+          $installers = @(Get-ChildItem artifacts\release\Medical-ID-*-windows-x64-setup.exe)
+          if ($installers.Count -ne 1) { throw "Expected one installer, found $($installers.Count)." }
+          $installer = $installers[0]
+          $signature = Get-AuthenticodeSignature $installer.FullName
+          if ($signature.Status -ne 'Valid') { throw "Invalid installer signature: $($signature.Status)" }
+          $signature | Format-List Status,StatusMessage,SignerCertificate | Out-File windows-signature.txt
+          (Get-FileHash $installer.FullName -Algorithm SHA256).Hash + "  $($installer.Name)" | Out-File windows-sha256.txt
+      - name: Smoke-test install and uninstall
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem artifacts\release\Medical-ID-*-windows-x64-setup.exe)
+          if ($installers.Count -ne 1) { throw "Expected one installer, found $($installers.Count)." }
+          $installer = $installers[0]
+          $installRoot = Join-Path $env:RUNNER_TEMP 'medical-id-installer-smoke'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installRoot" -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or !(Test-Path "$installRoot\clinit.exe")) { throw 'Silent installer smoke test failed.' }
+          $uninstall = Start-Process -FilePath "$installRoot\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw 'Silent uninstaller smoke test failed.' }
+          Start-Sleep -Seconds 2
+          if (Test-Path "$installRoot\clinit.exe") { throw 'Application binary remained after uninstall.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clinit-windows-signed-installer-${{ inputs.version }}
+          if-no-files-found: error
+          path: |
+            artifacts/release/Medical-ID-*-windows-x64-setup.exe
+            windows-signature.txt
+            windows-sha256.txt
+

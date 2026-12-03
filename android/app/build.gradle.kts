@@ -4,6 +4,34 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseStorePath = System.getenv("CLINIT_ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("CLINIT_ANDROID_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("CLINIT_ANDROID_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("CLINIT_ANDROID_KEY_PASSWORD")
+val requireProductionSigning = System.getenv("CLINIT_REQUIRE_PRODUCTION_SIGNING") == "true"
+val releaseSigningValues = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+val hasAnyReleaseSigningValue = releaseSigningValues.any { !it.isNullOrBlank() }
+val hasCompleteReleaseSigning = releaseSigningValues.all { !it.isNullOrBlank() }
+
+if (hasAnyReleaseSigningValue && !hasCompleteReleaseSigning) {
+    throw GradleException(
+        "Android release signing configuration is incomplete. " +
+            "Provide CLINIT_ANDROID_KEYSTORE_PATH, CLINIT_ANDROID_STORE_PASSWORD, " +
+            "CLINIT_ANDROID_KEY_ALIAS, and CLINIT_ANDROID_KEY_PASSWORD together."
+    )
+}
+
+if (requireProductionSigning && !hasCompleteReleaseSigning) {
+    throw GradleException(
+        "Production signing is required, but external Android signing credentials are missing."
+    )
+}
+
 android {
     namespace = "com.clinit.clinit"
     compileSdk = flutter.compileSdkVersion
@@ -15,7 +43,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.clinit.clinit"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -25,11 +52,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasCompleteReleaseSigning) {
+            create("productionRelease") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // An unsigned release is allowed for local compilation checks only.
+            // Production workflows set CLINIT_REQUIRE_PRODUCTION_SIGNING=true and
+            // provide the four signing values from protected secrets.
+            if (hasCompleteReleaseSigning) {
+                signingConfig = signingConfigs.getByName("productionRelease")
+            }
         }
     }
 }

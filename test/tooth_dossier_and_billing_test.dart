@@ -53,7 +53,7 @@ void main() {
       await settle(tester);
 
       expect(find.textContaining('السن 16'), findsOneWidget);
-      expect(find.text('تنفيذ معالجة وتحديد التكلفة'), findsOneWidget);
+      expect(find.text('المعالجة السريعة (اختر بنقرة واحدة)'), findsOneWidget);
       expect(find.text('حفظ معالجة السن 💾'), findsOneWidget);
 
       // 2. Select Crown, set custom cost 18000
