@@ -611,6 +611,31 @@ extension ClinicStoreSync on ClinicStore {
     if (type == 'commit') {
       return _applyCommitConfirmation(wire, opId, payload, reject);
     }
+    final incomingPolicy = (wire['policy_version'] as num?)?.toInt() ?? 0;
+    if (incomingPolicy != policyVersion) {
+      reject('إصدار سياسة الصلاحيات غير مطابق');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_version');
+    }
+    final permission = switch (type) {
+      'patient' => ('patients', action == 'insert' ? 'create' : 'edit'),
+      'appointment' || 'waiting_queue' => ('appointments', action == 'insert' ? 'create' : 'edit'),
+      'invoice' || 'payment' || 'refund' || 'cash_shift' || 'expense' || 'service' =>
+        ('billing', action == 'insert' ? 'create' : 'edit'),
+      'user' || 'device' => ('users', 'edit'),
+      'encounter' || 'encounter_amendment' || 'patient_allergy' ||
+      'patient_condition' || 'patient_medication' || 'patient_history' ||
+      'form_response' || 'prescription' =>
+        ('encounters', action == 'insert' ? 'create' : 'edit'),
+      'dental_finding' || 'dental_procedure' || 'dental_lab_order' ||
+      'procedure_consumable' => ('dental', action == 'insert' ? 'create' : 'edit'),
+      'orthopedic_bone' || 'orthopedic_procedure' || 'orthopedic_consumable' =>
+        ('orthopedics', action == 'insert' ? 'create' : 'edit'),
+      _ => null,
+    };
+    if (permission == null || !can(permission.$1, permission.$2, userId: actorId)) {
+      reject('المستخدم الذي أنشأ الحدث غير مخوّل لهذه العملية');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+    }
     final table = _syncTables[type];
     if (table == null) {
       reject('نوع الكيان غير مدعوم: $type');

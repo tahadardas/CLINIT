@@ -563,4 +563,36 @@ void main() {
     expect(peer.coordinatorDeviceId, primary.identity.deviceId);
     expect(peer.coordinatorEpoch, 1);
   });
+
+  test('trusted device cannot sign a clinical event for a receptionist', () async {
+    final receptionist = await primary.createUser(
+      name: 'استقبال تجريبي', role: 'receptionist', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'user'));
+    primary.addPatient(name: 'مريض مزامنة وهمي', sex: 'male');
+    final patientWire = (await outgoing(type: 'patient')).single;
+    final clinicalWire = await resigned(patientWire, {
+      'aggregate_type': 'encounter',
+      'aggregate_id': 'forged-encounter',
+      'actor_user_id': receptionist.id,
+      'payload': <String, Object?>{'patient_id': 'forged-patient'},
+    });
+    final result = await peer.receiveEnvelope(
+      clinicalWire, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'actor_forbidden');
+    expect(peer.count('encounters'), 0);
+  });
+
+  test('data events signed for a different permission policy are rejected', () async {
+    primary.addPatient(name: 'مريض سياسة وهمي', sex: 'male');
+    final wire = (await outgoing(type: 'patient')).single;
+    final stale = await resigned(wire, {'policy_version': 999});
+    final result = await peer.receiveEnvelope(
+      stale, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'policy_version');
+  });
 }
