@@ -591,7 +591,7 @@ class ClinicStore extends ChangeNotifier {
   }
 
   List<Map<String, Object?>> attachmentsFor(String patientId) {
-    require('patients', 'view');
+    require('encounters', 'view');
     return database.query(
       'SELECT * FROM attachments WHERE patient_id=? ORDER BY created_at DESC',
       [patientId],
@@ -599,15 +599,21 @@ class ClinicStore extends ChangeNotifier {
   }
 
   Future<List<int>> readAttachment(String id) async {
-    require('patients', 'view');
+    if (!can('encounters', 'view')) {
+      audit('attachment.read.denied', id);
+      require('encounters', 'view');
+    }
     final bytes = await readAttachmentBytes(id);
     audit('attachment.read', id);
     return bytes;
   }
 
-  /// Decrypts and verifies an attachment without a user session. Callers must have
-  /// already authorized the device (LAN transport, backup); never expose to the UI.
+  /// Decrypts and verifies an attachment for a clinically authorized user.
   Future<List<int>> readAttachmentBytes(String id) async {
+    if (!can('encounters', 'view')) {
+      audit('attachment.read.denied', id);
+      require('encounters', 'view');
+    }
     final rows = database.query('SELECT * FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) throw StateError('المرفق غير موجود');
     final dir = await attachmentDirectory();

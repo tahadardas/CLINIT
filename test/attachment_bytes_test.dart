@@ -65,4 +65,32 @@ void main() {
     expect(await env.store.readAttachment(second['id'] as String), bytes);
     expect(first['sha256'], second['sha256']);
   });
+
+  test('receptionist cannot open clinical attachment through patient access', () async {
+    final patient = env.store.addPatient(name: 'مريض وهمي', phone: '0900000010', sex: 'male');
+    final attachment = await env.store.addAttachmentBytes(
+      patientId: patient.id,
+      filename: 'xray.png',
+      bytes: [1, 2, 3],
+    );
+    final receptionist = await env.store.createUser(
+      name: 'موظف استقبال',
+      role: 'receptionist',
+      password: TestEnv.password,
+    );
+    env.store.logout();
+    await env.store.login(receptionist.id, TestEnv.password);
+
+    expect(env.store.can('patients', 'view'), isTrue);
+    expect(() => env.store.attachmentsFor(patient.id), throwsStateError);
+    await expectLater(env.store.readAttachment(attachment['id'] as String), throwsStateError);
+    await expectLater(env.store.readAttachmentBytes(attachment['id'] as String), throwsStateError);
+    expect(
+      env.store.database.query(
+        "SELECT event FROM audit_events WHERE event='attachment.read.denied' AND target_id=?",
+        [attachment['id']],
+      ),
+      hasLength(2),
+    );
+  });
 }
