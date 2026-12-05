@@ -75,7 +75,7 @@ extension ClinicStoreClinical on ClinicStore {
   static const int freeTierMaxPatients = 25;
 
   int get totalPatientsCount {
-    final row = database.query('SELECT COUNT(*) AS c FROM patients').first;
+    final row = database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into=''").first;
     return row['c'] as int;
   }
 
@@ -202,21 +202,43 @@ extension ClinicStoreClinical on ClinicStore {
   /// Merges duplicate patient records into a primary patient record with complete audit.
   void mergePatients({required String primaryId, required String duplicateId}) {
     require('patients', 'edit');
+    require('encounters', 'edit');
     if (primaryId == duplicateId) throw ArgumentError('لا يمكن دمج المريض في نفسه');
     final primary = patientById(primaryId);
     final duplicate = patientById(duplicateId);
     if (primary == null || duplicate == null) throw StateError('أحد المريضين غير موجود');
+    if (!primary.active || !duplicate.active) throw StateError('لا يمكن دمج ملف مؤرشف');
+    if (getSetting('sync_enabled') == '1' && database.query(
+      "SELECT 1 FROM devices WHERE id<>? AND status='active' LIMIT 1",
+      [identity.deviceId],
+    ).isNotEmpty) {
+      throw StateError('دمج المرضى يتطلب مزامنة علاقات الملف بين الأجهزة؛ العملية موقوفة حالياً لتجنب اختلاف البيانات');
+    }
 
     database.transaction(() {
-      database.execute('UPDATE appointments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE encounters SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE invoices SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE prescriptions SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE attachments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE dental_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_bones SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_consumables SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      // Inspect the actual installed schema so future patient-owned tables cannot
+      // be silently left behind when the duplicate is archived.
+      final tables = database.query(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      );
+      for (final tableRow in tables) {
+        final table = tableRow['name'] as String;
+        if (!RegExp(r'^[A-Za-z_][A-Za-z_0-9]*$').hasMatch(table)) {
+          throw StateError('اسم جدول غير صالح أثناء الدمج');
+        }
+        if (table == 'patients') continue;
+        final columns = database.query('PRAGMA table_info("$table")');
+        if (!columns.any((column) => column['name'] == 'patient_id')) continue;
+        if (table == 'patient_history' && database.query(
+          'SELECT 1 FROM patient_history WHERE patient_id=?', [primaryId],
+        ).isNotEmpty) {
+          // Both unique history rows remain linked to their original patient IDs.
+          // The archived duplicate is retained for clinical review.
+          continue;
+        }
+        database.execute('UPDATE "$table" SET patient_id=? WHERE patient_id=?',
+          [primaryId, duplicateId]);
+      }
 
       if (primary.allergies.isEmpty && duplicate.allergies.isNotEmpty) {
         database.execute('UPDATE patients SET allergies=? WHERE id=?', [duplicate.allergies, primaryId]);
@@ -225,11 +247,18 @@ extension ClinicStoreClinical on ClinicStore {
         database.execute('UPDATE patients SET history=? WHERE id=?', [duplicate.history, primaryId]);
       }
 
-      database.execute('DELETE FROM patients WHERE id=?', [duplicateId]);
+      if (database.query('PRAGMA foreign_key_check').isNotEmpty) {
+        throw StateError('فشل سلامة العلاقات أثناء دمج المرضى');
+      }
+
+      database.execute(
+        'UPDATE patients SET active=0,merged_into=?,updated_at=?,version=version+1 WHERE id=?',
+        [primaryId, now, duplicateId],
+      );
 
       audit('patient.merge', primaryId, details: 'merged_duplicate=$duplicateId mrn=${duplicate.mrn}');
       enqueueOperation(entity: 'patient', entityId: primaryId, action: 'update', baseVersion: primary.version, payload: patientPayload(primaryId));
-      enqueueOperation(entity: 'patient', entityId: duplicateId, action: 'delete', baseVersion: duplicate.version, payload: {'id': duplicateId, 'deleted': true});
+      enqueueOperation(entity: 'patient', entityId: duplicateId, action: 'update', baseVersion: duplicate.version, payload: patientPayload(duplicateId));
     });
     updated();
   }

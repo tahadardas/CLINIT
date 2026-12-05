@@ -29,7 +29,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 9;
+  static const latestSchemaVersion = 10;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -112,6 +112,7 @@ class ClinicDatabase {
       if (v < 7) _upgradeToV7();
       if (v < 8) _upgradeToV8();
       if (v < 9) _upgradeToV9();
+      if (v < 10) _upgradeToV10();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -553,6 +554,11 @@ class ClinicDatabase {
       "old_diagnosis=COALESCE((SELECT diagnosis FROM encounters WHERE encounters.id=encounter_amendments.encounter_id),''),"
       "new_diagnosis=COALESCE((SELECT diagnosis FROM encounters WHERE encounters.id=encounter_amendments.encounter_id),'')",
     );
+  }
+
+  void _upgradeToV10() {
+    db.execute("ALTER TABLE patients ADD COLUMN merged_into TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE INDEX patient_merged_into ON patients(merged_into)');
   }
 
   void _seedOrthopedicCatalog() {

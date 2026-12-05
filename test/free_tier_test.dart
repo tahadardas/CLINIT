@@ -96,9 +96,10 @@ void main() {
 
     store.mergePatients(primaryId: primary.id, duplicateId: duplicate.id);
 
-    // Duplicate was removed, count is now 1
+    // The duplicate keeps its original identifier as an archived merge source.
     expect(store.totalPatientsCount, 1);
-    expect(store.patientById(duplicate.id), isNull);
+    expect(store.patientById(duplicate.id)!.active, isFalse);
+    expect(store.database.query('SELECT merged_into FROM patients WHERE id=?', [duplicate.id]).single['merged_into'], primary.id);
 
     // Invoices migrated to primary
     final reloadedInvoice = store.invoiceById(invoice.id)!;
@@ -107,5 +108,25 @@ void main() {
     // Audit logged
     final mergeAudit = store.database.query("SELECT * FROM audit_events WHERE event='patient.merge'");
     expect(mergeAudit, isNotEmpty);
+  });
+
+  test('merge preserves structured clinical rows and both unique histories', () async {
+    final primary = store.addPatient(name: 'أصل وهمي', sex: 'male');
+    final duplicate = store.addPatient(name: 'نسخة وهمية', sex: 'male');
+    store.addAllergy(duplicate.id, 'مادة تجريبية');
+    store.database.execute(
+      "INSERT INTO patient_history(id,patient_id,risk_note,recorded_by,updated_at) VALUES(?,?,?,?,?)",
+      ['history-primary', primary.id, 'سجل أول', 'owner', '2026-01-01'],
+    );
+    store.database.execute(
+      "INSERT INTO patient_history(id,patient_id,risk_note,recorded_by,updated_at) VALUES(?,?,?,?,?)",
+      ['history-duplicate', duplicate.id, 'سجل ثان', 'owner', '2026-01-01'],
+    );
+
+    store.mergePatients(primaryId: primary.id, duplicateId: duplicate.id);
+
+    expect(store.database.query('SELECT patient_id FROM patient_allergies').single['patient_id'], primary.id);
+    expect(store.database.query('SELECT risk_note FROM patient_history').map((r) => r['risk_note']), containsAll(['سجل أول', 'سجل ثان']));
+    expect(store.database.query('PRAGMA foreign_key_check'), isEmpty);
   });
 }
