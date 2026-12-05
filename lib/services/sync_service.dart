@@ -1297,6 +1297,7 @@ class SyncService extends ChangeNotifier {
       'patient_id': row['patient_id'],
       'filename': row['filename'],
       'mime': row['mime'],
+      'category': row['category'],
       'sha256': sha,
       'size_bytes': size,
       'chunk_size': chunkSize,
@@ -1383,6 +1384,10 @@ class SyncService extends ChangeNotifier {
     final part = File('${staging.path}${Platform.pathSeparator}$id.part');
 
     if (type == 'attachment_offer') {
+      if (!const {'clinical', 'administrative'}.contains(message['category'])) {
+        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'تصنيف مرفق غير صالح'});
+        return false;
+      }
       final patientId = message['patient_id'] as String? ?? '';
       if (store.database.query('SELECT id FROM patients WHERE id=?', [
         patientId,
@@ -1545,8 +1550,8 @@ class SyncService extends ChangeNotifier {
       }
       store.database.transaction(() {
         store.database.execute(
-          'INSERT OR REPLACE INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) '
-          'VALUES(?,?,?,?,?,?,?,?,?)',
+          'INSERT OR REPLACE INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at,category) '
+          'VALUES(?,?,?,?,?,?,?,?,?,?)',
           [
             id,
             meta['patient_id'],
@@ -1557,6 +1562,7 @@ class SyncService extends ChangeNotifier {
             ref,
             meta['created_by'],
             meta['created_at'],
+            meta['category'],
           ],
         );
         store.audit(

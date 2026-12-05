@@ -499,6 +499,8 @@ class PatientRules {
 const resources = <String, String>{
   'dashboard': 'لوحة المعلومات',
   'patients': 'المرضى',
+  'attachments_clinical': 'المرفقات السريرية',
+  'attachments_administrative': 'المرفقات الإدارية',
   'appointments': 'المواعيد',
   'dental': 'مخطط الأسنان',
   'orthopedics': 'طب العظام والمفاصل',
@@ -532,6 +534,8 @@ class AccessRules {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
       'appointments:view', 'appointments:create', 'appointments:edit',
       'dental:view', 'dental:create', 'dental:edit',
+      'attachments_clinical:view', 'attachments_clinical:create', 'attachments_clinical:delete',
+      'attachments_administrative:view', 'attachments_administrative:create',
       'orthopedics:view', 'orthopedics:create', 'orthopedics:edit',
       'encounters:view', 'encounters:create', 'encounters:edit', 'encounters:sign',
       'prescriptions:view', 'prescriptions:create', 'prescriptions:sign',
@@ -541,15 +545,18 @@ class AccessRules {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
       'appointments:view', 'appointments:create', 'appointments:edit',
       'billing:view', 'billing:create',
+      'attachments_administrative:view', 'attachments_administrative:create',
     },
     'accountant': {
       'dashboard:view', 'patients:view', 'appointments:view',
       'billing:view', 'billing:create', 'billing:edit', 'profits:view', 'profits:create', 'profits:edit',
+      'attachments_administrative:view',
     },
     'manager': {
       'dashboard:view', 'patients:view', 'appointments:view', 'appointments:create',
       'appointments:edit', 'billing:view', 'billing:create', 'profits:view', 'profits:create', 'profits:edit',
       'users:view',
+      'attachments_administrative:view', 'attachments_administrative:create',
     },
   };
 

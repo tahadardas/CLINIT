@@ -521,8 +521,12 @@ class ClinicStore extends ChangeNotifier {
     required String filename,
     required List<int> bytes,
     String? mime,
+    String category = 'clinical',
   }) async {
-    require('patients', 'edit');
+    if (!const {'clinical', 'administrative'}.contains(category)) {
+      throw ArgumentError('تصنيف مرفق غير صالح');
+    }
+    require(_attachmentResource(category), 'create');
     if (bytes.isEmpty) throw StateError('الملف فارغ');
     if (bytes.length > maxAttachmentBytes) {
       throw StateError('حجم المرفق يتجاوز 25MB');
@@ -550,7 +554,7 @@ class ClinicStore extends ChangeNotifier {
     final id = newId;
     database.transaction(() {
       database.execute(
-        'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at,category) VALUES(?,?,?,?,?,?,?,?,?,?)',
         [
           id,
           patientId,
@@ -561,6 +565,7 @@ class ClinicStore extends ChangeNotifier {
           ref,
           _currentUserId,
           now,
+          category,
         ],
       );
       audit(
@@ -591,18 +596,19 @@ class ClinicStore extends ChangeNotifier {
   }
 
   List<Map<String, Object?>> attachmentsFor(String patientId) {
-    require('encounters', 'view');
+    final clinical = can('attachments_clinical', 'view');
+    final administrative = can('attachments_administrative', 'view');
+    if (!clinical && !administrative) {
+      audit('attachment.list.denied', patientId);
+      throw StateError('ليس لديك صلاحية عرض المرفقات');
+    }
     return database.query(
-      'SELECT * FROM attachments WHERE patient_id=? ORDER BY created_at DESC',
+      'SELECT * FROM attachments WHERE patient_id=? AND category IN (${clinical ? "'clinical'" : "''"},${administrative ? "'administrative'" : "''"}) ORDER BY created_at DESC',
       [patientId],
     );
   }
 
   Future<List<int>> readAttachment(String id) async {
-    if (!can('encounters', 'view')) {
-      audit('attachment.read.denied', id);
-      require('encounters', 'view');
-    }
     final bytes = await readAttachmentBytes(id);
     audit('attachment.read', id);
     return bytes;
@@ -610,12 +616,13 @@ class ClinicStore extends ChangeNotifier {
 
   /// Decrypts and verifies an attachment for a clinically authorized user.
   Future<List<int>> readAttachmentBytes(String id) async {
-    if (!can('encounters', 'view')) {
-      audit('attachment.read.denied', id);
-      require('encounters', 'view');
-    }
     final rows = database.query('SELECT * FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) throw StateError('المرفق غير موجود');
+    final resource = _attachmentResource(rows.first['category'] as String);
+    if (!can(resource, 'view')) {
+      audit('attachment.read.denied', id);
+      require(resource, 'view');
+    }
     final dir = await attachmentDirectory();
     final file = File(
       '$dir${Platform.pathSeparator}${rows.first['storage_ref']}',
@@ -640,13 +647,21 @@ class ClinicStore extends ChangeNotifier {
   }
 
   void deleteAttachment(String id) {
-    require('patients', 'edit');
+    final rows = database.query('SELECT category FROM attachments WHERE id=?', [id]);
+    if (rows.isEmpty) return;
+    require(_attachmentResource(rows.first['category'] as String), 'delete');
     database.transaction(() {
       database.execute('DELETE FROM attachments WHERE id=?', [id]);
       audit('attachment.delete', id);
     });
     updated();
   }
+
+  String _attachmentResource(String category) => switch (category) {
+    'clinical' => 'attachments_clinical',
+    'administrative' => 'attachments_administrative',
+    _ => throw StateError('تصنيف مرفق غير معروف'),
+  };
 
   String _mimeFor(String name) {
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';

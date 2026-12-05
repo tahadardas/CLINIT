@@ -82,7 +82,7 @@ void main() {
     await env.store.login(receptionist.id, TestEnv.password);
 
     expect(env.store.can('patients', 'view'), isTrue);
-    expect(() => env.store.attachmentsFor(patient.id), throwsStateError);
+    expect(env.store.attachmentsFor(patient.id), isEmpty);
     await expectLater(env.store.readAttachment(attachment['id'] as String), throwsStateError);
     await expectLater(env.store.readAttachmentBytes(attachment['id'] as String), throwsStateError);
     expect(
@@ -92,5 +92,23 @@ void main() {
       ),
       hasLength(2),
     );
+  });
+
+  test('administrative attachment stays readable without clinical access', () async {
+    final patient = env.store.addPatient(name: 'مريض إداري وهمي', sex: 'female');
+    final attachment = await env.store.addAttachmentBytes(
+      patientId: patient.id,
+      filename: 'consent.txt',
+      bytes: [65, 66],
+      category: 'administrative',
+    );
+    final receptionist = await env.store.createUser(
+      name: 'موظف إداري', role: 'receptionist', password: TestEnv.password,
+    );
+    env.store.logout();
+    await env.store.login(receptionist.id, TestEnv.password);
+
+    expect(env.store.attachmentsFor(patient.id).single['id'], attachment['id']);
+    expect(await env.store.readAttachment(attachment['id'] as String), [65, 66]);
   });
 }
