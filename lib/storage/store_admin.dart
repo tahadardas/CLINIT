@@ -86,8 +86,28 @@ extension ClinicStoreAdmin on ClinicStore {
     final isChangingCurrency = currency != null && currency != currentCurrency;
 
     if (isChangingCurrency) {
-      if (conversionFactor == null || conversionFactor <= 0 || conversionFactor.isNaN || conversionFactor.isInfinite) {
-        throw ArgumentError('تغيير عملة العيادة يتطلب إدخال سعر صرف صالح أكبر من الصفر لتحويل السجلات المالية');
+      // The currency setting is the denomination of every existing minor-unit
+      // amount. Without per-transaction currency, changing it after the first
+      // financial record would silently relabel or round historical money.
+      const financialTables = [
+        'invoices', 'payments', 'refunds', 'expenses', 'dental_lab_orders',
+        'procedure_consumables', 'treatment_plans', 'orthopedic_procedures',
+        'orthopedic_consumables', 'cash_shifts', 'shifts', 'service_price_history',
+      ];
+      for (final table in financialTables) {
+        if (database.query(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table],
+        ).isEmpty) {
+          continue;
+        }
+        if (database.query('SELECT 1 FROM $table LIMIT 1').isNotEmpty) {
+          throw StateError('لا يمكن تغيير عملة دفتر العيادة بعد تسجيل معاملات مالية؛ احتفظ بالعملة الأصلية واستخدم تقرير تحويل مستقل');
+        }
+      }
+      if (database.query(
+        'SELECT 1 FROM service_catalog WHERE default_price_minor<>0 LIMIT 1',
+      ).isNotEmpty) {
+        throw StateError('لا يمكن تغيير عملة دفتر العيادة مع وجود أسعار خدمات؛ اضبط العملة قبل تعريف الأسعار');
       }
     }
 
@@ -97,59 +117,8 @@ extension ClinicStoreAdmin on ClinicStore {
       }
 
       if (isChangingCurrency) {
-        final factor = conversionFactor!;
-        final explanation = exchangeRateExplanation ?? 'معامل التحويل: $factor';
-
-        void convertTableColumn(String table, String column) {
-          try {
-            final rows = database.query('SELECT id, $column FROM $table');
-            for (final r in rows) {
-              final id = r['id'] as String;
-              final val = r[column];
-              if (val is int) {
-                final newVal = (val * factor).round();
-                database.execute('UPDATE $table SET $column=? WHERE id=?', [newVal, id]);
-              }
-            }
-          } catch (_) {
-            // Table or column not present in current schema version
-          }
-        }
-
-        // Convert all financial records across all clinic tables
-        convertTableColumn('invoices', 'total_minor');
-        convertTableColumn('invoices', 'paid_minor');
-        convertTableColumn('invoice_lines', 'price_minor');
-        convertTableColumn('invoice_lines', 'discount_minor');
-        convertTableColumn('payments', 'amount_minor');
-        convertTableColumn('refunds', 'amount_minor');
-        convertTableColumn('expenses', 'amount_minor');
-        convertTableColumn('service_catalog', 'default_price_minor');
-        convertTableColumn('service_price_history', 'old_price_minor');
-        convertTableColumn('service_price_history', 'new_price_minor');
-        convertTableColumn('discount_approvals', 'requested_minor');
-        convertTableColumn('discount_approvals', 'approved_minor');
-        convertTableColumn('cash_shifts', 'opening_minor');
-        convertTableColumn('cash_shifts', 'expected_minor');
-        convertTableColumn('cash_shifts', 'counted_minor');
-        convertTableColumn('shifts', 'cash_counted_minor');
-        convertTableColumn('shifts', 'expected_cash_minor');
-        convertTableColumn('shifts', 'difference_minor');
-        convertTableColumn('dental_lab_orders', 'cost_minor');
-        convertTableColumn('procedure_consumables', 'cost_minor');
-        convertTableColumn('treatment_plans', 'price_minor');
-        convertTableColumn('orthopedic_procedures', 'cost_minor');
-        convertTableColumn('orthopedic_consumables', 'cost_minor');
-
-        try {
-          database.execute('UPDATE service_price_history SET currency=?', [currency]);
-        } catch (_) {}
-
-        audit(
-          'currency.converted',
-          clinicId,
-          details: 'من $currentCurrency إلى $currency عبر $explanation (المعامل: $factor)',
-        );
+        audit('currency.changed.empty_ledger', clinicId,
+          details: 'من $currentCurrency إلى $currency');
       }
 
       for (final e in {
