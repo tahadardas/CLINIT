@@ -43,6 +43,7 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     env:
+      CLINIT_LICENSE_PUBKEY: ${{ vars.CLINIT_LICENSE_PUBKEY }}
       CLINIT_REQUIRE_PRODUCTION_SIGNING: 'true'
       CLINIT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/clinit-release.jks
       CLINIT_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -67,8 +68,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$CLINIT_ANDROID_KEYSTORE_PATH"
           chmod 600 "$CLINIT_ANDROID_KEYSTORE_PATH"
       - run: flutter pub get
-      - run: flutter build appbundle --release
-      - run: flutter build apk --release
+      - run: python tools/validate_license_public_key.py
+      - run: flutter build appbundle --release --dart-define=CLINIT_LICENSE_PUBKEY=$CLINIT_LICENSE_PUBKEY
+      - run: flutter build apk --release --dart-define=CLINIT_LICENSE_PUBKEY=$CLINIT_LICENSE_PUBKEY
       - name: Verify Android production signature
         shell: bash
         run: |
@@ -93,6 +95,7 @@ jobs:
     needs: validate
     runs-on: windows-latest
     env:
+      CLINIT_LICENSE_PUBKEY: ${{ vars.CLINIT_LICENSE_PUBKEY }}
       CLINIT_WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +105,8 @@ jobs:
           channel: stable
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: python tools/validate_license_public_key.py
+      - run: flutter build windows --release --dart-define=CLINIT_LICENSE_PUBKEY=$env:CLINIT_LICENSE_PUBKEY
       - name: Materialize Windows signing certificate outside the repository
         shell: pwsh
         env:

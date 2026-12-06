@@ -1161,13 +1161,17 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_admin.dart",
-        "lib/screens/licensing_page.dart"
+        "lib/screens/licensing_page.dart",
+        ".github/workflows/signed_release_candidate.yml",
+        "tools/validate_license_public_key.py"
       ],
       "test_evidence": [
-        "test/licensing_widget_test.dart"
+        "test/licensing_widget_test.dart",
+        "test/licensing_production_test.dart: production refuses arbitrary first-install issuer key",
+        "test/licensing_test.dart: Cryptographically signed key rollover successfully migrates issuer key"
       ],
       "assigned_phase": "P0",
-      "notes": "Issuer public key install (Base64 32-byte). Private key never in client. Key status shown in UI."
+      "notes": "Release mode requires an embedded Ed25519 issuer public key and refuses arbitrary first-install keys. Signed release workflow validates and passes the public key for Android/Windows. Private issuer key stays outside the client. A real signed release and device key-rotation gate remain open."
     },
     {
       "id": "REQ-LIC-004",

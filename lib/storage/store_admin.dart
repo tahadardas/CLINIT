@@ -473,8 +473,12 @@ extension ClinicStoreAdmin on ClinicStore {
   // ------------------------------------------------------------------ licensing
 
   static const _embeddedIssuerKey = String.fromEnvironment('CLINIT_LICENSE_PUBKEY');
+  static const _productionIssuerRequired = bool.fromEnvironment(
+    'CLINIT_REQUIRE_PRODUCTION_ISSUER', defaultValue: kReleaseMode,
+  );
 
   String? get licensePublicKey {
+    if (_productionIssuerRequired && _embeddedIssuerKey.isEmpty) return null;
     final local = getSetting('license_public_key');
     if (local != null && local.isNotEmpty) return local;
     return _embeddedIssuerKey.isEmpty ? null : _embeddedIssuerKey;
@@ -482,6 +486,12 @@ extension ClinicStoreAdmin on ClinicStore {
 
   void setLicensePublicKey(String base64Key) {
     require('licensing', 'edit');
+    if (_productionIssuerRequired && _embeddedIssuerKey.isEmpty) {
+      throw StateError('إصدار الإنتاج يفتقد مفتاح جهة إصدار موثوقاً مضمنًا');
+    }
+    if (_productionIssuerRequired && base64Key != _embeddedIssuerKey) {
+      throw StateError('مفتاح جهة الإصدار في الإنتاج يثبت أثناء البناء فقط؛ استخدم تدويراً موقعاً');
+    }
     if (base64Decode(base64Key).length != 32) throw ArgumentError('مفتاح إصدار غير صالح');
     final currentKey = licensePublicKey;
     if (currentKey != null && currentKey.isNotEmpty && currentKey != base64Key) {
@@ -501,6 +511,9 @@ extension ClinicStoreAdmin on ClinicStore {
     if (base64Decode(newPublicKeyBase64).length != 32) throw ArgumentError('مفتاح إصدار جديد غير صالح');
     final currentKey = licensePublicKey;
     if (currentKey == null) {
+      if (_productionIssuerRequired) {
+        throw StateError('لا يمكن تدوير مفتاح جهة إصدار مفقود في بناء الإنتاج');
+      }
       setLicensePublicKey(newPublicKeyBase64);
       return;
     }
