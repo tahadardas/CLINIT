@@ -15,6 +15,7 @@ abstract class DatabaseGateway {
 class DatabaseKeys {
   DatabaseKeys._();
   static const dbKey = 'clinit_db_key_v2';
+  static const restorePreviousKey = 'clinit_restore_previous_key_v1';
   static const deviceSeed = 'clinit_device_ed25519_seed_v1';
   static const deviceXSeed = 'clinit_device_x25519_seed_v1';
   static const driveToken = 'clinit_drive_token_v1';
@@ -39,6 +40,7 @@ class ClinicDatabase {
   static Future<ClinicDatabase> open(DatabaseGateway gateway) async {
     final dir = Directory(await gateway.supportDirectory());
     if (!await dir.exists()) await dir.create(recursive: true);
+    await recoverInterruptedRestore(gateway, dir);
     final path = '${dir.path}${Platform.pathSeparator}clinit.db';
     final exists = await File(path).exists();
     var key = await gateway.readSecret(DatabaseKeys.dbKey);
@@ -52,6 +54,52 @@ class ClinicDatabase {
       await gateway.writeSecret(DatabaseKeys.dbKey, key);
     }
     return openAt(path, key);
+  }
+
+  /// Recover the previous complete generation before opening any database.
+  static Future<void> recoverInterruptedRestore(DatabaseGateway gateway, Directory dir) async {
+    final marker = File('${dir.path}${Platform.pathSeparator}clinit_restore_pending');
+    if (!await marker.exists()) return;
+    final name = (await marker.readAsString()).trim();
+    if (!RegExp(r'^clinit_stage_[A-Za-z0-9_]+$').hasMatch(name)) {
+      throw StateError('علامة الاستعادة غير صالحة؛ توقفت حماية البيانات');
+    }
+    final stage = Directory('${dir.path}${Platform.pathSeparator}$name');
+    final safety = File('${stage.path}${Platform.pathSeparator}safety.db');
+    final oldAttachments = Directory('${stage.path}${Platform.pathSeparator}attachments_old');
+    final liveDb = File('${dir.path}${Platform.pathSeparator}clinit.db');
+    final attachments = Directory('${dir.path}${Platform.pathSeparator}attachments');
+    final oldKey = await gateway.readSecret(DatabaseKeys.restorePreviousKey);
+    if (!await safety.exists() || oldKey == null || oldKey.isEmpty) {
+      throw StateError('مواد التراجع عن الاستعادة غير مكتملة؛ لا يجوز فتح قاعدة البيانات');
+    }
+    if (await oldAttachments.exists()) {
+      if (await attachments.exists()) {
+        await attachments.rename('${stage.path}${Platform.pathSeparator}attachments_interrupted_${DateTime.now().microsecondsSinceEpoch}');
+      }
+      await oldAttachments.rename(attachments.path);
+    } else if (!await attachments.exists()) {
+      throw StateError('مرفقات العيادة القديمة غير متاحة؛ توقفت الاستعادة الآمنة');
+    }
+    if (await liveDb.exists()) {
+      await liveDb.rename('${stage.path}${Platform.pathSeparator}database_interrupted_${DateTime.now().microsecondsSinceEpoch}.db');
+    }
+    for (final suffix in ['-wal', '-shm']) {
+      final sidecar = File('${liveDb.path}$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+    await safety.copy(liveDb.path);
+    await gateway.writeSecret(DatabaseKeys.dbKey, oldKey);
+    final recovered = openAt(liveDb.path, oldKey);
+    try {
+      if (recovered.integrityProblems().isNotEmpty) {
+        throw StateError('قاعدة البيانات بعد التراجع غير سليمة');
+      }
+    } finally {
+      recovered.close();
+    }
+    await marker.delete();
+    await gateway.writeSecret(DatabaseKeys.restorePreviousKey, '');
   }
 
   static ClinicDatabase openAt(String path, String keyHex) {

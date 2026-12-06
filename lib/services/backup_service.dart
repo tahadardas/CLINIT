@@ -113,6 +113,7 @@ class BackupResult {
 class RestoreResult {
   const RestoreResult({
     required this.safetyCopyPath,
+    required this.safetyArchivePath,
     required this.databasePath,
     required this.attachmentCount,
     required this.manifest,
@@ -120,6 +121,8 @@ class RestoreResult {
 
   /// Encrypted snapshot of the pre-restore database, kept for rollback.
   final String safetyCopyPath;
+  /// Complete pre-restore archive, including the previous database key and attachments.
+  final String safetyArchivePath;
   final String databasePath;
   final int attachmentCount;
   final BackupManifest manifest;
@@ -554,7 +557,7 @@ class BackupService {
       if (!allowDifferentClinic && store.configured && store.clinicId.isNotEmpty && opened.manifest.clinicId.isNotEmpty && opened.manifest.clinicId != store.clinicId) {
         throw StateError('معرف العيادة في النسخة (${opened.manifest.clinicId}) لا يطابق العيادة الحالية (${store.clinicId})');
       }
-      staging = await Directory.systemTemp.createTemp('clinit_stage_');
+      staging = await File(store.database.path).parent.createTemp('clinit_stage_');
       final restoredDb = File('${staging.path}${Platform.pathSeparator}clinit.db');
       await _extractEntry(opened, opened.manifest.databaseEntry!, restoredDb);
       final probe = ClinicDatabase.openAt(restoredDb.path, opened.dbKey);
@@ -562,89 +565,143 @@ class BackupService {
       probe.close();
       if (problems.isNotEmpty) throw StateError('قاعدة البيانات المستعادة تالفة: ${problems.join('، ')}');
 
+      final stagedAttachments = Directory('${staging.path}${Platform.pathSeparator}attachments_new');
+      await stagedAttachments.create();
+      var attachments = 0;
+      for (final entry in opened.manifest.entries.where((e) => e.kind == 'attachment')) {
+        if (!RegExp(r'^[a-f0-9]{64}\.enc$').hasMatch(entry.name)) {
+          throw StateError('اسم مرفق غير آمن داخل النسخة');
+        }
+        final target = File('${stagedAttachments.path}${Platform.pathSeparator}${entry.name}');
+        await _extractEntry(opened, entry, target);
+        if (await _fileSha256(target) != entry.sha256) {
+          throw StateError('بصمة المرفق ${entry.name} غير مطابقة بعد الاستخراج');
+        }
+        attachments++;
+      }
+
       final dir = await backupDirectory();
+      final safetyArchive = await createArchive(passphrase, trigger: 'pre-restore');
       final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
       final safety = File('$dir${Platform.pathSeparator}PRE_RESTORE_$stamp.db');
       store.database.snapshotTo(safety.path);
+      await safety.copy('${staging.path}${Platform.pathSeparator}safety.db');
 
       final livePath = store.database.path;
       final attachmentDir = await store.attachmentDirectory();
+      final oldKey = store.database.keyHex;
       final archiveSize = await File(path).length();
       final actorId = store.currentUserId;
+      final marker = File('${File(livePath).parent.path}${Platform.pathSeparator}clinit_restore_pending');
+      if (await marker.exists()) throw StateError('توجد استعادة سابقة معلقة؛ أعد تشغيل التطبيق للتعافي أولاً');
+      await gateway.writeSecret(DatabaseKeys.restorePreviousKey, oldKey);
+      final markerTemp = File('${marker.path}.tmp');
+      await markerTemp.writeAsString(staging.uri.pathSegments.where((s) => s.isNotEmpty).last, flush: true);
+      await markerTemp.rename(marker.path);
       store.database.close();
-
-      var attachments = 0;
+      final oldAttachments = Directory('${staging.path}${Platform.pathSeparator}attachments_old');
+      final previousDb = File('${staging.path}${Platform.pathSeparator}clinit_previous.db');
+      var databaseMoved = false;
+      var oldAttachmentsMoved = false;
+      var newAttachmentsInstalled = false;
       try {
-        await restoredDb.copy(livePath);
+        await File(livePath).rename(previousDb.path);
+        databaseMoved = true;
         for (final suffix in ['-wal', '-shm']) {
           final f = File('$livePath$suffix');
           if (await f.exists()) await f.delete();
         }
-        await gateway.writeSecret(DatabaseKeys.dbKey, opened.dbKey);
+        await restoredDb.rename(livePath);
+        await Directory(attachmentDir).rename(oldAttachments.path);
+        oldAttachmentsMoved = true;
+        await stagedAttachments.rename(attachmentDir);
+        newAttachmentsInstalled = true;
 
-        for (final entry in opened.manifest.entries.where((e) => e.kind == 'attachment')) {
-          final target = File('$attachmentDir${Platform.pathSeparator}${entry.name}');
-          await _extractEntry(opened, entry, target);
-          if (await _fileSha256(target) != entry.sha256) {
-            throw StateError('بصمة المرفق ${entry.name} غير مطابقة بعد الاستعادة');
-          }
-          attachments++;
-        }
-
-        // Post-restore verification
+        // Verify the complete new state before persisting its key.
         final probeLive = ClinicDatabase.openAt(livePath, opened.dbKey);
         final postProblems = probeLive.integrityProblems();
         probeLive.close();
         if (postProblems.isNotEmpty) {
           throw StateError('فشل التحقق من سلامة قاعدة البيانات بعد التبديل: ${postProblems.join('، ')}');
         }
-      } catch (swapError) {
-        // Safe rollback from snapshot
+        await gateway.writeSecret(DatabaseKeys.dbKey, opened.dbKey);
+
+        // The old connection is closed: audit belongs to the restored database.
+        final ledger = ClinicDatabase.openAt(livePath, opened.dbKey);
         try {
-          if (await safety.exists()) {
+          final at = DateTime.now().toUtc().toIso8601String();
+          ledger.execute(
+            'INSERT INTO backup_runs(id,trigger,file_ref,format_version,status,size_bytes,verified_at,created_at,error) VALUES(?,?,?,?,?,?,?,?,?)',
+            [store.newId, 'restore', path, formatVersion, 'restored', archiveSize, at, at, ''],
+          );
+          final previous = ledger.query('SELECT hash FROM audit_events ORDER BY rowid DESC LIMIT 1');
+          final prevHash = previous.isEmpty ? AuditChain.genesis : previous.first['hash'] as String;
+          final eventId = store.newId;
+          final auditDetails = 'archive=$path attachments=$attachments safety=${safety.path}';
+          final hash = AuditChain.compute(
+            prevHash: prevHash, id: eventId, actorId: actorId,
+            deviceId: store.identity.deviceId, event: 'backup.restore',
+            targetId: opened.manifest.clinicId, createdAt: at,
+            details: auditDetails,
+          );
+          ledger.execute(
+            'INSERT INTO audit_events(id,actor_id,event,target_id,created_at,details,device_id,prev_hash,hash) VALUES(?,?,?,?,?,?,?,?,?)',
+            [eventId, actorId, 'backup.restore', opened.manifest.clinicId, at,
+              auditDetails, store.identity.deviceId, prevHash, hash],
+          );
+        } finally {
+          ledger.close();
+        }
+        await marker.delete();
+      } catch (swapError) {
+        // Roll back all three resources. Never hide a failed rollback.
+        try {
+          if (newAttachmentsInstalled) {
+            await Directory(attachmentDir).rename(
+              '${staging.path}${Platform.pathSeparator}attachments_failed');
+          }
+          if (oldAttachmentsMoved) {
+            await oldAttachments.rename(attachmentDir);
+          }
+          if (databaseMoved) {
+            final current = File(livePath);
+            if (await current.exists()) {
+              await current.rename('${staging.path}${Platform.pathSeparator}clinit_failed.db');
+            }
+            for (final suffix in ['-wal', '-shm']) {
+              final f = File('$livePath$suffix');
+              if (await f.exists()) await f.delete();
+            }
             await safety.copy(livePath);
           }
-        } catch (_) {}
+          await gateway.writeSecret(DatabaseKeys.dbKey, oldKey);
+          final recovered = ClinicDatabase.openAt(livePath, oldKey);
+          try {
+            if (recovered.integrityProblems().isNotEmpty) {
+              throw StateError('فشل فحص قاعدة البيانات بعد التراجع');
+            }
+          } finally {
+            recovered.close();
+          }
+          await marker.delete();
+        } catch (rollbackError) {
+          // Keep the staging area and safety snapshot for manual recovery.
+          staging = null;
+          throw StateError('فشل الاستعادة والتراجع: $swapError / $rollbackError؛ أرشيف الأمان: ${safetyArchive.path}');
+        }
         rethrow;
       }
-
-      // The old connection is closed: the ledger and audit entry belong to the restored database.
-      final ledger = ClinicDatabase.openAt(livePath, opened.dbKey);
-      try {
-        final at = DateTime.now().toUtc().toIso8601String();
-        ledger.execute(
-          'INSERT INTO backup_runs(id,trigger,file_ref,format_version,status,size_bytes,verified_at,created_at,error) VALUES(?,?,?,?,?,?,?,?,?)',
-          [store.newId, 'restore', path, formatVersion, 'restored', archiveSize, at, at, ''],
-        );
-        final previous = ledger.query('SELECT hash FROM audit_events ORDER BY rowid DESC LIMIT 1');
-        final prevHash = previous.isEmpty ? AuditChain.genesis : previous.first['hash'] as String;
-        final eventId = store.newId;
-        final hash = AuditChain.compute(
-          prevHash: prevHash,
-          id: eventId,
-          actorId: actorId,
-          deviceId: store.identity.deviceId,
-          event: 'backup.restore',
-          targetId: opened.manifest.clinicId,
-          createdAt: at,
-          details: 'archive=$path attachments=$attachments safety=${safety.path}',
-        );
-        ledger.execute(
-          'INSERT INTO audit_events(id,actor_id,event,target_id,created_at,details,device_id,prev_hash,hash) VALUES(?,?,?,?,?,?,?,?,?)',
-          [eventId, actorId, 'backup.restore', opened.manifest.clinicId, at, 'archive=$path attachments=$attachments', store.identity.deviceId, prevHash, hash],
-        );
-      } finally {
-        ledger.close();
-      }
+      await gateway.writeSecret(DatabaseKeys.restorePreviousKey, '');
       return RestoreResult(
         safetyCopyPath: safety.path,
+        safetyArchivePath: safetyArchive.path,
         databasePath: livePath,
         attachmentCount: attachments,
         manifest: opened.manifest,
       );
     } finally {
       await opened.dispose();
-      if (staging != null) {
+      if (staging != null && !await File('$_supportDirectory${Platform.pathSeparator}clinit_restore_pending').exists()) {
         await _secureZeroAndDelete(staging);
       }
     }

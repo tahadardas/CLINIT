@@ -1318,13 +1318,16 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/services/backup_service.dart",
+        "lib/storage/database.dart",
         "lib/screens/backup_page.dart"
       ],
       "test_evidence": [
-        "test/backup_service_test.dart"
+        "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy",
+        "test/backup_service_test.dart: mid-restore key failure rolls back database, key and attachments",
+        "test/backup_service_test.dart: startup rolls back interrupted database, key and attachment swap"
       ],
       "assigned_phase": "P0",
-      "notes": "Restore in staging temp dir, validate DB and attachments, safety copy before swap, owner confirmation dialog.",
+      "notes": "Restore stages and validates DB plus attachments, retains a complete encrypted pre-restore archive with key, and rolls back DB, key, and attachments after an injected mid-restore failure or interrupted startup. Owner confirmation dialog retained. Disk-space preflight and device power-loss testing remain open.",
       "commit": "5bc6a78"
     },
     {
