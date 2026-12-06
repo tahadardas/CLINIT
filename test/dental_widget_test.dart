@@ -38,6 +38,44 @@ void main() {
   }
 
   group('مخطط الأسنان', () {
+    testWidgets('أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض أداة وهمي', sex: 'male');
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      await tester.tap(find.text('حشوة').first);
+      await settle(tester);
+      await tester.tap(find.text('16'));
+      await settle(tester);
+      expect(env.store.procedures(patient.id).single.status, 'planned');
+      expect(env.store.findings(patient.id), isEmpty);
+      expect(env.store.invoices(patientId: patient.id), isEmpty);
+    });
+
+    testWidgets('الخطة غير منفذة والإجراء المجهول لا يظهر حشوة', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض خطة وهمي', sex: 'male');
+      env.store.addProcedure(
+        patientId: patient.id, tooth: 26, surface: 'O',
+        procedureName: 'إجراء غير مفهرس', status: 'planned',
+      );
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      final label = find.text('مخطط · إجراء غير مصنف: إجراء غير مفهرس');
+      await tester.scrollUntilVisible(
+        label, 400, scrollable: find.descendant(of: find.byType(DentalPage), matching: find.byType(Scrollable)).first,
+      );
+      expect(label, findsOneWidget);
+      expect(env.store.database.query('SELECT status FROM dental_procedures').single['status'], 'planned');
+      expect(env.store.database.query('SELECT id FROM invoices'), isEmpty);
+    });
+
     test('تصحيح سجل سن محفوظ يتطلب سبباً ويبقي الأصل للتدقيق', () {
       final patient = env.store.addPatient(name: 'مريض تصحيح وهمي', sex: 'male');
       env.store.addFinding(patientId: patient.id, tooth: 26, surface: 'O', condition: 'caries');

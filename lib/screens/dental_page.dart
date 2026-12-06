@@ -511,16 +511,18 @@ class _DentalPageState extends State<DentalPage> {
         final tool = _procedureToTool(p.procedureName);
         list.add(DentalTreatmentRecord(
           id: p.id,
-          date: p.plannedAt.toIso8601String().substring(0, 10),
+          date: (p.completedAt ?? p.plannedAt).toIso8601String().substring(0, 10),
           tool: tool,
           tooth: p.tooth,
+          status: p.status,
+          originalName: p.procedureName,
         ));
       }
     }
     return list;
   }
 
-  DentalChartTool _procedureToTool(String name) {
+  DentalChartTool? _procedureToTool(String name) {
     final lower = name.toLowerCase();
     if (lower.contains('حشوة') || lower.contains('filling') || lower.contains('composite')) return DentalChartTool.filling;
     if (lower.contains('تاج') || lower.contains('crown')) return DentalChartTool.crown;
@@ -528,7 +530,7 @@ class _DentalPageState extends State<DentalPage> {
     if (lower.contains('زرع') || lower.contains('implant')) return DentalChartTool.implant;
     if (lower.contains('فينير') || lower.contains('veneer')) return DentalChartTool.veneer;
     if (lower.contains('قلع') || lower.contains('extract')) return DentalChartTool.extraction;
-    return DentalChartTool.filling;
+    return null;
   }
 
   void _handleDemoAction(int tooth, DentalChartTool tool) {
@@ -571,7 +573,6 @@ class _DentalPageState extends State<DentalPage> {
       return;
     }
 
-    final now = DateTime.now().toIso8601String().substring(0, 10);
     if (tool == DentalChartTool.erase) {
       setState(() {
         _sessionTreatments.remove(tooth);
@@ -583,63 +584,17 @@ class _DentalPageState extends State<DentalPage> {
     }
 
     try {
-      store.addFinding(
-        patientId: _patient!.id,
-        tooth: tooth,
-        surface: 'whole',
-        condition: tool.conditionCode,
-      );
-      final priceMinor = _defaultPriceForTool(tool);
       store.addProcedure(
         patientId: _patient!.id,
         tooth: tooth,
         surface: 'whole',
         procedureName: tool.label,
-        priceMinor: priceMinor,
-      );
-      if (store.can('billing', 'create') && priceMinor > 0) {
-        try {
-          store.billDentalProcedure(
-            patientId: _patient!.id,
-            tooth: tooth,
-            procedureName: tool.label,
-            priceMinor: priceMinor,
-          );
-        } catch (_) {}
-      }
-      _sessionTreatments.putIfAbsent(tooth, () => <String>{}).add(tool.conditionCode);
-      _sessionRecords.insert(
-        0,
-        DentalTreatmentRecord(
-          id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
-          date: now,
-          tool: tool,
-          tooth: tooth,
-        ),
+        priceMinor: 0,
       );
       setState(() {});
-      showSnack(context, 'تم تطبيق ${tool.label} على السن $tooth وترحيل التكلفة (${priceMinor ~/ 100} ${store.currency}) بنجاح');
+      showSnack(context, 'حُفظت خطة ${tool.label} للسن $tooth؛ التنفيذ والفوترة يتطلبان اعتماداً منفصلاً');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
-    }
-  }
-
-  int _defaultPriceForTool(DentalChartTool tool) {
-    switch (tool) {
-      case DentalChartTool.filling:
-        return 5000;
-      case DentalChartTool.crown:
-        return 15000;
-      case DentalChartTool.endo:
-        return 12000;
-      case DentalChartTool.implant:
-        return 45000;
-      case DentalChartTool.veneer:
-        return 20000;
-      case DentalChartTool.extraction:
-        return 4000;
-      default:
-        return 5000;
     }
   }
 

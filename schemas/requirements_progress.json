@@ -614,16 +614,18 @@
     },
     {
       "id": "REQ-DEN-006",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
+        "lib/clinical/anatomical_odontogram.dart",
         "lib/screens/dental_page.dart",
         "lib/storage/store_clinical.dart"
       ],
       "test_evidence": [
-        "test/dental_widget_test.dart"
+        "test/dental_widget_test.dart: أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة",
+        "test/dental_widget_test.dart: الخطة غير منفذة والإجراء المجهول لا يظهر حشوة"
       ],
       "assigned_phase": "P5",
-      "notes": "Treatment plan separate from execution; planned/in_progress/completed/cancelled transitions."
+      "notes": "Quick dental tool now records a plan without falsely recording a finding or billing it; treatment log labels planned/in-progress/completed and preserves unmapped names. Caries has a distinct glyph from a filling. Typed clinical codes, tooth-surface projector and specialist review remain open."
     },
     {
       "id": "REQ-DEN-007",

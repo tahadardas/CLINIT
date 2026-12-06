@@ -30,15 +30,29 @@ class DentalTreatmentRecord {
     required this.tool,
     required this.tooth,
     this.isRemoval = false,
+    this.status = '',
+    this.originalName = '',
   });
 
   final String id;
   final String date;
-  final DentalChartTool tool;
+  final DentalChartTool? tool;
   final int tooth;
   final bool isRemoval;
+  final String status;
+  final String originalName;
 
-  String get displayName => isRemoval ? 'أُزيل · ${tool.label}' : tool.label;
+  String get displayName {
+    final label = tool?.label ?? 'إجراء غير مصنف: $originalName';
+    final state = switch (status) {
+      'planned' => 'مخطط',
+      'in_progress' => 'قيد التنفيذ',
+      'completed' => 'منفذ',
+      '' => '',
+      _ => status,
+    };
+    return isRemoval ? 'أُزيل · $label' : state.isEmpty ? label : '$state · $label';
+  }
 }
 
 /// Dental numbering systems supported in the interactive odontogram.
@@ -630,8 +644,8 @@ class AnatomicalToothPainter extends CustomPainter {
     final hasImplant = conditions.contains('implant');
     final hasFilling = conditions.contains('restoration_composite') ||
         conditions.contains('restoration_amalgam') ||
-        conditions.contains('filling') ||
-        conditions.contains('caries');
+        conditions.contains('filling');
+    final hasCaries = conditions.contains('caries');
     final hasVeneer = conditions.contains('veneer');
 
     final pos = tooth % 10;
@@ -664,6 +678,16 @@ class AnatomicalToothPainter extends CustomPainter {
     // 5. FILLING OVERLAY (Grey/slate restoration on occlusal/incisal surface)
     if (hasFilling && !hasCrown) {
       _paintFilling(canvas, size, pos);
+    }
+    if (hasCaries) {
+      final marker = Paint()
+        ..color = const Color(0xFFB42318)
+        ..strokeWidth = 2.2
+        ..style = PaintingStyle.stroke;
+      final center = Offset(size.width * 0.5, size.height * 0.5);
+      canvas.drawCircle(center, size.width * 0.16, marker);
+      canvas.drawLine(center.translate(-4, -4), center.translate(4, 4), marker);
+      canvas.drawLine(center.translate(-4, 4), center.translate(4, -4), marker);
     }
 
     // 6. VENEER OVERLAY (Translucent gradient coating on facial surface of anterior teeth)
@@ -1142,7 +1166,7 @@ class DentalTreatmentLogCard extends StatelessWidget {
                           width: 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: r.tool.color,
+                            color: r.tool?.color ?? t.inkMuted,
                             shape: BoxShape.circle,
                           ),
                         ),
