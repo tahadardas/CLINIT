@@ -1028,7 +1028,8 @@
         "lib/storage/database.dart",
         "lib/storage/store_clinical.dart",
         "lib/storage/store_sync.dart",
-        "lib/storage/clinic_store.dart"
+        "lib/storage/clinic_store.dart",
+        "lib/screens/dashboard_page.dart"
       ],
       "test_evidence": [
         "test/store_sync_test.dart: a non-coordinator keeps bookings pending until the coordinator confirms",
@@ -1039,7 +1040,7 @@
       "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain"
       ],
       "assigned_phase": "P2",
-      "notes": "Patient registration_state v12 preserves excess offline registrations as pending while coordinator commits only within FREE_25. Existing clinical and financial data remain accessible. Physical two-device conflict resolution and upgrade approval remain open.",
+      "notes": "Patient registration_state v12 preserves excess offline registrations as pending. Owner on the coordinator can confirm a conflict only after a free slot or valid license exists; the dashboard shows the action without discarding data. Physical two-device and post-upgrade acceptance remain open.",
       "commit": "3928b29"
     },
     {

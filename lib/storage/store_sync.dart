@@ -1455,6 +1455,31 @@ extension ClinicStoreSync on ClinicStore {
     }
     final entity = conflict['entity'] as String;
     final entityId = conflict['entity_id'] as String;
+    if (conflict['conflict_type'] == 'free_tier_limit') {
+      if (entity != 'patient' || !isCommitAuthority) {
+        throw StateError('اعتماد تسجيل المريض المعلّق يتطلب المنسق الحالي');
+      }
+      final patient = database.query('SELECT registration_state,merged_into FROM patients WHERE id=?', [entityId]);
+      if (patient.isEmpty || patient.single['registration_state'] != 'pending' ||
+          (patient.single['merged_into'] as String).isNotEmpty) {
+        throw StateError('ملف المريض المعلّق غير صالح للاعتماد');
+      }
+      database.transaction(() {
+        markEntityCommitted('patient', entityId);
+        enqueueOperation(entity: 'commit', entityId: entityId, action: 'confirm',
+          payload: {'entity': 'patient', 'entity_id': entityId});
+        database.execute(
+          "UPDATE sync_conflicts SET status='resolved',resolved_at=?,detail=? WHERE id=?",
+          [now, canonicalJson({
+            ...(jsonDecode(conflict['detail'] as String) as Map<String, Object?>),
+            'resolution': 'registration_confirmed', 'note': note,
+            'resolved_by': currentUserId}), conflictId],
+        );
+        audit('patient.registration.confirm', entityId, details: 'conflict=$conflictId $note');
+      });
+      updated();
+      return;
+    }
     final table = _syncTables[entity];
     final detail =
         jsonDecode(conflict['detail'] as String) as Map<String, Object?>;

@@ -506,8 +506,9 @@ void main() {
   });
 
   test('two offline free-tier registrations preserve the excess as pending', () async {
+    final sharedIds = <String>[];
     for (var index = 0; index < 24; index++) {
-      primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');
+      sharedIds.add(primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male').id);
     }
     final patientResults = await deliver(await outgoing(type: 'patient'));
     expect(patientResults.every((r) => r.ok), isTrue);
@@ -530,6 +531,16 @@ void main() {
     expect(primary.patientById(offlinePatient.id), isNotNull);
     expect(primary.patientById(coordinatorPatient.id), isNotNull);
     expect(primary.database.query('PRAGMA foreign_key_check'), isEmpty);
+
+    final conflict = primary.syncConflicts().singleWhere((c) => c.conflictType == 'free_tier_limit');
+    expect(() => primary.resolveConflict(conflict.id, keepLocal: true), throwsStateError);
+    expect(primary.syncConflicts().any((c) => c.id == conflict.id), isTrue);
+    primary.mergePatients(primaryId: sharedIds[0], duplicateId: sharedIds[1]);
+    primary.resolveConflict(conflict.id, keepLocal: true, note: 'توفر مقعد بعد دمج المكرر');
+    expect(primary.totalPatientsCount, 25);
+    expect(primary.pendingPatientCount, 0);
+    expect(primary.syncConflicts().any((c) => c.id == conflict.id), isFalse);
+    expect(primary.database.query('SELECT registration_state FROM patients WHERE id=?', [offlinePatient.id]).single['registration_state'], 'committed');
   }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('coordinator confirms an offline patient while a free slot remains', () async {
