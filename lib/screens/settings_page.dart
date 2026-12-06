@@ -16,7 +16,9 @@ class _SettingsPageState extends State<SettingsPage> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _address = TextEditingController();
+  final _reportRate = TextEditingController(text: '1');
   String _currency = 'USD';
+  String _reportingCurrency = 'USD';
   String _specialty = 'all';
   bool _initialized = false;
 
@@ -29,6 +31,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _phone.text = store.clinicPhone;
       _address.text = store.clinicAddress;
       _currency = store.currency;
+      _reportingCurrency = store.reportingCurrency;
+      _reportRate.text = store.reportingRate;
       _specialty = store.clinicSpecialty;
       _initialized = true;
     }
@@ -39,6 +43,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _name.dispose();
     _phone.dispose();
     _address.dispose();
+    _reportRate.dispose();
     super.dispose();
   }
 
@@ -130,6 +135,39 @@ class _SettingsPageState extends State<SettingsPage> {
               Text('إصدار السياسة: ${store.policyVersion}', style: theme.textTheme.bodySmall),
             ],
           ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: 'عملة عرض التقارير على هذا الجهاز',
+          subtitle: 'سعر العرض: وحدة واحدة من عملة دفتر العيادة تساوي كم وحدة من عملة التقرير. لا تتغير قيم المعاملات الأصلية.',
+          actions: [if (canEdit) FilledButton(
+            onPressed: () {
+              try {
+                store.setReportingCurrency(
+                  currencyCode: _reportingCurrency,
+                  rate: _reportRate.text.trim(),
+                );
+                showSnack(context, 'تم حفظ عملة عرض التقارير');
+              } catch (e) {
+                showSnack(context, describeError(e), error: true);
+              }
+            },
+            child: const Text('حفظ عملة التقرير'),
+          )],
+          child: Column(children: [
+            SmartSelect<String>(
+              label: 'عملة التقرير', value: _reportingCurrency, enabled: canEdit,
+              items: MoneyRules.currencies.entries.map((entry) =>
+                DropdownMenuItem(value: entry.key, child: Text('${entry.value} (${entry.key})'))).toList(),
+              onChanged: (value) => setState(() => _reportingCurrency = value ?? store.currency),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _reportRate, enabled: canEdit,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'سعر العرض لكل 1 ${store.currency}'),
+            ),
+          ]),
         ),
         const SizedBox(height: 16),
         SectionCard(

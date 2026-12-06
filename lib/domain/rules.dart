@@ -346,6 +346,22 @@ class MoneyRules {
 
   static String currencyLabel(String code) => currencies[code] ?? code;
 
+  /// Converts minor units for display only. [rate] is reporting units per one
+  /// ledger unit; decimal parsing and rounding use integers, never binary floats.
+  static int convertForDisplay(int minor, String rate) {
+    final match = RegExp(r'^(\d{1,9})(?:\.(\d{1,6}))?$').firstMatch(rate);
+    if (match == null) throw const FormatException('سعر صرف غير صالح');
+    final fraction = match.group(2) ?? '';
+    final denominator = BigInt.from(10).pow(fraction.length);
+    final numerator = BigInt.parse('${match.group(1)}$fraction');
+    if (numerator == BigInt.zero) throw const FormatException('سعر الصرف يجب أن يكون أكبر من الصفر');
+    final absolute = BigInt.from(minor).abs() * numerator;
+    final rounded = (absolute + denominator ~/ BigInt.two) ~/ denominator;
+    final signed = minor < 0 ? -rounded : rounded;
+    if (signed.bitLength > 62) throw RangeError('قيمة التقرير تتجاوز المجال المدعوم');
+    return signed.toInt();
+  }
+
   static int parseMinor(String input) {
     final t = input.trim().replaceAll(',', '').replaceAll(' ', '').replaceAll('٬', '');
     final m = RegExp(r'^(-?)(\d+)(?:[.](\d{1,2}))?$').firstMatch(t);

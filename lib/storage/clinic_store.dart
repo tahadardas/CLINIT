@@ -36,6 +36,10 @@ class ClinicStore extends ChangeNotifier {
   String get clinicName => getSetting('clinic_name') ?? '';
   String get ownerName => getSetting('owner_name') ?? '';
   String get currency => getSetting('currency') ?? 'USD';
+  String get reportingCurrency => getSetting('reporting_currency') ?? currency;
+  String get reportingRate => getSetting('reporting_rate') ?? '1';
+  int reportMinor(int ledgerMinor) =>
+      MoneyRules.convertForDisplay(ledgerMinor, reportingRate);
   String get timezone => getSetting('timezone') ?? 'local';
   String get clinicSpecialty => getSetting('specialty') ?? 'all';
   String get activeSpecialty =>

@@ -119,6 +119,13 @@ extension ClinicStoreAdmin on ClinicStore {
       if (isChangingCurrency) {
         audit('currency.changed.empty_ledger', clinicId,
           details: 'من $currentCurrency إلى $currency');
+        database.execute(
+          "INSERT INTO settings(k,v) VALUES('reporting_currency',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+          [currency],
+        );
+        database.execute(
+          "INSERT INTO settings(k,v) VALUES('reporting_rate','1') ON CONFLICT(k) DO UPDATE SET v='1'",
+        );
       }
 
       for (final e in {
@@ -142,6 +149,30 @@ extension ClinicStoreAdmin on ClinicStore {
 
   String get clinicPhone => getSetting('clinic_phone') ?? '';
   String get clinicAddress => getSetting('clinic_address') ?? '';
+
+  void setReportingCurrency({required String currencyCode, required String rate}) {
+    require('settings', 'edit');
+    if (!MoneyRules.currencies.containsKey(currencyCode)) {
+      throw ArgumentError('عملة التقرير غير مدعومة');
+    }
+    if (currencyCode == currency && rate != '1') {
+      throw ArgumentError('سعر صرف عملة دفتر العيادة يجب أن يساوي 1');
+    }
+    MoneyRules.convertForDisplay(100, rate);
+    database.transaction(() {
+      database.execute(
+        "INSERT INTO settings(k,v) VALUES('reporting_currency',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        [currencyCode],
+      );
+      database.execute(
+        "INSERT INTO settings(k,v) VALUES('reporting_rate',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        [rate],
+      );
+      audit('currency.reporting', clinicId,
+        details: 'ledger=$currency report=$currencyCode rate=$rate');
+    });
+    updated();
+  }
 
   // ------------------------------------------------------------------ users
 
