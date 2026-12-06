@@ -667,7 +667,8 @@ extension ClinicStoreSync on ClinicStore {
     final permission = switch (type) {
       'patient' => ('patients', action == 'insert' ? 'create' : 'edit'),
       'appointment' || 'waiting_queue' => ('appointments', action == 'insert' ? 'create' : 'edit'),
-      'invoice' || 'payment' || 'refund' || 'cash_shift' || 'expense' || 'service' =>
+      'payment' => ('billing', action == 'insert' ? 'collect' : 'edit'),
+      'invoice' || 'refund' || 'cash_shift' || 'expense' || 'service' =>
         ('billing', action == 'insert' ? 'create' : 'edit'),
       'user' || 'device' => ('users', 'edit'),
       'encounter' || 'encounter_amendment' || 'patient_allergy' ||

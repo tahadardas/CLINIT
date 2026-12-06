@@ -326,6 +326,31 @@ void main() {
     },
   );
 
+  test('signed payment with billing create but no collect is rejected', () async {
+    final patient = primary.addPatient(name: 'مريض قبض شبكة وهمي', sex: 'male');
+    final invoice = primary.createInvoice(
+      patientId: patient.id,
+      lines: const [InvoiceLineInput(description: 'فحص', quantity: 1, unitMinor: 1000)],
+    );
+    final receptionist = await primary.createUser(
+      name: 'استقبال شبكة', role: 'receptionist', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'invoice'));
+    await deliver(await outgoing(type: 'user'));
+    primary.collectPayment(
+      invoiceId: invoice.id, amountMinor: 100, method: 'cash', idempotencyKey: 'net-collect',
+    );
+    final wire = (await outgoing(type: 'payment')).single;
+    final forged = await resigned(wire, {'actor_user_id': receptionist.id});
+    final result = await peer.receiveEnvelope(
+      forged, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'actor_forbidden');
+    expect(peer.database.query('SELECT id FROM payments'), isEmpty);
+  });
+
   test(
     'a stale update queues a version conflict instead of overwriting',
     () async {

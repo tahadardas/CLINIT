@@ -352,7 +352,7 @@ extension ClinicStoreFinance on ClinicStore {
     required String idempotencyKey,
     String shiftId = '',
   }) {
-    require('billing', 'create');
+    require('billing', 'collect');
     if (idempotencyKey.trim().isEmpty) throw ArgumentError('مفتاح منع التكرار مطلوب');
     if (!const ['cash', 'card', 'bank', 'insurance'].contains(method)) throw ArgumentError('طريقة الدفع غير صالحة');
     if (amountMinor <= 0) throw ArgumentError('مبلغ الدفع يجب أن يكون موجباً');

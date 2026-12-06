@@ -531,7 +531,7 @@ const resources = <String, String>{
   'settings': 'إعدادات العيادة',
 };
 
-const actions = <String>['view', 'create', 'edit', 'delete', 'sign', 'export'];
+const actions = <String>['view', 'create', 'edit', 'delete', 'sign', 'export', 'collect'];
 
 const roleLabels = <String, String>{
   'owner': 'الطبيب المالك',

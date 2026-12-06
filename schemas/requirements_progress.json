@@ -814,18 +814,22 @@
     },
     {
       "id": "REQ-FIN-004",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/domain/rules.dart",
+        "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
         "lib/screens/reports_page.dart",
         "lib/ui/routes.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart",
-        "test/billing_widget_test.dart"
+        "test/billing_widget_test.dart",
+        "test/store_finance_test.dart: collection permission matches UI and storage for each role",
+        "test/store_sync_test.dart: signed payment with billing create but no collect is rejected"
       ],
       "assigned_phase": "P1",
-      "notes": "Receptionist collects without profits:view; reports profit section gated by store.can."
+      "notes": "Collection now requires explicit billing:collect in UI, DAO and inbound sync. Receptionist can collect when owner grants this action; no implicit grant from billing:create. Profit visibility remains separately gated. Full cashier workflow acceptance remains open."
     },
     {
       "id": "REQ-FIN-005",

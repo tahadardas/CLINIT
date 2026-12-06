@@ -85,6 +85,31 @@ void main() {
     );
   });
 
+  test('collection permission matches UI and storage for each role', () async {
+    final invoice = makeInvoice();
+    final doctor = await store.createUser(name: 'طبيب قبض وهمي', role: 'doctor', password: TestEnv.password);
+    final receptionist = await store.createUser(name: 'استقبال قبض وهمي', role: 'receptionist', password: TestEnv.password);
+    final accountant = await store.createUser(name: 'محاسب قبض وهمي', role: 'accountant', password: TestEnv.password);
+    expect(store.can('billing', 'collect'), isTrue);
+    expect(store.can('billing', 'collect', userId: doctor.id), isTrue);
+    expect(store.can('billing', 'collect', userId: receptionist.id), isFalse);
+    expect(store.can('billing', 'collect', userId: accountant.id), isFalse);
+    store.logout();
+    await store.login(receptionist.id, TestEnv.password);
+    expect(() => store.collectPayment(
+      invoiceId: invoice.id, amountMinor: 100, method: 'cash', idempotencyKey: 'denied-reception',
+    ), throwsStateError);
+    store.logout();
+    await store.login(store.loginCandidates.firstWhere((u) => u.role == 'owner').id, TestEnv.password);
+    store.overridePermission(receptionist.id, 'billing', 'collect', true);
+    store.logout();
+    await store.login(receptionist.id, TestEnv.password);
+    expect(store.can('billing', 'collect'), isTrue);
+    expect(store.collectPayment(
+      invoiceId: invoice.id, amountMinor: 100, method: 'cash', idempotencyKey: 'granted-reception',
+    ).amountMinor, 100);
+  });
+
   test('partial then full payment settles the invoice', () {
     final invoice = makeInvoice();
     store.collectPayment(invoiceId: invoice.id, amountMinor: 20000, method: 'card', idempotencyKey: 'p1');
@@ -138,9 +163,10 @@ void main() {
     expect(() => store.voidPayment(payment.id, 'إلغاء بعد الرد'), throwsStateError);
   });
 
-  test('receptionist collects but cannot read profitability', () async {
+  test('owner-granted receptionist collects but cannot read profitability', () async {
     final invoice = makeInvoice();
     final reception = await store.createUser(name: 'موظف استقبال', role: 'receptionist', password: TestEnv.password);
+    store.overridePermission(reception.id, 'billing', 'collect', true);
     await store.login(reception.id, TestEnv.password);
     store.collectPayment(invoiceId: invoice.id, amountMinor: 1000, method: 'cash', idempotencyKey: 'rec-1');
     expect(store.can('billing', 'create'), true);
