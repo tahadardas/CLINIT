@@ -465,6 +465,33 @@ void main() {
     expect(peer.procedures(patient.id).single.priceMinor, 18000);
   });
 
+  test('signed payment update cannot rewrite amount but reasoned void replicates', () async {
+    final patient = primary.addPatient(name: 'مريض دفعة وهمي', sex: 'male');
+    final invoice = primary.createInvoice(patientId: patient.id,
+      lines: const [InvoiceLineInput(description: 'فحص', quantity: 1, unitMinor: 1000)]);
+    final payment = primary.collectPayment(invoiceId: invoice.id, amountMinor: 400,
+      method: 'cash', idempotencyKey: 'historical-payment');
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'invoice'));
+    await deliver(await outgoing(type: 'payment'));
+    primary.voidPayment(payment.id, 'إيصال مكرر');
+    final wire = (await outgoing(type: 'payment')).single;
+    final forged = await resigned(wire, {
+      'op_id': 'forged-payment-amount',
+      'payload': {...(wire['payload'] as Map<String, Object?>), 'amount_minor': 1},
+    });
+    final denied = await peer.receiveEnvelope(forged,
+      transportDeviceId: primary.identity.deviceId);
+    expect(denied.reason, 'payment_immutable');
+    expect(peer.database.query('SELECT amount_minor FROM payments WHERE id=?', [payment.id]).single['amount_minor'], 400);
+    final applied = await peer.receiveEnvelope(wire,
+      transportDeviceId: primary.identity.deviceId);
+    expect(applied.ok, isTrue);
+    expect(peer.database.query('SELECT status,amount_minor FROM payments WHERE id=?', [payment.id]).single,
+      containsPair('status', 'void'));
+    expect(peer.database.query('SELECT amount_minor FROM payments WHERE id=?', [payment.id]).single['amount_minor'], 400);
+  });
+
   test('patient sync denies clinical edits by a patient-only user', () async {
     final patient = primary.addPatient(
       name: 'مريض خصوصية وهمي', sex: 'male', allergies: 'حساسية أصلية',

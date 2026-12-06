@@ -716,6 +716,32 @@ extension ClinicStoreSync on ClinicStore {
         return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'invoice_void_state');
       }
     }
+    if (type == 'payment') {
+      if (action == 'insert' && payload['user_id'] != actorId) {
+        reject('هوية قابض الدفعة لا تطابق الفاعل');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_actor');
+      }
+      if (action != 'insert') {
+        const voidFields = {'id', 'voided_at', 'void_reason', 'status'};
+        if (action != 'update' || payload['status'] != 'void' ||
+            payload['voided_at'] is! String ||
+            (payload['void_reason']?.toString().trim().length ?? 0) < 3 ||
+            payload.keys.any((key) => !voidFields.contains(key))) {
+          reject('لا يجوز تغيير مبلغ أو إيصال دفعة محفوظة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_immutable');
+        }
+        final existing = database.query('SELECT voided_at FROM payments WHERE id=?', [entityId]);
+        final refunds = database.query('SELECT 1 FROM refunds WHERE payment_id=? LIMIT 1', [entityId]);
+        if (existing.isEmpty || existing.single['voided_at'] != null || refunds.isNotEmpty) {
+          reject('لا يمكن إلغاء دفعة مفقودة أو ملغاة أو ذات رد');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_void_state');
+        }
+      }
+    }
+    if (type == 'refund' && action != 'insert') {
+      reject('سجل الرد المالي لا يقبل التعديل بعد إنشائه');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'refund_immutable');
+    }
     if (type == 'dental_procedure' && action != 'insert') {
       const mutable = {'id', 'status', 'invoice_line_id', 'lab_order_id'};
       if (action != 'update' || payload.keys.any((key) => !mutable.contains(key))) {

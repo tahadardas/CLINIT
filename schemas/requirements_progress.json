@@ -814,14 +814,16 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
         "lib/screens/billing_page.dart"
       ],
       "test_evidence": [
         "test/store_finance_test.dart",
-        "test/billing_widget_test.dart"
+        "test/billing_widget_test.dart",
+        "test/store_sync_test.dart: signed payment update cannot rewrite amount but reasoned void replicates"
       ],
       "assigned_phase": "P1",
-      "notes": "Append-only payment receipts, idempotency keys preventing double-collection, reasoned void and refund ledger with audit chain.",
+      "notes": "Append-only receipt amounts, idempotency keys, reasoned void and refund ledger with audit chain. Inbound updates accept only reasoned void fields and cannot rewrite the original payment amount; refunds reject later mutation.",
       "commit": "e2d4961"
     },
     {
