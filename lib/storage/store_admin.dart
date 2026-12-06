@@ -478,7 +478,9 @@ extension ClinicStoreAdmin on ClinicStore {
   );
 
   String? get licensePublicKey {
-    if (_productionIssuerRequired && _embeddedIssuerKey.isEmpty) return null;
+    if (_productionIssuerRequired) {
+      return _embeddedIssuerKey.isEmpty ? null : _embeddedIssuerKey;
+    }
     final local = getSetting('license_public_key');
     if (local != null && local.isNotEmpty) return local;
     return _embeddedIssuerKey.isEmpty ? null : _embeddedIssuerKey;
@@ -508,6 +510,9 @@ extension ClinicStoreAdmin on ClinicStore {
     required String rolloverProofSignatureBase64,
   }) async {
     require('licensing', 'edit');
+    if (_productionIssuerRequired) {
+      throw StateError('تدوير مفتاح جهة الإصدار في الإنتاج يتطلب سلسلة تحقق من جذر البناء؛ لم يُفعّل بعد');
+    }
     if (base64Decode(newPublicKeyBase64).length != 32) throw ArgumentError('مفتاح إصدار جديد غير صالح');
     final currentKey = licensePublicKey;
     if (currentKey == null) {
