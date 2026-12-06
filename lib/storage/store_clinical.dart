@@ -396,6 +396,26 @@ extension ClinicStoreClinical on ClinicStore {
         : rows.first;
   }
 
+  /// All source histories remain visible after a merge, including late sync rows.
+  List<Map<String, Object?>> historyRecordsFor(String patientId) {
+    require('encounters', 'view');
+    return database.query(
+      'SELECT h.*, p.mrn AS source_mrn FROM patient_history h '
+      'JOIN patients p ON p.id=h.patient_id '
+      'WHERE h.patient_id=? OR p.merged_into=? '
+      'ORDER BY h.updated_at DESC, h.id',
+      [patientId, patientId],
+    );
+  }
+
+  List<Map<String, Object?>> mergedClinicalSummariesFor(String patientId) {
+    require('encounters', 'view');
+    return database.query(
+      'SELECT id,mrn,blood_type,allergies,history,notes FROM patients WHERE merged_into=? ORDER BY created_at',
+      [patientId],
+    );
+  }
+
   void saveHistory(String patientId, {String riskNote = '', String surgical = '', String family = '', String social = ''}) {
     require('encounters', 'edit');
     database.transaction(() {

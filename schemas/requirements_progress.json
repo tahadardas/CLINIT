@@ -442,11 +442,17 @@
     },
     {
       "id": "REQ-PAT-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/screens/patient_dossier_page.dart"
+      ],
+      "test_evidence": [
+        "test/free_tier_test.dart: merge preserves structured clinical rows and both unique histories",
+        "test/patients_widget_test.dart: التاريخ الموروث يظهر في ملف المريض الأساسي بعد الدمج"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Merged source histories and original clinical summaries remain readable in the primary PatientWorkspace through merged_into. Full export, offline merge replay, and late event integration gates remain open."
     },
     {
       "id": "REQ-PAT-008",

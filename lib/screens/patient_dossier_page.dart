@@ -449,6 +449,8 @@ class _HistoryTabState extends State<_HistoryTab> {
     final allergies = store.allergiesFor(widget.patient.id);
     final conditions = store.conditionsFor(widget.patient.id);
     final medications = store.medicationsFor(widget.patient.id);
+    final historyRecords = store.historyRecordsFor(widget.patient.id);
+    final mergedSummaries = store.mergedClinicalSummariesFor(widget.patient.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -601,6 +603,43 @@ class _HistoryTabState extends State<_HistoryTab> {
             ],
           ),
         ),
+        if (historyRecords.any((r) => r['patient_id'] != widget.patient.id)) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'سجلات التاريخ المرضي الموروثة',
+            subtitle: 'محفوظة بمصدرها الأصلي بعد دمج ملفات المرضى، للقراءة والتدقيق',
+            child: Column(
+              children: historyRecords.map((record) => ListTile(
+                title: Text('ملف المصدر: ${record['source_mrn']} · ${record['updated_at']}'),
+                subtitle: Text([
+                  if ('${record['risk_note']}'.isNotEmpty) 'المخاطر: ${record['risk_note']}',
+                  if ('${record['surgical_history']}'.isNotEmpty) 'العمليات: ${record['surgical_history']}',
+                  if ('${record['family_history']}'.isNotEmpty) 'العائلة: ${record['family_history']}',
+                  if ('${record['social_history']}'.isNotEmpty) 'الاجتماعي: ${record['social_history']}',
+                  'المسجّل: ${record['recorded_by']}',
+                ].join(' · ')),
+              )).toList(),
+            ),
+          ),
+        ],
+        if (mergedSummaries.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'معلومات الملفات المدمجة',
+            subtitle: 'البيانات الأصلية المحفوظة من الملفات المؤرشفة',
+            child: Column(
+              children: mergedSummaries.map((source) => ListTile(
+                title: Text('ملف المصدر: ${source['mrn']}'),
+                subtitle: Text([
+                  if ('${source['blood_type']}'.isNotEmpty) 'فصيلة الدم: ${source['blood_type']}',
+                  if ('${source['allergies']}'.isNotEmpty) 'الحساسية: ${source['allergies']}',
+                  if ('${source['history']}'.isNotEmpty) 'التاريخ: ${source['history']}',
+                  if ('${source['notes']}'.isNotEmpty) 'الملاحظات: ${source['notes']}',
+                ].join(' · ')),
+              )).toList(),
+            ),
+          ),
+        ],
       ],
     );
   }

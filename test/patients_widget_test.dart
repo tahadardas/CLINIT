@@ -181,6 +181,24 @@ void main() {
       await settle(tester);
       expect(find.text('كريم أحمد'), findsOneWidget);
     });
+
+    testWidgets('التاريخ الموروث يظهر في ملف المريض الأساسي بعد الدمج', (tester) async {
+      final primary = env.store.addPatient(name: 'أصل التاريخ الوهمي', sex: 'male');
+      final duplicate = env.store.addPatient(name: 'مصدر التاريخ الوهمي', sex: 'male');
+      env.store.saveHistory(primary.id, riskNote: 'تنبيه أصل وهمي');
+      env.store.saveHistory(duplicate.id, surgical: 'عملية مصدر وهمية');
+      env.store.mergePatients(primaryId: primary.id, duplicateId: duplicate.id);
+      await boot(tester);
+      await openPatients(tester);
+      await tester.tap(find.text('أصل التاريخ الوهمي'));
+      await settle(tester);
+      await tester.ensureVisible(find.text('التاريخ الطبي'));
+      await tester.tap(find.text('التاريخ الطبي'));
+      await settle(tester);
+      expect(find.text('سجلات التاريخ المرضي الموروثة'), findsOneWidget);
+      expect(find.text('معلومات الملفات المدمجة'), findsOneWidget);
+      expect(find.textContaining('عملية مصدر وهمية'), findsOneWidget);
+    });
   });
 
   group('نطاق الصلاحيات في ملف المريض', () {

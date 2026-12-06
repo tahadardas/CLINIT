@@ -111,8 +111,11 @@ void main() {
   });
 
   test('merge preserves structured clinical rows and both unique histories', () async {
-    final primary = store.addPatient(name: 'أصل وهمي', sex: 'male');
-    final duplicate = store.addPatient(name: 'نسخة وهمية', sex: 'male');
+    final primary = store.addPatient(name: 'أصل وهمي', sex: 'male', allergies: 'تنبيه أصلي');
+    final duplicate = store.addPatient(
+      name: 'نسخة وهمية', sex: 'male', allergies: 'تنبيه مصدر',
+      history: 'تاريخ مصدر مصطنع', notes: 'ملاحظة مصدر مصطنعة',
+    );
     store.addAllergy(duplicate.id, 'مادة تجريبية');
     store.database.execute(
       "INSERT INTO patient_history(id,patient_id,risk_note,recorded_by,updated_at) VALUES(?,?,?,?,?)",
@@ -127,6 +130,19 @@ void main() {
 
     expect(store.database.query('SELECT patient_id FROM patient_allergies').single['patient_id'], primary.id);
     expect(store.database.query('SELECT risk_note FROM patient_history').map((r) => r['risk_note']), containsAll(['سجل أول', 'سجل ثان']));
+    final visible = store.historyRecordsFor(primary.id);
+    expect(visible.map((r) => r['risk_note']), containsAll(['سجل أول', 'سجل ثان']));
+    expect(visible.map((r) => r['patient_id']), containsAll([primary.id, duplicate.id]));
+    final sourceSummary = store.mergedClinicalSummariesFor(primary.id).single;
+    expect(sourceSummary['allergies'], 'مادة تجريبية');
+    expect(sourceSummary['history'], 'تاريخ مصدر مصطنع');
+    expect(sourceSummary['notes'], 'ملاحظة مصدر مصطنعة');
+    store.database.execute(
+      'UPDATE patient_history SET surgical_history=? WHERE patient_id=?',
+      ['عملية وصلت بعد الدمج', duplicate.id],
+    );
+    expect(store.historyRecordsFor(primary.id).where((r) => r['patient_id'] == duplicate.id).single['surgical_history'],
+      'عملية وصلت بعد الدمج');
     expect(store.database.query('PRAGMA foreign_key_check'), isEmpty);
   });
 }
