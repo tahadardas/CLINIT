@@ -23,6 +23,7 @@ class AddAttachmentDialog extends StatefulWidget {
 
 class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
   PickedAttachment? _picked;
+  String? _category;
   String? _warning;
   String? _error;
   bool _busy = false;
@@ -64,6 +65,8 @@ class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
     final picked = _picked;
     if (picked == null) return;
     final store = AppScope.read(context).store;
+    final category = _category ??
+        (store.can('attachments_clinical', 'create') ? 'clinical' : 'administrative');
     setState(() {
       _busy = true;
       _error = null;
@@ -74,6 +77,7 @@ class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
         filename: picked.name,
         bytes: picked.bytes,
         mime: picked.kind.mime,
+        category: category,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -108,6 +112,11 @@ class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
   @override
   Widget build(BuildContext context) {
     final picked = _picked;
+    final store = AppScope.of(context).store;
+    final canClinical = store.can('attachments_clinical', 'create');
+    final canAdministrative = store.can('attachments_administrative', 'create');
+    final category = _category ?? (canClinical ? 'clinical' : 'administrative');
+    final dicomNeedsClinical = picked?.kind == AttachmentKind.dicom && category != 'clinical';
     final mobile = AttachmentImporter.isMobile;
     return AlertDialog(
       scrollable: true,
@@ -119,6 +128,20 @@ class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            DropdownButtonFormField<String>(
+              key: ValueKey(category),
+              initialValue: category,
+              decoration: const InputDecoration(labelText: 'تصنيف المرفق'),
+              items: [
+                if (canClinical) const DropdownMenuItem(value: 'clinical', child: Text('سريري / أشعة')),
+                if (canAdministrative) const DropdownMenuItem(value: 'administrative', child: Text('إداري')),
+              ],
+              onChanged: _busy ? null : (value) => setState(() => _category = value),
+            ),
+            if (dicomNeedsClinical)
+              const Text('ملف DICOM يتطلب التصنيف السريري وصلاحية طبية.',
+                style: TextStyle(color: Colors.red)),
+            const SizedBox(height: 8),
             if (mobile) ...[
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _pick(AttachmentSource.gallery),
@@ -172,7 +195,8 @@ class _AddAttachmentDialogState extends State<AddAttachmentDialog> {
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('إلغاء')),
         FilledButton.icon(
-          onPressed: _busy || picked == null ? null : _save,
+          onPressed: _busy || picked == null || dicomNeedsClinical ||
+              (!canClinical && !canAdministrative) ? null : _save,
           icon: const Icon(Icons.save_alt, size: 16),
           label: const Text('حفظ المرفق'),
         ),

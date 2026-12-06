@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import '../clinical/dicom_parser.dart';
 import 'attachment_add_dialog.dart';
 import 'billing_page.dart';
@@ -1029,6 +1030,28 @@ class _AttachmentsTab extends StatefulWidget {
 class _AttachmentsTabState extends State<_AttachmentsTab> {
   bool _busy = false;
 
+  Future<void> _exportAttachment(BuildContext context, String id,
+      String filename, String mime) async {
+    final store = AppScope.of(context).store;
+    setState(() => _busy = true);
+    try {
+      final bytes = await store.readAttachmentForExport(id);
+      final saved = await FilePicker.saveFile(
+        fileName: filename,
+        bytes: Uint8List.fromList(bytes),
+        mimeType: mime.isEmpty ? 'application/octet-stream' : mime,
+      );
+      if (saved != null) {
+        store.audit('attachment.export.saved', id);
+        if (context.mounted) showSnack(context, 'تم حفظ نسخة من المرفق');
+      }
+    } catch (e) {
+      if (context.mounted) showSnack(context, describeError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _openDicom(BuildContext context, String attachmentId, String filename) async {
     final store = AppScope.of(context).store;
     setState(() => _busy = true);
@@ -1108,7 +1131,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(child: Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium)),
-            if (store.can('patients', 'edit'))
+            if (store.can('attachments_clinical', 'create') ||
+                store.can('attachments_administrative', 'create'))
               FilledButton.icon(
                 onPressed: _busy ? null : () => _addAttachmentDialog(context),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -1127,7 +1151,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                   const SizedBox(height: 8),
                   Text('لا توجد ملفات أو صور أشعة مرفقة لهذا المريض', style: TextStyle(color: t.inkMuted)),
                   const SizedBox(height: 12),
-                  if (store.can('patients', 'edit'))
+                  if (store.can('attachments_clinical', 'create') ||
+                      store.can('attachments_administrative', 'create'))
                     OutlinedButton.icon(
                       onPressed: () => _addAttachmentDialog(context),
                       icon: const Icon(Icons.file_upload_outlined),
@@ -1144,6 +1169,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
             final mime = r['mime'] as String? ?? '';
             final size = r['size_bytes'] as int? ?? 0;
             final date = r['created_at'] as String? ?? '';
+            final resource = r['category'] == 'administrative'
+                ? 'attachments_administrative' : 'attachments_clinical';
             final isDicom = mime == 'application/dicom' || filename.toLowerCase().endsWith('.dcm');
             final isImage = mime.startsWith('image/') ||
                 filename.toLowerCase().endsWith('.png') ||
@@ -1184,9 +1211,41 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                 subtitle: Text(
                   '${(size / 1024).toStringAsFixed(1)} KB · ${mime.isEmpty ? 'ملف طبي' : mime} · ${date.length >= 10 ? date.substring(0, 10) : date}',
                 ),
-                trailing: Row(
+                trailing: isCompact(context)
+                    ? PopupMenuButton<String>(
+                        tooltip: 'إجراءات المرفق',
+                        onSelected: (action) {
+                          if (action == 'view') {
+                            if (isDicom) {
+                              _openDicom(context, id, filename);
+                            } else if (isImage) {
+                              _openImage(context, id, filename);
+                            }
+                          } else if (action == 'export') {
+                            _exportAttachment(context, id, filename, mime);
+                          } else if (action == 'delete') {
+                            _deleteAttachment(context, id, filename);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (isDicom || isImage)
+                            const PopupMenuItem(value: 'view', child: Text('عرض المرفق')),
+                          if (store.can(resource, 'export'))
+                            const PopupMenuItem(value: 'export', child: Text('تصدير المرفق')),
+                          if (store.can(resource, 'delete'))
+                            const PopupMenuItem(value: 'delete', child: Text('حذف المرفق')),
+                        ],
+                      )
+                    : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (store.can(resource, 'export'))
+                      IconButton(
+                        icon: const Icon(Icons.download_outlined),
+                        tooltip: 'تصدير المرفق',
+                        onPressed: _busy ? null : () =>
+                            _exportAttachment(context, id, filename, mime),
+                      ),
                     if (isDicom)
                       ElevatedButton.icon(
                         onPressed: _busy ? null : () => _openDicom(context, id, filename),
@@ -1203,7 +1262,7 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                           foregroundColor: Colors.white,
                         ),
                       ),
-                    if (store.can('patients', 'edit')) ...[
+                    if (store.can(resource, 'delete')) ...[
                       const SizedBox(width: 8),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),

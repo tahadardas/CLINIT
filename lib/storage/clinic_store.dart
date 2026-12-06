@@ -530,7 +530,17 @@ class ClinicStore extends ChangeNotifier {
     if (!const {'clinical', 'administrative'}.contains(category)) {
       throw ArgumentError('تصنيف مرفق غير صالح');
     }
-    require(_attachmentResource(category), 'create');
+    final normalizedMime = (mime ?? _mimeFor(filename)).toLowerCase();
+    if (category == 'administrative' &&
+        (normalizedMime == 'application/dicom' ||
+            filename.toLowerCase().endsWith('.dcm'))) {
+      throw StateError('ملفات DICOM سريرية ولا يمكن تصنيفها إدارياً');
+    }
+    final createResource = _attachmentResource(category);
+    if (!can(createResource, 'create')) {
+      audit('attachment.add.denied', patientId);
+      require(createResource, 'create');
+    }
     if (bytes.isEmpty) throw StateError('الملف فارغ');
     if (bytes.length > maxAttachmentBytes) {
       throw StateError('حجم المرفق يتجاوز 25MB');
@@ -613,8 +623,19 @@ class ClinicStore extends ChangeNotifier {
   }
 
   Future<List<int>> readAttachment(String id) async {
+    return readAttachmentBytes(id);
+  }
+
+  Future<List<int>> readAttachmentForExport(String id) async {
+    final rows = database.query('SELECT category FROM attachments WHERE id=?', [id]);
+    if (rows.isEmpty) throw StateError('المرفق غير موجود');
+    final resource = _attachmentResource(rows.single['category'] as String);
+    if (!can(resource, 'export')) {
+      audit('attachment.export.denied', id);
+      require(resource, 'export');
+    }
     final bytes = await readAttachmentBytes(id);
-    audit('attachment.read', id);
+    audit('attachment.export.read', id);
     return bytes;
   }
 
@@ -647,13 +668,18 @@ class ClinicStore extends ChangeNotifier {
     if (hexEncode(digest.bytes) != rows.first['sha256']) {
       throw StateError('بصمة المرفق غير مطابقة؛ الملف تالف');
     }
+    audit('attachment.read', id);
     return bytes;
   }
 
   void deleteAttachment(String id) {
     final rows = database.query('SELECT category FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) return;
-    require(_attachmentResource(rows.first['category'] as String), 'delete');
+    final resource = _attachmentResource(rows.first['category'] as String);
+    if (!can(resource, 'delete')) {
+      audit('attachment.delete.denied', id);
+      require(resource, 'delete');
+    }
     database.transaction(() {
       database.execute('DELETE FROM attachments WHERE id=?', [id]);
       audit('attachment.delete', id);

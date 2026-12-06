@@ -110,5 +110,42 @@ void main() {
 
     expect(env.store.attachmentsFor(patient.id).single['id'], attachment['id']);
     expect(await env.store.readAttachment(attachment['id'] as String), [65, 66]);
+    expect(await env.store.readAttachmentForExport(attachment['id'] as String), [65, 66]);
+    expect(env.store.database.query(
+      "SELECT event FROM audit_events WHERE event='attachment.export.read' AND target_id=?",
+      [attachment['id']],
+    ), hasLength(1));
+  });
+
+  test('clinical export is denied directly and audited for receptionist', () async {
+    final patient = env.store.addPatient(name: 'مريض أشعة وهمي', sex: 'male');
+    final attachment = await env.store.addAttachmentBytes(
+      patientId: patient.id, filename: 'scan.dcm',
+      bytes: [1, 2, 3], mime: 'application/dicom',
+    );
+    final receptionist = await env.store.createUser(
+      name: 'استقبال تجريبي', role: 'receptionist', password: TestEnv.password,
+    );
+    env.store.logout();
+    await env.store.login(receptionist.id, TestEnv.password);
+
+    await expectLater(env.store.readAttachmentForExport(attachment['id'] as String),
+        throwsStateError);
+    expect(() => env.store.deleteAttachment(attachment['id'] as String),
+        throwsStateError);
+    expect(env.store.database.query('SELECT id FROM attachments WHERE id=?',
+      [attachment['id']]), hasLength(1));
+    expect(env.store.database.query(
+      "SELECT event FROM audit_events WHERE event='attachment.export.denied' AND target_id=?",
+      [attachment['id']],
+    ), hasLength(1));
+  });
+
+  test('DICOM cannot be mislabeled administrative by direct storage call', () async {
+    final patient = env.store.addPatient(name: 'مريض تصنيف وهمي', sex: 'male');
+    await expectLater(env.store.addAttachmentBytes(
+      patientId: patient.id, filename: 'scan.dcm', bytes: [1, 2, 3],
+      category: 'administrative',
+    ), throwsStateError);
   });
 }

@@ -1,6 +1,6 @@
 {
   "baseline_version": "1.0.0",
-  "updated_at": "2026-11-15",
+  "updated_at": "2026-12-06",
   "requirements": [
     {
       "id": "REQ-PLAT-001",
@@ -888,19 +888,19 @@
     },
     {
       "id": "REQ-DOC-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/storage/clinic_store.dart", "lib/screens/patient_dossier_page.dart"],
+      "test_evidence": ["test/attachment_bytes_test.dart: clinical export denied and audited; administrative export permitted"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Hashes and read/export audit are present; separate thumbnails and clinical review remain pending."
     },
     {
       "id": "REQ-DOC-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/storage/clinic_store.dart", "lib/screens/attachment_add_dialog.dart", "lib/screens/patient_dossier_page.dart"],
+      "test_evidence": ["test/attachment_bytes_test.dart: clinical export denied for receptionist", "test/attachment_permissions_widget_test.dart: receptionist sees administrative classification only"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Storage enforces view/create/delete/export by category. Full file access and sync threat model still require review."
     },
     {
       "id": "REQ-DOC-004",
