@@ -313,10 +313,11 @@
       "test_evidence": [
         "test/store_sync_test.dart: clinical scope withholds encounters and redacts patient clinical fields",
         "test/store_sync_test.dart: patient sync denies clinical edits by a patient-only user",
+        "test/store_sync_test.dart: signed encounter and amendment require sign permission and actor identity",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Patient updates now send only changed fields; inbound clinical changes require both actor permission and device scope. Transport redacts clinical rows before delivery. A complete operation-by-operation inbound permission matrix remains open.",
+      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter signing and amendments require sign permission, matching actor identity and valid state. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {

@@ -532,6 +532,55 @@ void main() {
     expect(peer.patientById(patient.id)!.allergies, 'حساسية أصلية');
   });
 
+  test('signed encounter and amendment require sign permission and actor identity', () async {
+    final patient = primary.addPatient(name: 'مريض زيارة وهمي', sex: 'female');
+    final doctor = await primary.createUser(
+      name: 'طبيب توقيع', role: 'doctor', password: TestEnv.password,
+    );
+    final encounter = primary.addEncounter(patientId: patient.id,
+      complaint: 'عرض وهمي', notes: 'ملاحظة فحص وهمية');
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'user'));
+    await deliver(await outgoing(type: 'encounter'));
+    primary.overridePermission(doctor.id, 'encounters', 'sign', false);
+    await deliver(await outgoing(type: 'permission_policy'));
+    expect(peer.can('encounters', 'edit', userId: doctor.id), isTrue);
+    expect(peer.can('encounters', 'sign', userId: doctor.id), isFalse);
+
+    primary.signEncounter(encounter.id);
+    final signWire = (await outgoing(type: 'encounter')).single;
+    final forgedSign = await resigned(signWire, {
+      'op_id': 'forged-encounter-sign', 'actor_user_id': doctor.id,
+      'payload': {...(signWire['payload'] as Map<String, Object?>), 'signed_by': doctor.id},
+    });
+    final deniedSign = await peer.receiveEnvelope(forgedSign,
+      transportDeviceId: primary.identity.deviceId);
+    expect(deniedSign.reason, 'actor_forbidden');
+    expect((await peer.receiveEnvelope(signWire,
+      transportDeviceId: primary.identity.deviceId)).ok, isTrue);
+    final forgedEdit = await resigned(signWire, {
+      'op_id': 'forged-signed-encounter-edit', 'action': 'update',
+      'actor_user_id': doctor.id,
+      'payload': {'id': encounter.id, 'notes': 'تغيير بعد الاعتماد'},
+    });
+    final deniedEdit = await peer.receiveEnvelope(forgedEdit,
+      transportDeviceId: primary.identity.deviceId);
+    expect(deniedEdit.reason, 'encounter_immutable');
+
+    primary.amendEncounter(encounter.id, 'تصحيح موثق', 'ملاحظة مصححة');
+    final amendmentWire = (await outgoing(type: 'encounter_amendment')).single;
+    final forgedAmendment = await resigned(amendmentWire, {
+      'op_id': 'forged-encounter-amendment', 'actor_user_id': doctor.id,
+      'payload': {...(amendmentWire['payload'] as Map<String, Object?>), 'doctor_id': doctor.id},
+    });
+    final deniedAmendment = await peer.receiveEnvelope(forgedAmendment,
+      transportDeviceId: primary.identity.deviceId);
+    expect(deniedAmendment.reason, 'actor_forbidden');
+    expect(peer.database.query('SELECT id FROM encounter_amendments'), isEmpty);
+    expect((await peer.receiveEnvelope(amendmentWire,
+      transportDeviceId: primary.identity.deviceId)).ok, isTrue);
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     final sharedIds = <String>[];
     for (var index = 0; index < 24; index++) {

@@ -671,7 +671,9 @@ extension ClinicStoreSync on ClinicStore {
       'invoice' || 'refund' || 'cash_shift' || 'expense' || 'service' =>
         ('billing', action == 'insert' ? 'create' : 'edit'),
       'user' || 'device' => ('users', 'edit'),
-      'encounter' || 'encounter_amendment' || 'patient_allergy' ||
+      'encounter' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
+      'encounter_amendment' => ('encounters', 'sign'),
+      'patient_allergy' ||
       'patient_condition' || 'patient_medication' || 'patient_history' ||
       'form_response' =>
         ('encounters', action == 'insert' ? 'create' : 'edit'),
@@ -685,6 +687,54 @@ extension ClinicStoreSync on ClinicStore {
     if (permission == null || !can(permission.$1, permission.$2, userId: actorId)) {
       reject('المستخدم الذي أنشأ الحدث غير مخوّل لهذه العملية');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+    }
+    if (type == 'encounter') {
+      if (!const {'insert', 'update', 'sign'}.contains(action)) {
+        reject('نوع عملية الزيارة غير مدعوم');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_action');
+      }
+      if (action == 'insert' && (payload['doctor_id'] != actorId || payload['is_signed'] == 1)) {
+        reject('هوية منشئ الزيارة أو حالة الاعتماد غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_actor');
+      }
+      if (action == 'sign') {
+        const signFields = {'id', 'is_signed', 'signed_at', 'signed_by', 'version'};
+        final existing = database.query('SELECT is_signed,notes,diagnosis FROM encounters WHERE id=?', [entityId]);
+        if (payload.keys.any((key) => !signFields.contains(key)) ||
+            payload['is_signed'] != 1 || payload['signed_by'] != actorId ||
+            payload['signed_at'] is! String || existing.isEmpty ||
+            existing.single['is_signed'] == 1 ||
+            ((existing.single['notes'] as String).trim().isEmpty &&
+                (existing.single['diagnosis'] as String).trim().isEmpty)) {
+          reject('اعتماد زيارة غير صالح أو موقّع باسم مستخدم آخر');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_sign_state');
+        }
+      }
+      if (action == 'update') {
+        final existing = database.query('SELECT is_signed FROM encounters WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['is_signed'] == 1 ||
+            payload.keys.any((key) => !const {'id', 'complaint', 'notes', 'examination', 'diagnosis', 'plan', 'version'}.contains(key))) {
+          reject('لا يجوز تعديل زيارة معتمدة أو حقول محمية');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_immutable');
+        }
+      }
+    }
+    if (type == 'encounter_amendment' &&
+        (action != 'insert' || payload['doctor_id'] != actorId ||
+            (payload['reason']?.toString().trim().length ?? 0) < 5)) {
+      reject('تصحيح الزيارة يحتاج توقيع الطبيب وسبباً موثقاً');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_forbidden');
+    }
+    if (type == 'encounter_amendment') {
+      if (payload['encounter_id'] is! String || (payload['encounter_id'] as String).isEmpty) {
+        reject('معرّف الزيارة المصححة مفقود');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_state');
+      }
+      final parent = database.query('SELECT is_signed FROM encounters WHERE id=?', [payload['encounter_id']]);
+      if (parent.isEmpty || parent.single['is_signed'] != 1) {
+        reject('تصحيح زيارة غير معتمدة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_state');
+      }
     }
     if (type == 'prescription') {
       final validInsert = action == 'insert' && payload['status'] == 'draft' &&
