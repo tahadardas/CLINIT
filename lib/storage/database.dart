@@ -129,14 +129,33 @@ class ClinicDatabase {
     }
   }
 
+  int _transactionDepth = 0;
+
   void transaction(void Function() task) {
-    db.execute('BEGIN IMMEDIATE');
+    final savepoint = 'clinit_nested_$_transactionDepth';
+    if (_transactionDepth == 0) {
+      db.execute('BEGIN IMMEDIATE');
+    } else {
+      db.execute('SAVEPOINT $savepoint');
+    }
+    _transactionDepth++;
     try {
       task();
-      db.execute('COMMIT');
+      if (_transactionDepth == 1) {
+        db.execute('COMMIT');
+      } else {
+        db.execute('RELEASE SAVEPOINT $savepoint');
+      }
     } catch (_) {
-      db.execute('ROLLBACK');
+      if (_transactionDepth == 1) {
+        db.execute('ROLLBACK');
+      } else {
+        db.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        db.execute('RELEASE SAVEPOINT $savepoint');
+      }
       rethrow;
+    } finally {
+      _transactionDepth--;
     }
   }
 

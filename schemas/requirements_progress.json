@@ -618,14 +618,17 @@
       "implementation_files": [
         "lib/clinical/anatomical_odontogram.dart",
         "lib/screens/dental_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/store_clinical.dart",
+        "lib/storage/database.dart"
       ],
       "test_evidence": [
         "test/dental_widget_test.dart: أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة",
-        "test/dental_widget_test.dart: الخطة غير منفذة والإجراء المجهول لا يظهر حشوة"
+        "test/dental_widget_test.dart: الخطة غير منفذة والإجراء المجهول لا يظهر حشوة",
+        "test/tooth_dossier_and_billing_test.dart: invoice line failure rolls back completed treatment and invoice together",
+        "test/store_sync_test.dart: completed dental treatment replicates its invoice line link"
       ],
       "assigned_phase": "P5",
-      "notes": "Quick dental tool now records a plan without falsely recording a finding or billing it; treatment log labels planned/in-progress/completed and preserves unmapped names. Caries has a distinct glyph from a filling. Typed clinical codes, tooth-surface projector and specialist review remain open."
+      "notes": "Quick tool records a plan; tooth dossier records completed treatment separately from diagnosis and links the invoice line atomically, rolling back a mid-billing failure. Caries has a distinct glyph. Typed codes, tooth-surface projector, immutable correction history and specialist review remain open."
     },
     {
       "id": "REQ-DEN-007",

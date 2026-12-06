@@ -420,6 +420,21 @@ void main() {
     expect(peer.database.query('SELECT notes FROM prescriptions WHERE id=?', [wire['aggregate_id']]).single['notes'], '');
   });
 
+  test('completed dental treatment replicates its invoice line link', () async {
+    final patient = primary.addPatient(name: 'مريض فاتورة سن وهمي', sex: 'male');
+    final id = primary.recordDentalTreatment(
+      patientId: patient.id, tooth: 16, surface: 'whole',
+      procedureName: 'تاج', priceMinor: 18000, invoiceRequested: true,
+    );
+    final results = await deliver(await outgoing());
+    expect(results.every((r) => r.ok), isTrue);
+    final link = peer.database.query('SELECT invoice_line_id FROM dental_procedures WHERE id=?', [id]).single['invoice_line_id'];
+    expect(link, isNot(''));
+    final line = peer.database.query('SELECT invoice_id FROM invoice_lines WHERE id=?', [link]);
+    expect(line, hasLength(1));
+    expect(peer.invoices(patientId: patient.id).single.id, line.single['invoice_id']);
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     for (var index = 0; index < 24; index++) {
       primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');

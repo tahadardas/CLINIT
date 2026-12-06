@@ -1032,7 +1032,7 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
-  void addProcedure({
+  String addProcedure({
     required String patientId,
     required int tooth,
     required String surface,
@@ -1046,7 +1046,7 @@ extension ClinicStoreClinical on ClinicStore {
     int addonPriceMinor = 0,
     String labOrderId = '',
   }) {
-    addProcedures(
+    return addProcedures(
       patientId: patientId,
       teeth: [tooth],
       surface: surface,
@@ -1059,10 +1059,10 @@ extension ClinicStoreClinical on ClinicStore {
       addonName: addonName,
       addonPriceMinor: addonPriceMinor,
       labOrderId: labOrderId,
-    );
+    ).single;
   }
 
-  void addProcedures({
+  List<String> addProcedures({
     required String patientId,
     required List<int> teeth,
     required String surface,
@@ -1084,9 +1084,11 @@ extension ClinicStoreClinical on ClinicStore {
     if (procedureName.trim().isEmpty) throw ArgumentError('اسم الإجراء مطلوب');
     if (!const ['planned', 'in_progress', 'completed', 'cancelled'].contains(status)) throw ArgumentError('حالة غير صالحة');
     if (priceMinor < 0) throw ArgumentError('السعر لا يمكن أن يكون سالباً');
+    final createdIds = <String>[];
     database.transaction(() {
       for (final tooth in teeth) {
         final id = newId;
+        createdIds.add(id);
         database.execute(
           'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,encounter_id,attachment_id,created_at,addon_name,addon_price_minor,lab_order_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, encounterId, attachmentId, now, addonName, addonPriceMinor, labOrderId],
@@ -1102,6 +1104,7 @@ extension ClinicStoreClinical on ClinicStore {
       }
     });
     updated();
+    return createdIds;
   }
 
   void updateProcedureStatus(String id, String status) {
@@ -1150,18 +1153,64 @@ extension ClinicStoreClinical on ClinicStore {
     required String procedureName,
     required int priceMinor,
     String notes = '',
+    String procedureId = '',
   }) {
-    return createInvoice(
-      patientId: patientId,
-      lines: [
-        InvoiceLineInput(
-          description: 'معالجة سن $tooth — $procedureName',
-          quantity: 1,
-          unitMinor: priceMinor,
-        ),
-      ],
-      notes: notes.isNotEmpty ? notes : 'معالجة سن $tooth في عيادة الأسنان',
-    );
+    require('billing', 'create');
+    if (procedureId.isNotEmpty) {
+      final rows = database.query('SELECT patient_id,tooth,procedure_name,price_minor,invoice_line_id FROM dental_procedures WHERE id=?', [procedureId]);
+      if (rows.isEmpty) throw StateError('الإجراء السني غير موجود');
+      final p = rows.single;
+      if (p['patient_id'] != patientId || p['tooth'] != tooth ||
+          p['procedure_name'] != procedureName || p['price_minor'] != priceMinor) {
+        throw StateError('تفاصيل الفاتورة لا تطابق الإجراء السني المحفوظ');
+      }
+      if ((p['invoice_line_id'] as String).isNotEmpty) {
+        throw StateError('الإجراء السني مرتبط بفاتورة مسبقاً');
+      }
+    }
+    late Invoice invoice;
+    database.transaction(() {
+      invoice = createInvoice(
+        patientId: patientId,
+        lines: [InvoiceLineInput(description: 'معالجة سن $tooth — $procedureName', quantity: 1, unitMinor: priceMinor)],
+        notes: notes.isNotEmpty ? notes : 'معالجة سن $tooth في عيادة الأسنان',
+      );
+      if (procedureId.isNotEmpty) {
+        final line = database.query('SELECT id FROM invoice_lines WHERE invoice_id=?', [invoice.id]).single;
+        database.execute('UPDATE dental_procedures SET invoice_line_id=? WHERE id=?', [line['id'], procedureId]);
+        audit('dental.procedure.invoice_link', procedureId, details: 'invoice=${invoice.id} line=${line['id']}');
+        enqueueOperation(entity: 'dental_procedure', entityId: procedureId, action: 'update',
+          payload: {'id': procedureId, 'invoice_line_id': line['id']});
+      }
+    });
+    return invoice;
+  }
+
+  String recordDentalTreatment({
+    required String patientId,
+    required int tooth,
+    required String surface,
+    required String procedureName,
+    required int priceMinor,
+    required bool invoiceRequested,
+    String notes = '',
+    String addonName = '',
+    int addonPriceMinor = 0,
+  }) {
+    require('dental', 'edit');
+    if (invoiceRequested && priceMinor > 0) require('billing', 'create');
+    late String procedureId;
+    database.transaction(() {
+      procedureId = addProcedure(patientId: patientId, tooth: tooth, surface: surface,
+        procedureName: procedureName, status: 'completed', priceMinor: priceMinor,
+        notes: notes, addonName: addonName, addonPriceMinor: addonPriceMinor);
+      if (invoiceRequested && priceMinor > 0) {
+        billDentalProcedure(patientId: patientId, tooth: tooth,
+          procedureName: procedureName, priceMinor: priceMinor,
+          notes: notes, procedureId: procedureId);
+      }
+    });
+    return procedureId;
   }
 
   ({int planned, int completed, int plannedMinor, int completedMinor}) planSummary(String patientId) {

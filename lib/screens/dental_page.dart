@@ -461,6 +461,7 @@ class _DentalPageState extends State<DentalPage> {
         tooth: p.tooth,
         procedureName: p.procedureName,
         priceMinor: p.priceMinor,
+        procedureId: p.id,
       );
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1911,15 +1912,12 @@ class _ToothDialogState extends State<_ToothDialog> {
     });
 
     try {
-      store.addFinding(
-        patientId: widget.patientId,
-        tooth: widget.tooth,
-        surface: _surface,
-        condition: _activeTool.conditionCode,
-        notes: _notes.text.trim(),
-      );
-
-      store.addProcedure(
+      final billNote = [
+        if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
+        if (addonName.isNotEmpty && addonPriceMinor > 0)
+          'إضافة: $addonName (+${MoneyRules.format(addonPriceMinor, currency: store.currency)})',
+      ].join(' | ');
+      store.recordDentalTreatment(
         patientId: widget.patientId,
         tooth: widget.tooth,
         surface: _surface,
@@ -1927,26 +1925,9 @@ class _ToothDialogState extends State<_ToothDialog> {
         priceMinor: totalPriceMinor,
         addonName: addonName,
         addonPriceMinor: addonPriceMinor,
-        notes: _notes.text.trim(),
+        notes: billNote,
+        invoiceRequested: _syncBilling,
       );
-
-      if (_syncBilling && totalPriceMinor > 0 && store.can('billing', 'create')) {
-        try {
-          final billNote = [
-            if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
-            if (addonName.isNotEmpty && addonPriceMinor > 0)
-              'إضافة: $addonName (+${MoneyRules.format(addonPriceMinor, currency: store.currency)})',
-          ].join(' | ');
-
-          store.billDentalProcedure(
-            patientId: widget.patientId,
-            tooth: widget.tooth,
-            procedureName: _activeTool.label,
-            priceMinor: totalPriceMinor,
-            notes: billNote,
-          );
-        } catch (_) {}
-      }
 
       setState(() {
         _saving = false;
