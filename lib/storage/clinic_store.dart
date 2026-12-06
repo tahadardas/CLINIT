@@ -219,7 +219,7 @@ class ClinicStore extends ChangeNotifier {
     }
   }
 
-  bool get seesClinical => AccessRules.seesClinical(currentRole);
+  bool get seesClinical => can('encounters', 'view');
 
   // ------------------------------------------------------------------ audit
 

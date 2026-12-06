@@ -25,25 +25,17 @@ extension ClinicStoreClinical on ClinicStore {
         [normPattern, rawPattern, normPattern, rawPattern, rawPattern, rawPattern, rawPattern, rawPattern, limit, offset],
       );
     }
-    var list = rows.map(Patient.fromRow).toList();
-    if (!seesClinical) {
-      list = list.map((p) => Patient(
-            id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
-            sex: p.sex, birth: p.birth, phone: p.phone,
-            email: p.email, address: p.address, nationalId: p.nationalId, occupation: p.occupation,
-            emergencyName: p.emergencyName, emergencyPhone: p.emergencyPhone, bloodType: '',
-            allergies: '', history: '', notes: '', active: p.active,
-            createdAt: p.createdAt, updatedAt: p.updatedAt, version: p.version,
-          )).toList();
-    }
-    return list;
+    return rows.map((row) => _projectPatient(Patient.fromRow(row))).toList();
   }
 
   Patient? patientById(String id) {
     require('patients', 'view');
     final rows = database.query('SELECT * FROM patients WHERE id=?', [id]);
     if (rows.isEmpty) return null;
-    final p = Patient.fromRow(rows.first);
+    return _projectPatient(Patient.fromRow(rows.first));
+  }
+
+  Patient _projectPatient(Patient p) {
     if (seesClinical) return p;
     return Patient(
       id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
@@ -69,7 +61,7 @@ extension ClinicStoreClinical on ClinicStore {
       final samePhone = phone.isNotEmpty && p.phone.isNotEmpty && p.phone == phone;
       final sameBirth = birth.isNotEmpty && p.birth == birth;
       return (sameName && (sameBirth || samePhone)) || (samePhone && (sameName || sameLatin));
-    }).toList();
+    }).map(_projectPatient).toList();
   }
 
   static const int freeTierMaxPatients = 25;
@@ -138,21 +130,26 @@ extension ClinicStoreClinical on ClinicStore {
         ],
       );
       audit('patient.create', id, details: 'mrn=$mrn');
-      enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: patientPayload(id));
+      enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: _patientSyncPayload(id));
     });
     updated();
     return patientById(id)!;
   }
 
   Map<String, Object?> patientPayload(String id) {
-    final row = database.query('SELECT * FROM patients WHERE id=?', [id]).first;
-    final payload = Map<String, Object?>.from(row);
+    require('patients', 'view');
+    final payload = _patientSyncPayload(id);
     if (!seesClinical) {
-      for (final k in ['allergies', 'history', 'blood_type']) {
+      for (final k in ['allergies', 'history', 'blood_type', 'notes']) {
         payload[k] = '';
       }
     }
     return payload;
+  }
+
+  Map<String, Object?> _patientSyncPayload(String id) {
+    final row = database.query('SELECT * FROM patients WHERE id=?', [id]).first;
+    return Map<String, Object?>.from(row);
   }
 
   void updatePatient(String id, Map<String, Object?> fields) {
@@ -184,7 +181,7 @@ extension ClinicStoreClinical on ClinicStore {
         [...updates.values, now, id],
       );
       audit('patient.update', id, details: updates.keys.join(','));
-      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion, payload: patientPayload(id));
+      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion, payload: _patientSyncPayload(id));
     });
     updated();
   }

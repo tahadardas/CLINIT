@@ -1572,11 +1572,19 @@
     },
     {
       "id": "REQ-NFR-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/storage/clinic_store.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/patient_privacy_test.dart: nonclinical roles cannot read clinical fields via any patient query",
+        "test/patient_privacy_test.dart: explicit clinical denial overrides doctor role for duplicate lookup",
+        "test/attachment_bytes_test.dart: receptionist cannot open clinical attachment through patient access"
+      ],
       "assigned_phase": "P0-P6",
-      "notes": ""
+      "notes": "C06 patient reads now use one clinical projection and explicit encounter-view permission; attachment byte access remains enforced at storage. Broader audit/privacy gate and sync authorization remain open."
     },
     {
       "id": "REQ-NFR-008",

@@ -587,7 +587,7 @@ class AccessRules {
 
   /// Clinical fields are never replicated/exposed to roles without clinical access.
   static bool seesClinical(String role) =>
-      role == 'owner' || role == 'doctor' || role == 'manager';
+      role == 'owner' || role == 'doctor';
 
   static bool seesFinance(String role) =>
       role == 'owner' || role == 'doctor' || role == 'accountant' || role == 'manager';
