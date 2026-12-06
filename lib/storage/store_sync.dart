@@ -757,6 +757,16 @@ extension ClinicStoreSync on ClinicStore {
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'entity');
     }
     if (type == 'patient') {
+      const clinicalFields = {'blood_type', 'allergies', 'history'};
+      final local = database.query('SELECT blood_type,allergies,history FROM patients WHERE id=?', [entityId]);
+      final clinicalChanged = clinicalFields.any((field) => payload.containsKey(field) &&
+          (action == 'insert'
+              ? (payload[field]?.toString() ?? '').isNotEmpty
+              : local.isEmpty || payload[field] != local.single[field]));
+      if (clinicalChanged && (!originClinical || !can('encounters', action == 'insert' ? 'create' : 'edit', userId: actorId))) {
+        reject('تعديل البيانات السريرية يتطلب صلاحية المستخدم والجهاز');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'patient_clinical_forbidden');
+      }
       final merged = database.query('SELECT merged_into FROM patients WHERE id=?', [entityId]);
       if (merged.isNotEmpty && (merged.first['merged_into'] as String).isNotEmpty &&
           action != 'insert') {

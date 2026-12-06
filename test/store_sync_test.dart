@@ -465,6 +465,46 @@ void main() {
     expect(peer.procedures(patient.id).single.priceMinor, 18000);
   });
 
+  test('patient sync denies clinical edits by a patient-only user', () async {
+    final patient = primary.addPatient(
+      name: 'مريض خصوصية وهمي', sex: 'male', allergies: 'حساسية أصلية',
+    );
+    final receptionist = await primary.createUser(
+      name: 'استقبال خصوصية', role: 'receptionist', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'user'));
+    primary.updatePatient(patient.id, {'name': 'اسم معدّل'});
+    final wire = (await outgoing(type: 'patient')).single;
+    final forged = await resigned(wire, {
+      'op_id': 'forged-patient-clinical',
+      'actor_user_id': receptionist.id,
+      'payload': {...(wire['payload'] as Map<String, Object?>), 'allergies': 'تغيير غير مخوّل'},
+    });
+    final denied = await peer.receiveEnvelope(forged,
+      transportDeviceId: primary.identity.deviceId);
+    expect(denied.reason, 'patient_clinical_forbidden');
+    expect(peer.patientById(patient.id)!.allergies, 'حساسية أصلية');
+
+    await primary.login(receptionist.id, TestEnv.password);
+    primary.updatePatient(patient.id, {'phone': '0900000000'});
+    final receptionistWire = (await outgoing(type: 'patient')).last;
+    expect((receptionistWire['payload'] as Map<String, Object?>).containsKey('allergies'), isFalse);
+    final applied = await peer.receiveEnvelope(receptionistWire,
+      transportDeviceId: primary.identity.deviceId);
+    expect(applied.ok, isTrue);
+    expect(peer.patientById(patient.id)!.allergies, 'حساسية أصلية');
+
+    await primary.login('owner', TestEnv.password);
+    primary.updatePatient(patient.id, {'allergies': 'تعديل طبي'});
+    peer.database.execute('UPDATE devices SET clinical_access=0 WHERE id=?', [primary.identity.deviceId]);
+    final clinicalWire = (await outgoing(type: 'patient')).last;
+    final deviceDenied = await peer.receiveEnvelope(clinicalWire,
+      transportDeviceId: primary.identity.deviceId);
+    expect(deviceDenied.reason, 'patient_clinical_forbidden');
+    expect(peer.patientById(patient.id)!.allergies, 'حساسية أصلية');
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     for (var index = 0; index < 24; index++) {
       primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');

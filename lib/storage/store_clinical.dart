@@ -191,7 +191,9 @@ extension ClinicStoreClinical on ClinicStore {
         [...updates.values, now, id],
       );
       audit('patient.update', id, details: updates.keys.join(','));
-      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion, payload: _patientSyncPayload(id));
+      final row = database.query('SELECT version,updated_at FROM patients WHERE id=?', [id]).single;
+      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion,
+        payload: {'id': id, ...updates, 'version': row['version'], 'updated_at': row['updated_at']});
     });
     updated();
   }

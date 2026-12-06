@@ -304,17 +304,19 @@
     },
     {
       "id": "REQ-AUTH-009",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/storage/store_sync.dart",
+        "lib/storage/store_clinical.dart",
         "lib/services/sync_service.dart"
       ],
       "test_evidence": [
         "test/store_sync_test.dart: clinical scope withholds encounters and redacts patient clinical fields",
+        "test/store_sync_test.dart: patient sync denies clinical edits by a patient-only user",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Filtering happens before transport and before storage, not at render time.",
+      "notes": "Patient updates now send only changed fields; inbound clinical changes require both actor permission and device scope. Transport redacts clinical rows before delivery. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {
