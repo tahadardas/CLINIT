@@ -541,6 +541,38 @@ extension ClinicStoreAdmin on ClinicStore {
     return rows.isEmpty ? null : rows.first;
   }
 
+  Future<bool> verifyInstalledLicense() async {
+    _verifiedLicenseId = '';
+    _verifiedLicensePayload = '';
+    _verifiedLicenseSignature = '';
+    _verifiedLicenseIssuerKey = '';
+    final row = activeLicenseRow;
+    final key = licensePublicKey;
+    if (row == null || key == null) return false;
+    try {
+      final payload = row['payload'] as String;
+      final signature = row['signature'] as String;
+      final claims = LicenseClaims.fromJson(jsonDecode(payload) as Map<String, dynamic>);
+      if (claims.clinicId != clinicId || row['clinic_id'] != clinicId ||
+          payload != claims.canonicalPayload()) {
+        return false;
+      }
+      final valid = await DeviceIdentity.verify(
+        publicKeyBase64: key,
+        bytes: utf8.encode(payload),
+        signatureBase64: signature,
+      );
+      if (!valid) return false;
+      _verifiedLicenseId = row['id'] as String;
+      _verifiedLicensePayload = payload;
+      _verifiedLicenseSignature = signature;
+      _verifiedLicenseIssuerKey = key;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool get isCommercialLicensed => licenseEvaluation?.isValid ?? false;
 
   LicenseEvaluation? get licenseEvaluation {
@@ -563,9 +595,11 @@ extension ClinicStoreAdmin on ClinicStore {
       final activeDevices = database.query("SELECT COUNT(*) AS c FROM devices WHERE status='active'").first['c'] as int;
       final doctors = database.query("SELECT COUNT(*) AS c FROM users WHERE active=1 AND role IN ('owner','doctor')").first['c'] as int;
       final installed = (database.query('SELECT COALESCE(MAX(revision),0) AS r FROM license_certificates').first['r'] as int);
-      // Signature check is synchronous-safe here because Ed25519 verify is async;
-      // the stored flag is refreshed by importLicense/refreshLicenseVerification.
-      final signatureValid = row['signature_valid'] == null ? true : row['signature_valid'] == 1;
+      final signatureValid = row['signature_valid'] == 1 &&
+          _verifiedLicenseId == row['id'] &&
+          _verifiedLicensePayload == row['payload'] &&
+          _verifiedLicenseSignature == row['signature'] &&
+          _verifiedLicenseIssuerKey == pubKey;
       return LicenseRules.evaluate(
         claims: claims,
         signatureValid: signatureValid,
@@ -634,6 +668,7 @@ extension ClinicStoreAdmin on ClinicStore {
       );
       audit('license.install', claims.licenseId, details: 'revision=${claims.revision}');
     });
+    await verifyInstalledLicense();
     updated();
     return evaluation;
   }

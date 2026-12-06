@@ -1152,10 +1152,11 @@
         "lib/screens/licensing_page.dart"
       ],
       "test_evidence": [
-        "test/licensing_widget_test.dart"
+        "test/licensing_widget_test.dart",
+        "test/licensing_test.dart: Valid signed license activates permitted modules"
       ],
       "assigned_phase": "P0",
-      "notes": "Ed25519 signed license import with signature verification, clinic binding, revision anti-replay. UI shows claims and state."
+      "notes": "Ed25519 signed import with clinic and revision checks; boot re-verifies the installed certificate and evaluation is bound to the verified row content. UI shows claims and state."
     },
     {
       "id": "REQ-LIC-002",
@@ -1173,7 +1174,7 @@
     },
     {
       "id": "REQ-LIC-003",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/storage/store_admin.dart",
         "lib/screens/licensing_page.dart",
@@ -1183,10 +1184,12 @@
       "test_evidence": [
         "test/licensing_widget_test.dart",
         "test/licensing_production_test.dart: production refuses arbitrary first-install issuer key",
-        "test/licensing_test.dart: Cryptographically signed key rollover successfully migrates issuer key"
+        "test/licensing_production_test.dart: production ignores a locally stored issuer key and refuses local rollover",
+        "test/licensing_test.dart: Cryptographically signed key rollover successfully migrates issuer key",
+        "test/licensing_test.dart: Valid signed license activates permitted modules"
       ],
       "assigned_phase": "P0",
-      "notes": "Release mode requires an embedded Ed25519 issuer public key and refuses arbitrary first-install keys. Signed release workflow validates and passes the public key for Android/Windows. Private issuer key stays outside the client. A real signed release and device key-rotation gate remain open."
+      "notes": "Release mode pins the embedded issuer root and ignores local key replacement. Installed certificates are re-verified on boot and fail closed on row tampering. Signed release workflow validates the public key; a real signed release and production key-rotation chain remain open."
     },
     {
       "id": "REQ-LIC-004",

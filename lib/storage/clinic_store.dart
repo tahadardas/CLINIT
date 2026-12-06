@@ -55,6 +55,10 @@ class ClinicStore extends ChangeNotifier {
       int.tryParse(getSetting('coordinator_epoch') ?? '1') ?? 1;
 
   String _currentUserId = '';
+  String _verifiedLicenseId = '';
+  String _verifiedLicensePayload = '';
+  String _verifiedLicenseSignature = '';
+  String _verifiedLicenseIssuerKey = '';
   User? _currentUser;
   User? get currentUser => _currentUser;
   String get currentUserId => _currentUserId;
@@ -83,6 +87,7 @@ class ClinicStore extends ChangeNotifier {
             : 'جهاز العيادة');
     final identity = await DeviceIdentity.load(gateway, name: name);
     final store = ClinicStore(database: database, identity: identity);
+    await store.verifyInstalledLicense();
     if (store.configured) store.registerSelfDevice();
     return store;
   }
