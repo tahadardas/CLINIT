@@ -959,24 +959,26 @@ extension ClinicStoreClinical on ClinicStore {
     return database.query("SELECT * FROM dental_findings WHERE patient_id=? AND status!='deleted' ORDER BY created_at DESC", [patientId]).map(DentalFinding.fromRow).toList();
   }
 
-  void deleteFinding(String id) {
+  void deleteFinding(String id, {required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الكشف مطلوب');
     database.transaction(() {
       database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
-      audit('dental.finding.delete', id);
+      audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
       enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
     });
     updated();
   }
 
-  void clearToothFindings({required String patientId, required int tooth}) {
+  void clearToothFindings({required String patientId, required int tooth, required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الكشوف مطلوب');
     final rows = database.query("SELECT id FROM dental_findings WHERE patient_id=? AND tooth=? AND status!='deleted'", [patientId, tooth]);
     database.transaction(() {
       for (final r in rows) {
         final id = r['id'] as String;
         database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
-        audit('dental.finding.delete', id);
+        audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
         enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
       }
     });
@@ -1106,24 +1108,26 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
-  void deleteProcedure(String id) {
+  void deleteProcedure(String id, {required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الإجراء مطلوب');
     database.transaction(() {
       database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
-      audit('dental.procedure.delete', id);
+      audit('dental.procedure.delete', id, details: 'reason=${reason.trim()}');
       enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
     });
     updated();
   }
 
-  void clearToothProcedures({required String patientId, required int tooth}) {
+  void clearToothProcedures({required String patientId, required int tooth, required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الإجراءات مطلوب');
     final rows = database.query("SELECT id FROM dental_procedures WHERE patient_id=? AND tooth=? AND status!='cancelled'", [patientId, tooth]);
     database.transaction(() {
       for (final r in rows) {
         final id = r['id'] as String;
         database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
-        audit('dental.procedure.delete', id);
+        audit('dental.procedure.delete', id, details: 'reason=${reason.trim()}');
         enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
       }
     });

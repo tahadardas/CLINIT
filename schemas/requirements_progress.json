@@ -428,16 +428,20 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_clinical.dart",
+        "lib/screens/dental_page.dart",
+        "lib/clinical/anatomical_odontogram.dart",
         "lib/screens/encounters_page.dart",
         "lib/screens/patient_dossier_page.dart"
       ],
       "test_evidence": [
       "test/clinical_widget_test.dart: تصحيح ملاحظات وتشخيص الزيارة الموقعة مع حفظ القيم الأصلية والجديدة",
       "test/maintenance_integrity_test.dart: a signed encounter amendment preserves corrected notes and diagnosis",
-      "test/database_test.dart: migration adds old/new diagnosis columns without dropping clinical data"
+      "test/database_test.dart: migration adds old/new diagnosis columns without dropping clinical data",
+      "test/dental_widget_test.dart: إعادة تعيين العرض لا تغيّر كشفاً أو إجراءً محفوظاً",
+      "test/dental_widget_test.dart: تصحيح سجل سن محفوظ يتطلب سبباً ويبقي الأصل للتدقيق"
       ],
       "assigned_phase": "P3",
-      "notes": "Signed encounters cannot be directly mutated; corrections record dated and reasoned amendments preserving original notes and doctor ID.",
+      "notes": "Signed encounters retain reasoned amendments. Dental Reset now clears only transient UI state; individual finding/procedure cancellation requires a reason and keeps the original row plus audit event. Full append-only dental amendment model remains open.",
       "commit": "e2d4961"
     },
     {

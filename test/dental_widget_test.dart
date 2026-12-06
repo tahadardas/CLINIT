@@ -38,6 +38,50 @@ void main() {
   }
 
   group('مخطط الأسنان', () {
+    test('تصحيح سجل سن محفوظ يتطلب سبباً ويبقي الأصل للتدقيق', () {
+      final patient = env.store.addPatient(name: 'مريض تصحيح وهمي', sex: 'male');
+      env.store.addFinding(patientId: patient.id, tooth: 26, surface: 'O', condition: 'caries');
+      final finding = env.store.findings(patient.id).single;
+      expect(() => env.store.deleteFinding(finding.id, reason: ''), throwsArgumentError);
+      env.store.deleteFinding(finding.id, reason: 'إدخال على سن غير صحيح');
+      final row = env.store.database.query('SELECT * FROM dental_findings WHERE id=?', [finding.id]).single;
+      expect(row['status'], 'deleted');
+      expect(row['condition'], 'caries');
+      expect(env.store.database.query(
+        "SELECT details FROM audit_events WHERE event='dental.finding.delete' AND target_id=?",
+        [finding.id],
+      ).single['details'], contains('إدخال على سن غير صحيح'));
+    });
+
+    testWidgets('إعادة تعيين العرض لا تغيّر كشفاً أو إجراءً محفوظاً', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض إعادة تعيين وهمي', sex: 'male');
+      env.store.addFinding(patientId: patient.id, tooth: 16, surface: 'M', condition: 'caries');
+      env.store.addProcedure(
+        patientId: patient.id, tooth: 16, surface: 'M',
+        procedureName: 'حشوة مخططة', priceMinor: 5000,
+      );
+      final findingId = env.store.findings(patient.id).single.id;
+      final procedureId = env.store.procedures(patient.id).single.id;
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      final reset = find.text('إعادة تعيين العرض');
+      await tester.scrollUntilVisible(
+        reset, 400, scrollable: find.descendant(of: find.byType(DentalPage), matching: find.byType(Scrollable)).first,
+      );
+      await tester.tap(reset.first);
+      await settle(tester);
+      await tester.tap(find.text('إعادة تعيين العرض').last);
+      await settle(tester);
+      expect(env.store.database.query('SELECT status FROM dental_findings WHERE id=?', [findingId]).single['status'],
+        isNot('deleted'));
+      expect(env.store.database.query('SELECT status FROM dental_procedures WHERE id=?', [procedureId]).single['status'],
+        'planned');
+    });
+
     testWidgets('اختيار مريض يعرض المخطط السني وخطة العلاج', (tester) async {
       final patient = env.store.addPatient(name: 'مريض الأسنان', sex: 'male', phone: '0977777777');
       env.store.addFinding(patientId: patient.id, tooth: 11, surface: 'M', condition: 'caries');

@@ -1077,7 +1077,7 @@ class DentalTreatmentLogCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: () => _confirmReset(context),
                 icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('ابدأ من جديد'),
+                label: const Text('إعادة تعيين العرض'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: t.ink,
                   side: BorderSide(color: t.border),
@@ -1183,13 +1183,13 @@ class DentalTreatmentLogCard extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إعادة تعيين المخطط'),
-        content: const Text('هل أنت متأكد من مسح جميع المعالجات والبدء من جديد؟'),
+        content: const Text('سيُمسح التحديد المؤقت فقط. السجلات الطبية المحفوظة لن تتغير.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('مسح وبدء من جديد'),
+            child: const Text('إعادة تعيين العرض'),
           ),
         ],
       ),

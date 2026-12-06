@@ -216,7 +216,7 @@ class _DentalPageState extends State<DentalPage> {
               setState(() => _selectedTooth = tooth);
             },
             onToothAction: (tooth, tool) => _handleToothAction(store, tooth, tool),
-            onReset: () => _resetTreatments(store),
+            onReset: _resetTreatments,
             canEdit: store.can('dental', 'edit'),
           ),
         ),
@@ -380,16 +380,19 @@ class _DentalPageState extends State<DentalPage> {
                               if (store.can('dental', 'edit') && p.status != 'completed' && p.status != 'cancelled')
                                 PopupMenuButton<String>(
                                   icon: const Icon(Icons.more_vert, size: 18),
-                                  onSelected: (action) {
+                                  onSelected: (action) async {
                                     try {
                                       if (action == 'delete') {
-                                        store.deleteProcedure(p.id);
-                                        showSnack(ctx, 'تم حذف الإجراء بنجاح');
+                                        final reason = await askReason(ctx, title: 'تصحيح إجراء محفوظ', label: 'سبب الإلغاء', confirmLabel: 'إلغاء الإجراء');
+                                        if (reason == null || !ctx.mounted || !mounted) return;
+                                        store.deleteProcedure(p.id, reason: reason);
+                                        showSnack(ctx, 'تم توثيق إلغاء الإجراء وسببه');
                                       } else {
                                         store.updateProcedureStatus(p.id, action);
                                       }
                                       setState(() {});
                                     } catch (e) {
+                                      if (!ctx.mounted) return;
                                       showSnack(ctx, describeError(e), error: true);
                                     }
                                   },
@@ -417,7 +420,7 @@ class _DentalPageState extends State<DentalPage> {
         // 4. Treatment History Log Card
         DentalTreatmentLogCard(
           records: treatmentRecords,
-          onReset: () => _resetTreatments(store),
+          onReset: _resetTreatments,
           onRecordTap: (rec) {
             setState(() => _selectedTooth = rec.tooth);
             _toothDialog(context, store, rec.tooth);
@@ -570,25 +573,12 @@ class _DentalPageState extends State<DentalPage> {
 
     final now = DateTime.now().toIso8601String().substring(0, 10);
     if (tool == DentalChartTool.erase) {
-      try {
-        store.clearToothFindings(patientId: _patient!.id, tooth: tooth);
-        store.clearToothProcedures(patientId: _patient!.id, tooth: tooth);
+      setState(() {
         _sessionTreatments.remove(tooth);
-        _sessionRecords.insert(
-          0,
-          DentalTreatmentRecord(
-            id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
-            date: now,
-            tool: tool,
-            tooth: tooth,
-            isRemoval: true,
-          ),
-        );
-        setState(() {});
-        showSnack(context, 'تمت إزالة المعالجات من السن $tooth والتراجع عنها');
-      } catch (e) {
-        showSnack(context, describeError(e), error: true);
-      }
+        _sessionRecords.removeWhere((record) => record.tooth == tooth);
+        _selectedTooth = null;
+      });
+      showSnack(context, 'تم مسح التحديد المؤقت للسن $tooth؛ السجلات المحفوظة لم تتغير');
       return;
     }
 
@@ -653,20 +643,13 @@ class _DentalPageState extends State<DentalPage> {
     }
   }
 
-  void _resetTreatments(ClinicStore store) {
-    if (_patient != null) {
-      for (final tooth in DentalRules.permanent) {
-        try {
-          store.clearToothFindings(patientId: _patient!.id, tooth: tooth);
-        } catch (_) {}
-      }
-    }
+  void _resetTreatments() {
     setState(() {
       _sessionTreatments.clear();
       _sessionRecords.clear();
       _selectedTooth = null;
     });
-    showSnack(context, 'تمت إعادة تعيين المخطط السني بنجاح');
+    showSnack(context, 'تمت إعادة تعيين التحديد المؤقت؛ السجلات الطبية محفوظة');
   }
 }
 
@@ -1330,9 +1313,9 @@ class _ToothDialogState extends State<_ToothDialog> {
               Text('سجل المعالجات والكشوف الحالية (${findings.length + procedures.length}):', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               if ((findings.isNotEmpty || procedures.isNotEmpty) && store.can('dental', 'edit'))
                 TextButton.icon(
-                  onPressed: () => _clearAllToothRecords(store),
+                  onPressed: _clearAllToothRecords,
                   icon: const Icon(Icons.restart_alt, size: 14, color: Colors.red),
-                  label: const Text('إعادة السن لسليم (مسح شامل)', style: TextStyle(color: Colors.red, fontSize: 11)),
+                  label: const Text('إعادة تعيين الإدخال', style: TextStyle(color: Colors.red, fontSize: 11)),
                 ),
             ],
           ),
@@ -2099,35 +2082,37 @@ class _ToothDialogState extends State<_ToothDialog> {
     }
   }
 
-  void _deleteFinding(ClinicStore store, String id) {
+  Future<void> _deleteFinding(ClinicStore store, String id) async {
+    final reason = await askReason(context, title: 'تصحيح كشف محفوظ', label: 'سبب التصحيح', confirmLabel: 'تصحيح الكشف');
+    if (reason == null || !mounted) return;
     try {
-      store.deleteFinding(id);
+      store.deleteFinding(id, reason: reason);
       setState(() {});
-      showSnack(context, 'تم حذف الكشف والتراجع بنجاح');
+      showSnack(context, 'تم توثيق تصحيح الكشف وسببه');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
     }
   }
 
-  void _deleteProcedure(ClinicStore store, String id) {
+  Future<void> _deleteProcedure(ClinicStore store, String id) async {
+    final reason = await askReason(context, title: 'تصحيح إجراء محفوظ', label: 'سبب الإلغاء', confirmLabel: 'إلغاء الإجراء');
+    if (reason == null || !mounted) return;
     try {
-      store.deleteProcedure(id);
+      store.deleteProcedure(id, reason: reason);
       setState(() {});
-      showSnack(context, 'تم حذف الإجراء والتراجع بنجاح');
+      showSnack(context, 'تم توثيق إلغاء الإجراء وسببه');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
     }
   }
 
-  void _clearAllToothRecords(ClinicStore store) {
-    try {
-      store.clearToothFindings(patientId: widget.patientId, tooth: widget.tooth);
-      store.clearToothProcedures(patientId: widget.patientId, tooth: widget.tooth);
-      setState(() {});
-      showSnack(context, 'تمت استعادة السن ${widget.tooth} للحالة السليمة ومسح كافة المعالجات السابقة');
-    } catch (e) {
-      showSnack(context, describeError(e), error: true);
-    }
+  void _clearAllToothRecords() {
+    setState(() {
+      _surface = 'whole';
+      _notes.clear();
+      _error = null;
+    });
+    showSnack(context, 'تمت إعادة تعيين حقول الإدخال؛ سجلات السن ${widget.tooth} محفوظة');
   }
 }
 

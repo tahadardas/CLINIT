@@ -127,7 +127,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('سجل المعالجات'), findsOneWidget);
-      expect(find.text('ابدأ من جديد'), findsOneWidget);
+      expect(find.text('إعادة تعيين العرض'), findsOneWidget);
       expect(find.text('حشوة'), findsOneWidget);
       expect(find.text('معالجة لبية'), findsOneWidget);
       expect(find.text('أُزيل · فينير'), findsOneWidget);
@@ -136,11 +136,11 @@ void main() {
       expect(find.text('21'), findsOneWidget);
 
       // Tap 'ابدأ من جديد' and confirm
-      await tester.tap(find.text('ابدأ من جديد'));
+      await tester.tap(find.text('إعادة تعيين العرض'));
       await tester.pumpAndSettle();
 
       expect(find.text('إعادة تعيين المخطط'), findsOneWidget);
-      await tester.tap(find.text('مسح وبدء من جديد'));
+      await tester.tap(find.text('إعادة تعيين العرض').last);
       await tester.pumpAndSettle();
 
       expect(resetTriggered, isTrue);
