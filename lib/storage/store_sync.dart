@@ -673,10 +673,11 @@ extension ClinicStoreSync on ClinicStore {
       'user' || 'device' => ('users', 'edit'),
       'encounter' || 'encounter_amendment' || 'patient_allergy' ||
       'patient_condition' || 'patient_medication' || 'patient_history' ||
-      'form_response' || 'prescription' =>
+      'form_response' =>
         ('encounters', action == 'insert' ? 'create' : 'edit'),
+      'prescription' => ('prescriptions', action == 'insert' ? 'create' : 'sign'),
       'dental_finding' || 'dental_procedure' || 'dental_lab_order' ||
-      'procedure_consumable' => ('dental', action == 'insert' ? 'create' : 'edit'),
+      'procedure_consumable' => ('dental', 'edit'),
       'orthopedic_bone' || 'orthopedic_procedure' || 'orthopedic_consumable' =>
         ('orthopedics', action == 'insert' ? 'create' : 'edit'),
       _ => null,
@@ -684,6 +685,24 @@ extension ClinicStoreSync on ClinicStore {
     if (permission == null || !can(permission.$1, permission.$2, userId: actorId)) {
       reject('المستخدم الذي أنشأ الحدث غير مخوّل لهذه العملية');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+    }
+    if (type == 'prescription') {
+      final validInsert = action == 'insert' && payload['status'] == 'draft' &&
+          !payload.containsKey('signed_at');
+      final validSign = action == 'sign' && payload['status'] == 'signed' &&
+          payload['signed_at'] is String &&
+          payload.keys.every((key) => const {'id', 'status', 'signed_at'}.contains(key));
+      if (!validInsert && !validSign) {
+        reject('عملية وصفة أو حقول توقيع غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'prescription_action');
+      }
+      if (validSign) {
+        final existing = database.query('SELECT status FROM prescriptions WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] != 'draft') {
+          reject('لا يمكن توقيع وصفة غير موجودة أو غير مسودة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'prescription_state');
+        }
+      }
     }
     final table = _syncTables[type];
     if (table == null) {

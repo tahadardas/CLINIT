@@ -351,6 +351,75 @@ void main() {
     expect(peer.database.query('SELECT id FROM payments'), isEmpty);
   });
 
+  test('prescription sync obeys prescription permission despite encounter grant', () async {
+    final patient = primary.addPatient(name: 'مريض وصفة اختبار وهمي', sex: 'male');
+    final doctor = await primary.createUser(
+      name: 'طبيب وصفة', role: 'doctor', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'user'));
+    primary.overridePermission(doctor.id, 'prescriptions', 'create', false);
+    await deliver(await outgoing(type: 'permission_policy'));
+    expect(peer.can('encounters', 'create', userId: doctor.id), isTrue);
+    expect(peer.can('prescriptions', 'create', userId: doctor.id), isFalse);
+    primary.addPrescription(patientId: patient.id, items: const [
+      {'medication': 'دواء اختباري'},
+    ]);
+    final wire = (await outgoing(type: 'prescription')).single;
+    final forged = await resigned(wire, {'actor_user_id': doctor.id});
+    final result = await peer.receiveEnvelope(
+      forged, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'actor_forbidden');
+    expect(peer.database.query('SELECT id FROM prescriptions'), isEmpty);
+  });
+
+  test('dental finding sync requires the same edit grant as local creation', () async {
+    final patient = primary.addPatient(name: 'مريض سن وهمي', sex: 'male');
+    final doctor = await primary.createUser(
+      name: 'طبيب سن', role: 'doctor', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'patient'));
+    await deliver(await outgoing(type: 'user'));
+    primary.overridePermission(doctor.id, 'dental', 'edit', false);
+    await deliver(await outgoing(type: 'permission_policy'));
+    expect(peer.can('dental', 'create', userId: doctor.id), isTrue);
+    expect(peer.can('dental', 'edit', userId: doctor.id), isFalse);
+    primary.addFinding(
+      patientId: patient.id, tooth: 11, surface: 'M', condition: 'caries',
+    );
+    final wire = (await outgoing(type: 'dental_finding')).single;
+    final forged = await resigned(wire, {'actor_user_id': doctor.id});
+    final result = await peer.receiveEnvelope(
+      forged, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'actor_forbidden');
+    expect(peer.database.query('SELECT id FROM dental_findings'), isEmpty);
+  });
+
+  test('signed prescription action cannot rewrite clinical text', () async {
+    final patient = primary.addPatient(name: 'مريض توقيع وهمي', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+    primary.addPrescription(patientId: patient.id, items: const [
+      {'medication': 'دواء اختباري'},
+    ]);
+    final wire = (await outgoing(type: 'prescription')).single;
+    await deliver([wire]);
+    final altered = await resigned(wire, {
+      'op_id': 'forged-prescription-sign',
+      'action': 'sign',
+      'payload': {'id': wire['aggregate_id'], 'status': 'signed', 'signed_at': primary.now, 'notes': 'نص مزور'},
+    });
+    final result = await peer.receiveEnvelope(
+      altered, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(result.outcome, SyncOutcome.rejected);
+    expect(result.reason, 'prescription_action');
+    expect(peer.database.query('SELECT notes FROM prescriptions WHERE id=?', [wire['aggregate_id']]).single['notes'], '');
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     for (var index = 0; index < 24; index++) {
       primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');
