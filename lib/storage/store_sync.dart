@@ -616,6 +616,54 @@ extension ClinicStoreSync on ClinicStore {
       reject('إصدار سياسة الصلاحيات غير مطابق');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_version');
     }
+    if (type == 'patient_merge') {
+      final primaryId = payload['primary_id'] as String? ?? '';
+      final duplicateId = payload['duplicate_id'] as String? ?? '';
+      if (!can('patients', 'edit', userId: actorId) ||
+          !can('encounters', 'edit', userId: actorId)) {
+        reject('الفاعل غير مخوّل بدمج الملفات الطبية');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+      }
+      if (primaryId.isEmpty || duplicateId.isEmpty || primaryId == duplicateId ||
+          entityId != duplicateId) {
+        reject('معرّفات دمج المرضى غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merge_ids');
+      }
+      final primaryRows = database.query('SELECT * FROM patients WHERE id=?', [primaryId]);
+      final duplicateRows = database.query('SELECT * FROM patients WHERE id=?', [duplicateId]);
+      if (primaryRows.isEmpty || duplicateRows.isEmpty) {
+        reject('ملفات الدمج لم تصل بعد');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merge_missing');
+      }
+      final primary = primaryRows.single;
+      final duplicate = duplicateRows.single;
+      if (duplicate['merged_into'] == primaryId) {
+        return _recordAdminApply(wire, opId, () {}, 'merge already applied', result: 'duplicate');
+      }
+      if (duplicate['merged_into'] != '' || primary['merged_into'] != '' ||
+          duplicate['version'] != payload['duplicate_version'] ||
+          primary['version'] != payload['primary_version']) {
+        reject('تعارض إصدار أو وجهة دمج المرضى');
+        return SyncApplyResult(SyncOutcome.conflict, opId, reason: 'merge_conflict');
+      }
+      return _recordAdminApply(wire, opId, () {
+        _movePatientRelations(database, primaryId, duplicateId);
+        for (final field in const ['allergies', 'history']) {
+          if (primary[field] == '' && duplicate[field] != '') {
+            database.execute('UPDATE patients SET $field=? WHERE id=?',
+              [duplicate[field], primaryId]);
+          }
+        }
+        database.execute(
+          'UPDATE patients SET active=0,merged_into=?,updated_at=?,version=version+1 WHERE id=?',
+          [primaryId, now, duplicateId],
+        );
+        if (database.query('PRAGMA foreign_key_check').isNotEmpty) {
+          throw StateError('فشل سلامة العلاقات أثناء مزامنة الدمج');
+        }
+        audit('patient.merge.sync', primaryId, details: 'merged_duplicate=$duplicateId');
+      }, 'patient merge $duplicateId into $primaryId');
+    }
     final permission = switch (type) {
       'patient' => ('patients', action == 'insert' ? 'create' : 'edit'),
       'appointment' || 'waiting_queue' => ('appointments', action == 'insert' ? 'create' : 'edit'),
@@ -644,6 +692,20 @@ extension ClinicStoreSync on ClinicStore {
     if (entityId.isEmpty) {
       reject('معرّف الكيان مفقود');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'entity');
+    }
+    if (type == 'patient') {
+      final merged = database.query('SELECT merged_into FROM patients WHERE id=?', [entityId]);
+      if (merged.isNotEmpty && (merged.first['merged_into'] as String).isNotEmpty &&
+          action != 'insert') {
+        reject('الملف المدمج مؤرشف؛ لا تُقبل تحديثات قديمة تعيد تنشيطه');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merged_patient');
+      }
+    } else if (type != 'patient_history' && payload['patient_id'] is String) {
+      final pid = payload['patient_id'] as String;
+      final merged = database.query('SELECT merged_into FROM patients WHERE id=?', [pid]);
+      if (merged.isNotEmpty && (merged.first['merged_into'] as String).isNotEmpty) {
+        payload['patient_id'] = merged.first['merged_into'];
+      }
     }
 
     // Protect user credentials and owner account from remote manipulation

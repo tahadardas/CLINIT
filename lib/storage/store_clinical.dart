@@ -208,37 +208,8 @@ extension ClinicStoreClinical on ClinicStore {
     final duplicate = patientById(duplicateId);
     if (primary == null || duplicate == null) throw StateError('أحد المريضين غير موجود');
     if (!primary.active || !duplicate.active) throw StateError('لا يمكن دمج ملف مؤرشف');
-    if (getSetting('sync_enabled') == '1' && database.query(
-      "SELECT 1 FROM devices WHERE id<>? AND status='active' LIMIT 1",
-      [identity.deviceId],
-    ).isNotEmpty) {
-      throw StateError('دمج المرضى يتطلب مزامنة علاقات الملف بين الأجهزة؛ العملية موقوفة حالياً لتجنب اختلاف البيانات');
-    }
-
     database.transaction(() {
-      // Inspect the actual installed schema so future patient-owned tables cannot
-      // be silently left behind when the duplicate is archived.
-      final tables = database.query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-      );
-      for (final tableRow in tables) {
-        final table = tableRow['name'] as String;
-        if (!RegExp(r'^[A-Za-z_][A-Za-z_0-9]*$').hasMatch(table)) {
-          throw StateError('اسم جدول غير صالح أثناء الدمج');
-        }
-        if (table == 'patients') continue;
-        final columns = database.query('PRAGMA table_info("$table")');
-        if (!columns.any((column) => column['name'] == 'patient_id')) continue;
-        if (table == 'patient_history' && database.query(
-          'SELECT 1 FROM patient_history WHERE patient_id=?', [primaryId],
-        ).isNotEmpty) {
-          // Both unique history rows remain linked to their original patient IDs.
-          // The archived duplicate is retained for clinical review.
-          continue;
-        }
-        database.execute('UPDATE "$table" SET patient_id=? WHERE patient_id=?',
-          [primaryId, duplicateId]);
-      }
+      _movePatientRelations(database, primaryId, duplicateId);
 
       if (primary.allergies.isEmpty && duplicate.allergies.isNotEmpty) {
         database.execute('UPDATE patients SET allergies=? WHERE id=?', [duplicate.allergies, primaryId]);
@@ -257,8 +228,10 @@ extension ClinicStoreClinical on ClinicStore {
       );
 
       audit('patient.merge', primaryId, details: 'merged_duplicate=$duplicateId mrn=${duplicate.mrn}');
-      enqueueOperation(entity: 'patient', entityId: primaryId, action: 'update', baseVersion: primary.version, payload: patientPayload(primaryId));
-      enqueueOperation(entity: 'patient', entityId: duplicateId, action: 'update', baseVersion: duplicate.version, payload: patientPayload(duplicateId));
+      enqueueOperation(entity: 'patient_merge', entityId: duplicateId,
+        action: 'merge', baseVersion: duplicate.version,
+        payload: {'primary_id': primaryId, 'duplicate_id': duplicateId,
+          'primary_version': primary.version, 'duplicate_version': duplicate.version});
     });
     updated();
   }
@@ -1622,5 +1595,31 @@ extension ClinicStoreClinical on ClinicStore {
     });
     buf.write('}');
     return buf.toString();
+  }
+}
+
+void _movePatientRelations(ClinicDatabase database, String primaryId, String duplicateId) {
+  final tables = database.query(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+  );
+  for (final tableRow in tables) {
+    final table = tableRow['name'] as String;
+    if (!RegExp(r'^[A-Za-z_][A-Za-z_0-9]*$').hasMatch(table)) {
+      throw StateError('اسم جدول غير صالح أثناء الدمج');
+    }
+    if (table == 'patients') {
+      continue;
+    }
+    final columns = database.query('PRAGMA table_info("$table")');
+    if (!columns.any((column) => column['name'] == 'patient_id')) {
+      continue;
+    }
+    if (table == 'patient_history' && database.query(
+      'SELECT 1 FROM patient_history WHERE patient_id=?', [primaryId],
+    ).isNotEmpty) {
+      continue;
+    }
+    database.execute('UPDATE "$table" SET patient_id=? WHERE patient_id=?',
+      [primaryId, duplicateId]);
   }
 }

@@ -595,4 +595,44 @@ void main() {
     expect(result.outcome, SyncOutcome.rejected);
     expect(result.reason, 'policy_version');
   });
+
+  test('patient merge relocates synced and late clinical rows without deleting identity', () async {
+    final main = primary.addPatient(name: 'مريض أساسي وهمي', sex: 'male');
+    final duplicate = primary.addPatient(name: 'مريض مكرر وهمي', sex: 'male');
+    final patientWires = await outgoing(type: 'patient');
+    final oldDuplicate = patientWires.singleWhere((w) => w['aggregate_id'] == duplicate.id);
+    await deliver(patientWires);
+    final invoice = primary.createInvoice(patientId: duplicate.id,
+      lines: const [InvoiceLineInput(description: 'إجراء وهمي', quantity: 1, unitMinor: 5000)]);
+    await deliver(await outgoing(type: 'invoice'));
+    primary.addAllergy(duplicate.id, 'مادة أ');
+    await deliver(await outgoing(type: 'patient_allergy'));
+    primary.addAllergy(duplicate.id, 'مادة ب');
+    final lateAllergy = (await outgoing(type: 'patient_allergy')).single;
+
+    primary.mergePatients(primaryId: main.id, duplicateId: duplicate.id);
+    final mergeWire = (await outgoing(type: 'patient_merge')).single;
+    final applied = await peer.receiveEnvelope(mergeWire,
+      transportDeviceId: primary.identity.deviceId);
+    expect(applied.outcome, SyncOutcome.applied);
+    expect(peer.database.query('SELECT patient_id FROM patient_allergies').single['patient_id'], main.id);
+    expect(peer.database.query('SELECT merged_into FROM patients WHERE id=?', [duplicate.id]).single['merged_into'], main.id);
+    expect(peer.database.query('PRAGMA foreign_key_check'), isEmpty);
+    expect(peer.invoiceById(invoice.id)!.patientId, main.id);
+
+    final late = await peer.receiveEnvelope(lateAllergy,
+      transportDeviceId: primary.identity.deviceId);
+    expect(late.outcome, SyncOutcome.applied);
+    expect(peer.database.query('SELECT COUNT(*) AS c FROM patient_allergies WHERE patient_id=?', [main.id]).single['c'], 2);
+    expect((await peer.receiveEnvelope(mergeWire,
+      transportDeviceId: primary.identity.deviceId)).outcome, SyncOutcome.duplicate);
+    final stalePatient = await resigned(oldDuplicate, {
+      'op_id': 'stale-duplicate-reactivation',
+      'aggregate_id': duplicate.id,
+      'action': 'update',
+      'payload': <String, Object?>{'active': 1},
+    });
+    expect((await peer.receiveEnvelope(stalePatient,
+      transportDeviceId: primary.identity.deviceId)).reason, 'merged_patient');
+  });
 }
