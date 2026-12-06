@@ -318,6 +318,22 @@ void main() {
     },
   );
 
+  test('missing clinical session never reports attachment sync as successful', () async {
+    final patient = a.store.addPatient(name: 'مريض مرفق وهمي', sex: 'male');
+    expect((await sa.syncWith('127.0.0.1', sb.boundPort)).ok, isTrue);
+    final attachment = await a.store.addAttachmentBytes(
+      patientId: patient.id, filename: 'scan.png', bytes: [1, 2, 3],
+    );
+    a.store.logout();
+
+    final result = await sa.syncWith('127.0.0.1', sb.boundPort);
+    expect(result.ok, isFalse);
+    expect(result.error, contains('مرفق'));
+    expect(b.store.database.query('SELECT id FROM attachments WHERE id=?',
+      [attachment['id']]), isEmpty);
+    expect(a.store.transfers(state: 'failed'), isNotEmpty);
+  });
+
   test(
     'the same file attached to two patients replicates both records',
     () async {
@@ -451,6 +467,11 @@ void main() {
         originalEnvelope,
         logRow['op_id'],
       ]);
+      // The first TCP session closes asynchronously on the serving side.
+      for (var attempt = 0; sa.isBusy && attempt < 100; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(sa.isBusy, isFalse, reason: 'previous server session did not close');
       final retried = await sb.syncWith('127.0.0.1', sa.boundPort);
       expect(retried.ok, isTrue, reason: retried.error);
       expect(retried.pulled, 1);
