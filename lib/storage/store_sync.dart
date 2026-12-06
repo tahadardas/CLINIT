@@ -704,6 +704,49 @@ extension ClinicStoreSync on ClinicStore {
         }
       }
     }
+    if (type == 'invoice' && action != 'insert') {
+      if (action != 'update' || payload['status'] != 'void' ||
+          payload.keys.any((key) => !const {'id', 'status'}.contains(key))) {
+        reject('تحديث الفاتورة يتضمن حقولاً مالية تاريخية غير مسموحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'invoice_immutable');
+      }
+      final existing = database.query('SELECT paid_minor,status FROM invoices WHERE id=?', [entityId]);
+      if (existing.isEmpty || existing.single['status'] == 'void' || (existing.single['paid_minor'] as int) > 0) {
+        reject('لا يمكن إلغاء فاتورة مفقودة أو مدفوعة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'invoice_void_state');
+      }
+    }
+    if (type == 'dental_procedure' && action != 'insert') {
+      const mutable = {'id', 'status', 'invoice_line_id', 'lab_order_id'};
+      if (action != 'update' || payload.keys.any((key) => !mutable.contains(key))) {
+        reject('تعديل التكلفة أو هوية الإجراء السني المحفوظ غير مسموح');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_immutable');
+      }
+      final status = payload['status'];
+      if (status != null && !const {'planned', 'in_progress', 'completed', 'cancelled'}.contains(status)) {
+        reject('حالة إجراء سني غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_status');
+      }
+      final linkedLine = payload['invoice_line_id'];
+      if (linkedLine != null) {
+        if (linkedLine is! String || linkedLine.isEmpty) {
+          reject('معرّف بند الفاتورة غير صالح');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_invoice_link');
+        }
+        final procedure = database.query('SELECT patient_id,price_minor,invoice_line_id FROM dental_procedures WHERE id=?', [entityId]);
+        final invoiceLine = database.query(
+          'SELECT i.patient_id,l.line_total_minor FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.id=?',
+          [linkedLine],
+        );
+        if (procedure.isEmpty || invoiceLine.isEmpty ||
+            ((procedure.single['invoice_line_id'] as String).isNotEmpty && procedure.single['invoice_line_id'] != linkedLine) ||
+            procedure.single['patient_id'] != invoiceLine.single['patient_id'] ||
+            procedure.single['price_minor'] != invoiceLine.single['line_total_minor']) {
+          reject('ربط الإجراء السني ببند فاتورة غير مطابق');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_invoice_link');
+        }
+      }
+    }
     final table = _syncTables[type];
     if (table == null) {
       reject('نوع الكيان غير مدعوم: $type');

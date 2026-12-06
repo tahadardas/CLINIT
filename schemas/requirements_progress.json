@@ -625,10 +625,11 @@
         "test/dental_widget_test.dart: أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة",
         "test/dental_widget_test.dart: الخطة غير منفذة والإجراء المجهول لا يظهر حشوة",
         "test/tooth_dossier_and_billing_test.dart: invoice line failure rolls back completed treatment and invoice together",
-        "test/store_sync_test.dart: completed dental treatment replicates its invoice line link"
+        "test/store_sync_test.dart: completed dental treatment replicates its invoice line link",
+        "test/store_sync_test.dart: signed sync cannot rewrite historical invoice or procedure amounts"
       ],
       "assigned_phase": "P5",
-      "notes": "Quick tool records a plan; tooth dossier records completed treatment separately from diagnosis and links the invoice line atomically, rolling back a mid-billing failure. Caries has a distinct glyph. Typed codes, tooth-surface projector, immutable correction history and specialist review remain open."
+      "notes": "Quick tool records a plan; tooth dossier records completed treatment separately from diagnosis and links the invoice line atomically, rolling back a mid-billing failure. Inbound updates cannot rewrite invoice totals, lines or procedure prices. Caries has a distinct glyph. Typed codes, tooth-surface projector, immutable correction history and specialist review remain open."
     },
     {
       "id": "REQ-DEN-007",

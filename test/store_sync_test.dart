@@ -435,6 +435,36 @@ void main() {
     expect(peer.invoices(patientId: patient.id).single.id, line.single['invoice_id']);
   });
 
+  test('signed sync cannot rewrite historical invoice or procedure amounts', () async {
+    final patient = primary.addPatient(name: 'مريض مبلغ تاريخي وهمي', sex: 'male');
+    final procedureId = primary.recordDentalTreatment(
+      patientId: patient.id, tooth: 16, surface: 'whole',
+      procedureName: 'تاج', priceMinor: 18000, invoiceRequested: true,
+    );
+    final wires = await outgoing();
+    expect((await deliver(wires)).every((r) => r.ok), isTrue);
+    final invoice = peer.invoices(patientId: patient.id).single;
+    final invoiceWire = wires.singleWhere((w) => w['aggregate_type'] == 'invoice');
+    final alteredInvoice = await resigned(invoiceWire, {
+      'op_id': 'forged-invoice-amount', 'action': 'update',
+      'payload': {'id': invoice.id, 'status': 'void', 'total_minor': 1},
+    });
+    final invoiceResult = await peer.receiveEnvelope(alteredInvoice,
+      transportDeviceId: primary.identity.deviceId);
+    expect(invoiceResult.reason, 'invoice_immutable');
+    expect(peer.invoiceById(invoice.id)!.totalMinor, 18000);
+
+    final procedureWire = wires.firstWhere((w) => w['aggregate_type'] == 'dental_procedure');
+    final alteredProcedure = await resigned(procedureWire, {
+      'op_id': 'forged-procedure-amount', 'action': 'update',
+      'payload': {'id': procedureId, 'price_minor': 1},
+    });
+    final procedureResult = await peer.receiveEnvelope(alteredProcedure,
+      transportDeviceId: primary.identity.deviceId);
+    expect(procedureResult.reason, 'procedure_immutable');
+    expect(peer.procedures(patient.id).single.priceMinor, 18000);
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     for (var index = 0; index < 24; index++) {
       primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');
