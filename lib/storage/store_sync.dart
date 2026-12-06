@@ -754,7 +754,13 @@ extension ClinicStoreSync on ClinicStore {
       // Column names come from the network: only accept names the local schema declares.
       final fields = <String, Object?>{};
       for (final e in payload.entries) {
+        if (type == 'patient' && e.key == 'registration_state') continue;
         if (columns.contains(e.key) && e.key != 'id') fields[e.key] = e.value;
+      }
+      if (type == 'patient' && action == 'insert') {
+        fields['registration_state'] = isCommitAuthority &&
+                (isCommercialLicensed || totalPatientsCount < ClinicStoreClinical.freeTierMaxPatients)
+            ? 'committed' : 'pending';
       }
       final localRows = database.query('SELECT * FROM $table WHERE id=?', [
         entityId,
@@ -970,6 +976,14 @@ extension ClinicStoreSync on ClinicStore {
     required String table,
     required Set<String> columns,
   }) {
+    if (type == 'patient' && columns.contains('registration_state')) {
+      final state = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]).single['registration_state'];
+      if (state == 'pending' && isCommitAuthority && !isCommercialLicensed &&
+          totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+        return 'free_tier_limit';
+      }
+      _confirmCommit(type, entityId, table, columns);
+    }
     if (type == 'appointment' && columns.contains('commit_state')) {
       final row = database.query('SELECT * FROM appointments WHERE id=?', [
         entityId,
@@ -1045,6 +1059,15 @@ extension ClinicStoreSync on ClinicStore {
     String table,
     Set<String> columns,
   ) {
+    if (type == 'patient') {
+      if (!isCommitAuthority) return;
+      database.execute("UPDATE patients SET registration_state='committed' WHERE id=?", [entityId]);
+      if (hasRemotePeers) {
+        enqueueOperation(entity: 'commit', entityId: entityId, action: 'confirm',
+          payload: {'entity': type, 'entity_id': entityId});
+      }
+      return;
+    }
     if (!columns.contains('commit_state') || !isCommitAuthority) return;
     database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [
       entityId,
@@ -1075,6 +1098,15 @@ extension ClinicStoreSync on ClinicStore {
     if (!_syncTables.containsKey(entity)) {
       reject('كيان غير معروف في تأكيد الالتزام');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'aggregate');
+    }
+    if (entity == 'patient' && !isCommercialLicensed &&
+        totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+      final existing = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]);
+      if (existing.isNotEmpty && existing.single['registration_state'] == 'pending') {
+        _queueConflict(entity: 'patient', entityId: entityId, remoteOpId: opId,
+          conflictType: 'free_tier_limit', detail: {'coordinator': origin});
+        return SyncApplyResult(SyncOutcome.conflict, opId, reason: 'free_tier_limit');
+      }
     }
     return _recordAdminApply(wire, opId, () {
       markEntityCommitted(entity, entityId);

@@ -203,10 +203,10 @@ class _PatientsPageState extends State<PatientsPage> {
               GridColumn(
                 label: 'الحالة',
                 flex: 2,
-                sortValue: (p) => p.active ? 0 : 1,
+                sortValue: (p) => p.registrationState == 'pending' ? 2 : (p.active ? 0 : 1),
                 cell: (_, p) => StatusChip(
-                  p.active ? 'نشط' : 'مؤرشف',
-                  tone: p.active ? StatusTone.success : StatusTone.neutral,
+                  p.registrationState == 'pending' ? 'تسجيل معلّق' : (p.active ? 'نشط' : 'مؤرشف'),
+                  tone: p.registrationState == 'pending' ? StatusTone.warning : (p.active ? StatusTone.success : StatusTone.neutral),
                 ),
               ),
             ],

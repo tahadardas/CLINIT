@@ -75,6 +75,7 @@ class Patient {
     required this.createdAt,
     required this.updatedAt,
     required this.version,
+    this.registrationState = 'committed',
   });
 
   final String id;
@@ -99,6 +100,7 @@ class Patient {
   final DateTime createdAt;
   final DateTime updatedAt;
   final int version;
+  final String registrationState;
 
   int? get age => PatientRules.ageFrom(birth);
   String get ageGroup => PatientRules.ageGroup(age);
@@ -128,6 +130,7 @@ class Patient {
         createdAt: _dtReq(r['created_at']),
         updatedAt: _dtReq(r['updated_at']),
         version: _int(r['version']),
+        registrationState: _str(r['registration_state']).isEmpty ? 'committed' : _str(r['registration_state']),
       );
 }
 

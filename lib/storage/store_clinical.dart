@@ -67,15 +67,21 @@ extension ClinicStoreClinical on ClinicStore {
   static const int freeTierMaxPatients = 25;
 
   int get totalPatientsCount {
-    final row = database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into=''").first;
+    final row = database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into='' AND registration_state='committed'").first;
     return row['c'] as int;
   }
+
+  int get pendingPatientCount =>
+      database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into='' AND registration_state='pending'").first['c'] as int;
 
   String? get freeTierWarning {
     if (isCommercialLicensed) return null;
     final count = totalPatientsCount;
     if (count >= freeTierMaxPatients) {
-      return 'تم بلوغ الحد الأقصى للنسخة المجانية ($freeTierMaxPatients مريضاً). يتطلب إنشاء ملفات جديدة ترقية الترخيص التجاري، مع استمرار كامل الوظائف للمرضى الحاليين.';
+      return 'تم بلوغ الحد الأقصى للنسخة المجانية ($freeTierMaxPatients مريضاً). ${pendingPatientCount > 0 ? 'يوجد $pendingPatientCount تسجيل معلق للمراجعة. ' : ''}يتطلب إنشاء ملفات جديدة ترقية الترخيص التجاري، مع استمرار كامل الوظائف للمرضى الحاليين.';
+    }
+    if (pendingPatientCount > 0) {
+      return 'يوجد $pendingPatientCount تسجيل مريض معلق حتى تأكيد المنسق؛ البيانات محفوظة.';
     }
     if (count >= 23) {
       return 'تنبيه: اقتربت من الحد الأقصى للنسخة المجانية (مسجل $count من $freeTierMaxPatients مريضاً - تبقى ${freeTierMaxPatients - count}).';
@@ -121,16 +127,20 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       final mrn = documentNumber('MRN', nextDocumentSerial('patients', 'mrn', 'MRN'));
       database.execute(
-        'INSERT INTO patients(id,mrn,name,latin_name,alias,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version) '
-        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)',
+        'INSERT INTO patients(id,mrn,name,latin_name,alias,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version,registration_state) '
+        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,?)',
         [
           id, mrn, name.trim(), latinName.trim(), alias.trim(), ArabicSearch.normalize(name), sex, birth, phone,
           email, address, nationalId, occupation, emergencyName, emergencyPhone,
-          seesClinical ? bloodType : '', allergies, history, notes, now, now,
+          seesClinical ? bloodType : '', allergies, history, notes, now, now, initialCommitState(),
         ],
       );
       audit('patient.create', id, details: 'mrn=$mrn');
       enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: _patientSyncPayload(id));
+      if (hasRemotePeers && isCommitAuthority) {
+        enqueueOperation(entity: 'commit', entityId: id, action: 'confirm',
+          payload: {'entity': 'patient', 'entity_id': id});
+      }
     });
     updated();
     return patientById(id)!;

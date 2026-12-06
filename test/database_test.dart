@@ -75,6 +75,9 @@ void main() {
     expect(db.query('SELECT * FROM patients').length, 1);
     final patientColumns = db.query('PRAGMA table_info(patients)').map((r) => r['name']).toSet();
     expect(patientColumns, containsAll(['latin_name', 'alias']));
+    expect(patientColumns, contains('registration_state'));
+    expect(db.query("SELECT registration_state FROM patients WHERE id='p1'").single['registration_state'],
+      'committed');
     final dentalColumns = db.query('PRAGMA table_info(dental_procedures)').map((r) => r['name']).toSet();
     expect(dentalColumns, containsAll(['encounter_id', 'attachment_id', 'addon_name', 'addon_price_minor']));
     final expenseColumns = db.query('PRAGMA table_info(expenses)').map((r) => r['name']).toSet();

@@ -351,6 +351,47 @@ void main() {
     expect(peer.database.query('SELECT id FROM payments'), isEmpty);
   });
 
+  test('two offline free-tier registrations preserve the excess as pending', () async {
+    for (var index = 0; index < 24; index++) {
+      primary.addPatient(name: 'مريض مشترك وهمي $index', sex: 'male');
+    }
+    final patientResults = await deliver(await outgoing(type: 'patient'));
+    expect(patientResults.every((r) => r.ok), isTrue);
+    final confirmations = await deliver(await outgoing(type: 'commit'));
+    expect(confirmations.every((r) => r.ok), isTrue);
+    expect(primary.totalPatientsCount, 24);
+    expect(peer.totalPatientsCount, 24);
+
+    final coordinatorPatient = primary.addPatient(name: 'مريض الجهاز الأول', sex: 'female');
+    final offlinePatient = peer.addPatient(name: 'مريض الجهاز الثاني', sex: 'female');
+    expect(primary.totalPatientsCount, 25);
+    expect(peer.totalPatientsCount, 24);
+    expect(peer.pendingPatientCount, 1);
+
+    final results = await exchange(peer, primary, type: 'patient');
+    final excess = results.singleWhere((r) => r.opId.isNotEmpty && r.reason == 'free_tier_limit');
+    expect(excess.outcome, SyncOutcome.conflict);
+    expect(primary.totalPatientsCount, 25);
+    expect(primary.pendingPatientCount, 1);
+    expect(primary.patientById(offlinePatient.id), isNotNull);
+    expect(primary.patientById(coordinatorPatient.id), isNotNull);
+    expect(primary.database.query('PRAGMA foreign_key_check'), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('coordinator confirms an offline patient while a free slot remains', () async {
+    final patient = peer.addPatient(name: 'مريض انتظار وهمي', sex: 'male');
+    expect(peer.totalPatientsCount, 0);
+    expect(peer.pendingPatientCount, 1);
+    final results = await exchange(peer, primary, type: 'patient');
+    expect(results.single.outcome, SyncOutcome.applied);
+    expect(primary.totalPatientsCount, 1);
+    expect(primary.patientById(patient.id), isNotNull);
+    final confirmations = await exchange(primary, peer, type: 'commit');
+    expect(confirmations.every((r) => r.ok), isTrue);
+    expect(peer.totalPatientsCount, 1);
+    expect(peer.pendingPatientCount, 0);
+  });
+
   test(
     'a stale update queues a version conflict instead of overwriting',
     () async {
@@ -510,7 +551,7 @@ void main() {
       );
 
       final confirmations = await exchange(primary, peer, type: 'commit');
-      expect(confirmations.single.outcome, SyncOutcome.applied);
+      expect(confirmations.every((result) => result.ok), isTrue);
       expect(
         peer.database.query(
           'SELECT commit_state FROM appointments WHERE id=?',
@@ -533,7 +574,9 @@ void main() {
       end: DateTime.utc(2026, 11, 8, 13),
     );
     await exchange(peer, primary, type: 'appointment');
-    final confirmation = (await outgoing(type: 'commit')).single;
+    final confirmation = (await outgoing(type: 'commit')).singleWhere(
+      (wire) => (wire['payload'] as Map<String, Object?>)['entity'] == 'appointment',
+    );
     final forged = await resigned(confirmation, {
       'origin_device_id': peer.identity.deviceId,
     }, signer: peer);

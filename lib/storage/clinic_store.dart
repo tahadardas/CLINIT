@@ -395,14 +395,12 @@ class ClinicStore extends ChangeNotifier {
       'invoices',
       'payments',
       'refunds',
+      'patients',
     ]) {
-      total +=
-          (database
-                  .query(
-                    "SELECT COUNT(*) AS c FROM $table WHERE commit_state='pending'",
-                  )
-                  .first['c']
-              as int);
+      final column = table == 'patients' ? 'registration_state' : 'commit_state';
+      total += database.query(
+        "SELECT COUNT(*) AS c FROM $table WHERE $column='pending'",
+      ).first['c'] as int;
     }
     return total;
   }
@@ -420,6 +418,17 @@ class ClinicStore extends ChangeNotifier {
   }
 
   void markEntityCommitted(String entity, String entityId) {
+    if (entity == 'patient') {
+      final existing = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]);
+      if (existing.isEmpty) throw StateError('المريض غير موجود لتأكيد التسجيل');
+      if (existing.single['registration_state'] == 'committed') return;
+      if (!isCommercialLicensed &&
+          totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+        throw StateError('لا يمكن تأكيد تسجيل مريض فوق حد النسخة المجانية');
+      }
+      database.execute("UPDATE patients SET registration_state='committed' WHERE id=?", [entityId]);
+      return;
+    }
     final table = switch (entity) {
       'appointment' => 'appointments',
       'invoice' => 'invoices',

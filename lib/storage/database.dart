@@ -30,7 +30,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 11;
+  static const latestSchemaVersion = 12;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -162,6 +162,7 @@ class ClinicDatabase {
       if (v < 9) _upgradeToV9();
       if (v < 10) _upgradeToV10();
       if (v < 11) _upgradeToV11();
+      if (v < 12) _upgradeToV12();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -615,6 +616,11 @@ class ClinicDatabase {
     // rather than guessing that an old radiograph is administrative.
     db.execute("ALTER TABLE attachments ADD COLUMN category TEXT NOT NULL DEFAULT 'clinical' CHECK(category IN ('clinical','administrative'))");
     db.execute('CREATE INDEX attachment_patient_category ON attachments(patient_id,category,created_at)');
+  }
+
+  void _upgradeToV12() {
+    db.execute("ALTER TABLE patients ADD COLUMN registration_state TEXT NOT NULL DEFAULT 'committed' CHECK(registration_state IN ('pending','committed'))");
+    db.execute('CREATE INDEX patient_registration_state ON patients(registration_state,merged_into)');
   }
 
   void _seedOrthopedicCatalog() {

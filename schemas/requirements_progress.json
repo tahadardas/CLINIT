@@ -1017,18 +1017,23 @@
     },
     {
       "id": "REQ-SYN-005",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
         "lib/storage/store_sync.dart",
         "lib/storage/clinic_store.dart"
       ],
       "test_evidence": [
         "test/store_sync_test.dart: a non-coordinator keeps bookings pending until the coordinator confirms",
       "test/store_sync_test.dart: concurrent collections beyond the invoice total stay pending",
-      "test/maintenance_integrity_test.dart: pending financial operations stay out of balances and reports until confirmation"
+      "test/maintenance_integrity_test.dart: pending financial operations stay out of balances and reports until confirmation",
+      "test/store_sync_test.dart: two offline free-tier registrations preserve the excess as pending",
+      "test/store_sync_test.dart: coordinator confirms an offline patient while a free slot remains",
+      "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain"
       ],
       "assigned_phase": "P2",
-      "notes": "Pending rows are never reported as committed; dashboard banner counts them.",
+      "notes": "Patient registration_state v12 preserves excess offline registrations as pending while coordinator commits only within FREE_25. Existing clinical and financial data remain accessible. Physical two-device conflict resolution and upgrade approval remain open.",
       "commit": "3928b29"
     },
     {
@@ -1625,7 +1630,7 @@
         "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy"
       ],
       "assigned_phase": "P0-P6",
-      "notes": "Numbered user_version migrations v1..v4 with data preservation test and encrypted recovery path; no DROP/reset.",
+      "notes": "Numbered user_version migrations through v12; v12 adds non-destructive patient registration_state with legacy rows committed by default. Legacy v1 data preservation and encrypted recovery tested; direct v9/v10/v11 upgrade fixtures remain to be verified.",
       "commit": "5bc6a78"
     },
     {
