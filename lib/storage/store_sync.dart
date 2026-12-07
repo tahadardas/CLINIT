@@ -785,6 +785,44 @@ extension ClinicStoreSync on ClinicStore {
         }
       }
     }
+    if (type == 'patient_allergy' ||
+        type == 'patient_condition' || type == 'patient_medication') {
+      if (action == 'insert') {
+        final validState = switch (type) {
+          'patient_allergy' => payload['active'] == 1 &&
+              const {'yes', 'no', 'unknown'}.contains(payload['status']) &&
+              (payload['substance']?.toString().trim().isNotEmpty ?? false),
+          'patient_condition' =>
+            const {'active', 'inactive', 'unknown'}.contains(payload['status']) &&
+              (payload['name']?.toString().trim().isNotEmpty ?? false),
+          _ => payload['active'] == 1 &&
+              (payload['drug']?.toString().trim().isNotEmpty ?? false),
+        };
+        if (payload['recorded_by'] != actorId || !validState) {
+          reject('منشئ السجل السريري أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_insert');
+        }
+      } else {
+        final validAllergyRemoval = type == 'patient_allergy' &&
+            action == 'delete' && payload['active'] == 0 &&
+            payload.keys.every((key) => const {'id', 'active'}.contains(key));
+        final validMedicationStop = type == 'patient_medication' &&
+            action == 'update' && payload['active'] == 0 &&
+            (payload['end_date']?.toString().trim().isNotEmpty ?? false) &&
+            payload.keys.every((key) =>
+                const {'id', 'active', 'end_date'}.contains(key));
+        if (!validAllergyRemoval && !validMedicationStop) {
+          reject('لا يجوز تغيير تفاصيل السجل السريري المحفوظ');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_immutable');
+        }
+        final table = _syncTables[type]!;
+        final existing = database.query('SELECT active FROM $table WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['active'] != 1) {
+          reject('السجل السريري مفقود أو معطل مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_state');
+        }
+      }
+    }
     if (type == 'invoice' && action != 'insert') {
       if (action != 'update' || payload['status'] != 'void' ||
           payload.keys.any((key) => !const {'id', 'status'}.contains(key))) {

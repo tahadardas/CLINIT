@@ -443,6 +443,54 @@ void main() {
     expect(logged, contains('تصحيح موثق'));
   });
 
+  test('clinical child records reject rewritten history and accept supported stops', () async {
+    final patient = primary.addPatient(name: 'مريض تاريخ وهمي', sex: 'female');
+    await deliver(await outgoing(type: 'patient'));
+    primary.addAllergy(patient.id, 'بنسلين');
+    primary.addCondition(patient.id, 'ربو');
+    primary.addMedication(patient.id, 'دواء اختباري');
+    for (final type in ['patient_allergy', 'patient_condition', 'patient_medication']) {
+      final insert = (await outgoing(type: type)).single;
+      final forgedAuthor = await resigned(insert, {
+        'op_id': 'forged-$type-author',
+        'payload': {...insert['payload'] as Map<String, Object?>, 'recorded_by': 'other-user'},
+      });
+      final authorResult = await peer.receiveEnvelope(
+        forgedAuthor, transportDeviceId: primary.identity.deviceId,
+      );
+      expect(authorResult.reason, 'clinical_record_insert');
+      expect((await deliver([insert])).single.outcome, SyncOutcome.applied);
+
+      final historicalField = switch (type) {
+        'patient_allergy' => 'substance',
+        'patient_condition' => 'name',
+        _ => 'drug',
+      };
+      final forgedUpdate = await resigned(insert, {
+        'op_id': 'forged-$type-update',
+        'action': 'update',
+        'payload': {'id': insert['aggregate_id'], historicalField: 'نص متلاعب به'},
+      });
+      final updateResult = await peer.receiveEnvelope(
+        forgedUpdate, transportDeviceId: primary.identity.deviceId,
+      );
+      expect(updateResult.reason, 'clinical_record_immutable');
+    }
+
+    final allergyId = primary.allergiesFor(patient.id).single['id'] as String;
+    primary.removeAllergy(allergyId);
+    expect((await deliver(await outgoing(type: 'patient_allergy'))).single.outcome,
+        SyncOutcome.applied);
+    expect(peer.allergiesFor(patient.id), isEmpty);
+
+    final medicationId = primary.medicationsFor(patient.id).single['id'] as String;
+    primary.stopMedication(medicationId);
+    expect((await deliver(await outgoing(type: 'patient_medication'))).single.outcome,
+        SyncOutcome.applied);
+    expect(peer.medicationsFor(patient.id), isEmpty);
+    expect(peer.conditionsFor(patient.id).single['name'], 'ربو');
+  });
+
   test('signed dental procedure cannot attribute another doctor or a negative price', () async {
     final patient = primary.addPatient(name: 'مريض إجراء وهمي', sex: 'male');
     await deliver(await outgoing(type: 'patient'));
