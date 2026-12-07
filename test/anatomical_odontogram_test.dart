@@ -222,8 +222,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('18'), findsOneWidget);
       expect(find.text('55'), findsOneWidget);
-      expect(find.text('الأسنان الدائمة'), findsNWidgets(2));
-      expect(find.text('الأسنان اللبنية'), findsNWidgets(2));
+      expect(find.text('مواضع الأسنان الدائمة'), findsNWidgets(2));
+      expect(find.text('مواضع الأسنان اللبنية'), findsNWidgets(2));
+      expect(find.text('مواضع محتملة للأسنان الدائمة واللبنية؛ تحقق من بزوغ كل سن قبل التسجيل.'), findsOneWidget);
 
       await tester.pumpWidget(buildHarness(
         treatments: const {},

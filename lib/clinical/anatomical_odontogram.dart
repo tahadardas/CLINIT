@@ -169,6 +169,15 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                 children: [
                   // Numbering system switcher and anatomical orientation header
                   _buildNumberingHeader(t),
+                  if (_dentition == DentalDentition.mixed)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'مواضع محتملة للأسنان الدائمة واللبنية؛ تحقق من بزوغ كل سن قبل التسجيل.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFF92400E), fontSize: 12),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   // Upper Arch (18..28)
                   _buildArch(
@@ -428,12 +437,12 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
       children: [
         if (showPermanent) ...[
           if (_dentition == DentalDentition.mixed)
-            const Text('الأسنان الدائمة', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('مواضع الأسنان الدائمة', style: TextStyle(fontWeight: FontWeight.w600)),
           _buildArchLayer(isUpper: isUpper, primary: false, selectedTooth: selectedTooth),
         ],
         if (showPrimary) ...[
           if (_dentition == DentalDentition.mixed)
-            const Text('الأسنان اللبنية', style: TextStyle(fontWeight: FontWeight.w600)),
+            const Text('مواضع الأسنان اللبنية', style: TextStyle(fontWeight: FontWeight.w600)),
           _buildArchLayer(isUpper: isUpper, primary: true, selectedTooth: selectedTooth),
         ],
       ],

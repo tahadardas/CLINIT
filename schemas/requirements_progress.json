@@ -554,7 +554,7 @@
     },
     {
       "id": "REQ-DEN-001",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/screens/dental_page.dart",
         "lib/domain/rules.dart",
@@ -568,7 +568,7 @@
         "test/anatomical_odontogram_test.dart: primary and mixed arches preserve orientation in RTL and LTR at 320 logical pixels"
       ],
       "assigned_phase": "P5",
-      "notes": "Interactive odontogram now exposes 32 permanent, 20 primary and mixed views with FDI identities, distinct upper/lower curved arches and stable patient-right orientation. Existing tooth identifiers and records are unchanged. The drawing remains subject to dental specialist review before production approval.",
+      "notes": "Interactive odontogram now exposes 32 permanent, 20 primary and mixed candidate-position views with FDI identities, distinct upper/lower curved arches and stable patient-right orientation. Mixed mode explicitly warns that eruption is not inferred; patient-specific tooth presence remains open. Existing tooth identifiers and records are unchanged. The drawing remains subject to dental specialist review before production approval.",
       "commit": "ec3e596"
     },
     {
