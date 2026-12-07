@@ -673,9 +673,9 @@ extension ClinicStoreSync on ClinicStore {
       'user' || 'device' => ('users', 'edit'),
       'encounter' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
       'encounter_amendment' => ('encounters', 'sign'),
+      'form_response' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
       'patient_allergy' ||
-      'patient_condition' || 'patient_medication' || 'patient_history' ||
-      'form_response' =>
+      'patient_condition' || 'patient_medication' || 'patient_history' =>
         ('encounters', action == 'insert' ? 'create' : 'edit'),
       'prescription' => ('prescriptions', action == 'insert' ? 'create' : 'sign'),
       'dental_finding' || 'dental_procedure' || 'dental_lab_order' ||
@@ -734,6 +734,37 @@ extension ClinicStoreSync on ClinicStore {
       if (parent.isEmpty || parent.single['is_signed'] != 1) {
         reject('تصحيح زيارة غير معتمدة');
         return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_state');
+      }
+    }
+    if (type == 'form_response') {
+      if (action == 'insert') {
+        if (payload['doctor_id'] != actorId || payload['status'] != 'draft') {
+          reject('منشئ النموذج أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_actor');
+        }
+      } else {
+        final existing = database.query('SELECT status FROM clinical_form_responses WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] == 'completed') {
+          reject('النموذج مفقود أو معتمد مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_immutable');
+        }
+        if (action == 'update') {
+          if (payload['answers_json'] is! String ||
+              payload.keys.any((key) => !const {'id', 'answers_json', 'updated_at'}.contains(key))) {
+            reject('تحديث النموذج يتضمن حقولاً محمية');
+            return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_update_fields');
+          }
+        } else if (action == 'sign') {
+          if (payload['status'] != 'completed' || payload['doctor_id'] != actorId ||
+              payload['signed_at'] is! String ||
+              payload.keys.any((key) => !const {'id', 'status', 'signed_at', 'doctor_id', 'updated_at'}.contains(key))) {
+            reject('توقيع النموذج يتضمن هوية أو حقولاً غير صالحة');
+            return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_sign_fields');
+          }
+        } else {
+          reject('عملية النموذج غير مدعومة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_action');
+        }
       }
     }
     if (type == 'prescription') {

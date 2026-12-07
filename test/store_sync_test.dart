@@ -581,6 +581,46 @@ void main() {
       transportDeviceId: primary.identity.deviceId)).ok, isTrue);
   });
 
+  test('signed clinical form sync cannot alter answers while signing or after sign', () async {
+    final patient = primary.addPatient(name: 'مريض نموذج وهمي', sex: 'male');
+    final form = primary.formDefinitionByCode('DENTAL-INTAKE')!;
+    final response = primary.saveFormResponse(
+      formId: form.id, patientId: patient.id,
+      answers: {'bleeding_disorder': false},
+    );
+    await deliver(await outgoing(type: 'patient'));
+    final inserted = await deliver(await outgoing(type: 'form_response'));
+    expect(inserted.single.ok, isTrue);
+
+    primary.updateFormResponse(responseId: response.id,
+      answers: {'bleeding_disorder': true});
+    final updateWire = (await outgoing(type: 'form_response')).single;
+    final forgedUpdate = await resigned(updateWire, {
+      'op_id': 'forged-form-update',
+      'payload': {...(updateWire['payload'] as Map<String, Object?>), 'status': 'completed'},
+    });
+    expect((await peer.receiveEnvelope(forgedUpdate,
+      transportDeviceId: primary.identity.deviceId)).reason, 'form_update_fields');
+    expect((await peer.receiveEnvelope(updateWire,
+      transportDeviceId: primary.identity.deviceId)).ok, isTrue);
+
+    primary.signFormResponse(response.id);
+    final signWire = (await outgoing(type: 'form_response')).last;
+    final forgedSign = await resigned(signWire, {
+      'op_id': 'forged-form-sign',
+      'payload': {...(signWire['payload'] as Map<String, Object?>), 'answers_json': '{}'},
+    });
+    expect((await peer.receiveEnvelope(forgedSign,
+      transportDeviceId: primary.identity.deviceId)).reason, 'form_sign_fields');
+    expect((await peer.receiveEnvelope(signWire,
+      transportDeviceId: primary.identity.deviceId)).ok, isTrue);
+    expect(peer.formResponses(patientId: patient.id).single.answers['bleeding_disorder'], isTrue);
+
+    final lateEdit = await resigned(updateWire, {'op_id': 'forged-form-late-edit'});
+    expect((await peer.receiveEnvelope(lateEdit,
+      transportDeviceId: primary.identity.deviceId)).reason, 'form_immutable');
+  });
+
   test('two offline free-tier registrations preserve the excess as pending', () async {
     final sharedIds = <String>[];
     for (var index = 0; index < 24; index++) {

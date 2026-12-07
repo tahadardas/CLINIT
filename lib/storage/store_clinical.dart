@@ -1610,7 +1610,7 @@ extension ClinicStoreClinical on ClinicStore {
         entity: 'form_response',
         entityId: responseId,
         action: 'update',
-        payload: Map<String, Object?>.from(respRow),
+        payload: {'id': responseId, 'answers_json': answersJson, 'updated_at': respRow['updated_at']},
       );
     });
     updated();
@@ -1641,7 +1641,8 @@ extension ClinicStoreClinical on ClinicStore {
         entity: 'form_response',
         entityId: responseId,
         action: 'sign',
-        payload: Map<String, Object?>.from(respRow),
+        payload: {'id': responseId, 'status': 'completed', 'signed_at': respRow['signed_at'],
+          'doctor_id': currentUserId, 'updated_at': respRow['updated_at']},
       );
     });
     updated();
