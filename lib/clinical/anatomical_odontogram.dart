@@ -321,12 +321,15 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                       ),
                     ),
                   const SizedBox(width: 8),
-                  Text(
-                    tool.label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected ? tool.color : t.ink,
+                  Flexible(
+                    child: Text(
+                      tool.label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected ? tool.color : t.ink,
+                      ),
                     ),
                   ),
                 ],

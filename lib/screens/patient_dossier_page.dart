@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import '../clinical/dicom_parser.dart';
 import 'attachment_add_dialog.dart';
@@ -7,6 +6,7 @@ import 'dicom_viewer_page.dart';
 import 'forms_page.dart';
 import 'prescriptions_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../domain/models.dart';
@@ -168,6 +168,12 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     _tabs?.index = i;
   }
 
+  void _moveSection(int offset) {
+    final tabs = _tabsFor(AppScope.read(context).store);
+    final next = (_tab + offset).clamp(0, tabs.length - 1);
+    if (next != _tab) _goToTab(tabs[next]);
+  }
+
   bool _dentalEnabled(ClinicStore store) {
     final active = store.activeSpecialty;
     return store.can('dental', 'view') && (active == 'all' || active == 'multi' || active == 'dental');
@@ -211,9 +217,7 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     final tabs = _tabsFor(store);
     final t = context.tokens;
     final current = tabs[_tab.clamp(0, tabs.length - 1)];
-    return PatientContextScope(
-      context: _patientContext,
-      child: Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(p.name, overflow: TextOverflow.ellipsis),
         actions: [
@@ -356,6 +360,18 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
           ),
         ],
       ),
+    );
+    return PatientContextScope(
+      context: _patientContext,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.pageDown, control: true): () => _moveSection(1),
+          const SingleActivator(LogicalKeyboardKey.pageUp, control: true): () => _moveSection(-1),
+        },
+        child: Focus(
+          autofocus: true,
+          child: page,
+        ),
       ),
     );
   }
@@ -853,6 +869,8 @@ class _AppointmentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final rows = store.appointments(patientId: patient.id);
+    final compact = MediaQuery.sizeOf(context).width < 600 ||
+        MediaQuery.textScalerOf(context).scale(1) >= 1.4;
     return SectionCard(
       title: 'المواعيد',
       subtitle: '${rows.length} موعد',
@@ -869,8 +887,32 @@ class _AppointmentsTab extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.event_outlined),
                         title: Text('${DateFmt.smart(a.start)} — كرسي ${a.chair}'),
-                        subtitle: Text(a.doctorName),
-                        trailing: Row(
+                        subtitle: compact
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(a.doctorName),
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 4,
+                                    runSpacing: 4,
+                                    children: [
+                                      StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),
+                                      StatusChip.commit(a.commitState),
+                                    ],
+                                  ),
+                                ],
+                              )
+                            : Text(a.doctorName),
+                        trailing: compact
+                            ? (store.can('appointments', 'edit')
+                                ? IconButton(
+                                    icon: const Icon(Icons.more_vert, size: 18),
+                                    tooltip: 'إجراءات الموعد',
+                                    onPressed: () => _showActions(context, store, a),
+                                  )
+                                : null)
+                            : Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),

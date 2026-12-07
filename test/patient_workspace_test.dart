@@ -6,6 +6,7 @@ import 'package:clinit/ui/adaptive.dart';
 import 'package:clinit/ui/patient_context.dart';
 import 'package:clinit/ui/widgets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,6 +104,31 @@ void main() {
     await tester.pump();
     await settle(tester);
     expect(selector, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop keyboard moves between permitted patient sections', (tester) async {
+    final patient = env.store.addPatient(name: 'مريض لوحة المفاتيح', sex: 'male');
+    await boot(tester);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(navigator.push(MaterialPageRoute<void>(
+      builder: (_) => PatientWorkspace(patientId: patient.id),
+    )));
+    await settle(tester);
+    final sidebar = find.byKey(const Key('patient-workspace-side-navigation'));
+    ListTile selected() => tester.widgetList<ListTile>(
+      find.descendant(of: sidebar, matching: find.byType(ListTile)),
+    ).singleWhere((tile) => tile.selected);
+    expect(selected().title, isA<Text>().having((text) => text.data, 'label', 'الملخص'));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await settle(tester);
+    expect(selected().title, isA<Text>().having((text) => text.data, 'label', 'مخطط الأسنان'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await settle(tester);
+    expect(selected().title, isA<Text>().having((text) => text.data, 'label', 'الملخص'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     expect(tester.takeException(), isNull);
   });
 

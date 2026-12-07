@@ -152,6 +152,39 @@ void main() {
     });
   });
 
+  for (final size in const [Size(320, 568), Size(568, 320)]) {
+    testWidgets('all patient sections at ${size.width.toInt()}x${size.height.toInt()} with 1.6x text', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      controller = AppController(store: env.store, autoStartSync: false);
+      await tester.pumpWidget(ClinicApp(controller: controller!));
+      await settle(tester);
+      final patient = env.store.patients().first;
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+      unawaited(navigator.push(MaterialPageRoute<void>(
+        builder: (_) => PatientWorkspace(patientId: patient.id),
+      )));
+      await settle(tester);
+      final selector = find.byKey(const Key('patient-workspace-section-selector'));
+      for (final tab in patientSections) {
+        await sweep(tester, 'file/$tab @${size.width.toInt()}x${size.height.toInt()} x1.6', () async {
+          expect(tester.widget<DropdownButton<String>>(selector)
+              .items!.map((item) => item.value), contains(tab));
+          await tester.tap(selector);
+          await settle(tester);
+          await tester.tap(find.text(tab).last);
+          await settle(tester);
+          expect(tester.widget<DropdownButton<String>>(selector).value, tab);
+        });
+      }
+    });
+  }
+
   test('no layout errors were reported (see overflow_report.txt)', () {
     expect(report.toSet(), isEmpty);
   });
