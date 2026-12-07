@@ -443,6 +443,31 @@ void main() {
     expect(logged, contains('تصحيح موثق'));
   });
 
+  test('signed dental procedure cannot attribute another doctor or a negative price', () async {
+    final patient = primary.addPatient(name: 'مريض إجراء وهمي', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+    primary.addProcedure(
+      patientId: patient.id, tooth: 16, surface: 'whole',
+      procedureName: 'تاج', priceMinor: 12000,
+    );
+    final wire = (await outgoing(type: 'dental_procedure')).single;
+    for (final change in [
+      {'doctor_id': 'another-doctor'},
+      {'price_minor': -1},
+    ]) {
+      final forged = await resigned(wire, {
+        'op_id': 'forged-procedure-${change.keys.single}',
+        'payload': {...wire['payload'] as Map<String, Object?>, ...change},
+      });
+      final result = await peer.receiveEnvelope(
+        forged, transportDeviceId: primary.identity.deviceId,
+      );
+      expect(result.reason, 'procedure_insert');
+    }
+    expect(peer.database.query('SELECT id FROM dental_procedures'), isEmpty);
+    expect((await deliver([wire])).single.outcome, SyncOutcome.applied);
+  });
+
   test('signed prescription action cannot rewrite clinical text', () async {
     final patient = primary.addPatient(name: 'مريض توقيع وهمي', sex: 'male');
     await deliver(await outgoing(type: 'patient'));

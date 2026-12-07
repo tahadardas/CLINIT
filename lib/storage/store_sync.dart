@@ -844,6 +844,14 @@ extension ClinicStoreSync on ClinicStore {
         }
       }
     }
+    if (type == 'dental_procedure' && action == 'insert') {
+      if (payload['doctor_id'] != actorId ||
+          !const {'planned', 'in_progress', 'completed', 'cancelled'}.contains(payload['status']) ||
+          payload['price_minor'] is! int || (payload['price_minor'] as int) < 0) {
+        reject('منشئ الإجراء السني أو حالته أو سعره غير صالح');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_insert');
+      }
+    }
     if (type == 'dental_procedure' && action != 'insert') {
       const mutable = {'id', 'status', 'invoice_line_id', 'lab_order_id'};
       if (action != 'update' || payload.keys.any((key) => !mutable.contains(key))) {

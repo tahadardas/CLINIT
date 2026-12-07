@@ -316,10 +316,11 @@
         "test/store_sync_test.dart: signed encounter and amendment require sign permission and actor identity",
         "test/store_sync_test.dart: signed clinical form sync cannot alter answers while signing or after sign",
         "test/store_sync_test.dart: dental finding correction requires a reason and cannot rewrite the original finding",
+        "test/store_sync_test.dart: dental procedure creation binds doctor identity and rejects negative prices",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation. A complete operation-by-operation inbound permission matrix remains open.",
+      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {
@@ -632,7 +633,8 @@
         "test/tooth_dossier_and_billing_test.dart: invoice line failure rolls back completed treatment and invoice together",
         "test/store_sync_test.dart: completed dental treatment replicates its invoice line link",
         "test/store_sync_test.dart: signed sync cannot rewrite historical invoice or procedure amounts",
-        "test/store_sync_test.dart: dental finding correction preserves the original and its reason"
+        "test/store_sync_test.dart: dental finding correction preserves the original and its reason",
+        "test/store_sync_test.dart: signed dental procedure cannot attribute another doctor or a negative price"
       ],
       "assigned_phase": "P5",
       "notes": "Quick tool records a plan; tooth dossier records completed treatment separately from diagnosis and links the invoice line atomically, rolling back a mid-billing failure. Inbound updates cannot rewrite invoice totals, lines, procedure prices or original findings; reasoned finding corrections remain in the signed sync log. Caries has a distinct glyph. Typed codes, tooth-surface projector, a dedicated append-only correction record and specialist review remain open."
