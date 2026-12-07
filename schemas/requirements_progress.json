@@ -318,10 +318,11 @@
         "test/store_sync_test.dart: dental finding correction requires a reason and cannot rewrite the original finding",
         "test/store_sync_test.dart: dental procedure creation binds doctor identity and rejects negative prices",
         "test/store_sync_test.dart: clinical child records reject rewritten history and accept supported stops",
+        "test/store_sync_test.dart: patient history sync preserves record author and patient identity",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. Allergy, condition and medication sync bind record author identity and prevent rewrites of saved clinical details. A complete operation-by-operation inbound permission matrix remains open.",
+      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. Allergy, condition and medication sync bind record author identity and prevent rewrites of saved clinical details. History updates preserve the existing patient identity and bind the recorder to the actor. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {

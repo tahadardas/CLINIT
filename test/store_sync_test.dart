@@ -491,6 +491,34 @@ void main() {
     expect(peer.conditionsFor(patient.id).single['name'], 'ربو');
   });
 
+  test('patient history sync preserves record author and patient identity', () async {
+    final patient = primary.addPatient(name: 'مريض تاريخ سريري وهمي', sex: 'male');
+    final other = primary.addPatient(name: 'مريض آخر وهمي', sex: 'female');
+    await deliver(await outgoing(type: 'patient'));
+    primary.saveHistory(patient.id, riskNote: 'تنبيه سريري تجريبي');
+    final wire = (await outgoing(type: 'patient_history')).single;
+    final forgedAuthor = await resigned(wire, {
+      'op_id': 'forged-history-author',
+      'payload': {...wire['payload'] as Map<String, Object?>, 'recorded_by': 'other-user'},
+    });
+    final authorResult = await peer.receiveEnvelope(
+      forgedAuthor, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(authorResult.reason, 'history_identity');
+    expect(peer.database.query('SELECT id FROM patient_history'), isEmpty);
+    expect((await deliver([wire])).single.outcome, SyncOutcome.applied);
+    final forgedPatient = await resigned(wire, {
+      'op_id': 'forged-history-patient',
+      'payload': {...wire['payload'] as Map<String, Object?>, 'patient_id': other.id},
+    });
+    final patientResult = await peer.receiveEnvelope(
+      forgedPatient, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(patientResult.reason, 'history_patient');
+    expect(peer.historyFor(patient.id)['risk_note'], 'تنبيه سريري تجريبي');
+    expect(peer.historyRecordsFor(other.id), isEmpty);
+  });
+
   test('signed dental procedure cannot attribute another doctor or a negative price', () async {
     final patient = primary.addPatient(name: 'مريض إجراء وهمي', sex: 'male');
     await deliver(await outgoing(type: 'patient'));

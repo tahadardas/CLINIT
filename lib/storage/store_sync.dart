@@ -823,6 +823,35 @@ extension ClinicStoreSync on ClinicStore {
         }
       }
     }
+    if (type == 'patient_history') {
+      const historyFields = {
+        'id', 'patient_id', 'risk_note', 'surgical_history',
+        'family_history', 'social_history', 'version',
+        'recorded_by', 'updated_at',
+      };
+      if (action != 'update' || payload['id'] != entityId ||
+          payload['recorded_by'] != actorId ||
+          payload['patient_id'] is! String ||
+          (payload['patient_id'] as String).isEmpty ||
+          payload['version'] is! int || (payload['version'] as int) < 1 ||
+          payload.keys.any((key) => !historyFields.contains(key))) {
+        reject('حدث التاريخ الطبي يغيّر هوية السجل أو يحتوي حقولاً غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_identity');
+      }
+      final existing = database.query('SELECT patient_id FROM patient_history WHERE id=?', [entityId]);
+      if (existing.isNotEmpty && existing.single['patient_id'] != payload['patient_id']) {
+        reject('لا يجوز نقل سجل التاريخ الطبي إلى مريض آخر');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_patient');
+      }
+      final duplicatePatient = database.query(
+        'SELECT id FROM patient_history WHERE patient_id=? AND id!=?',
+        [payload['patient_id'], entityId],
+      );
+      if (duplicatePatient.isNotEmpty) {
+        reject('المريض لديه سجل تاريخ طبي آخر');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_patient');
+      }
+    }
     if (type == 'invoice' && action != 'insert') {
       if (action != 'update' || payload['status'] != 'void' ||
           payload.keys.any((key) => !const {'id', 'status'}.contains(key))) {
