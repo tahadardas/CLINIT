@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:clinit/app.dart';
 import 'package:clinit/screens/dental_page.dart';
 import 'package:clinit/screens/patient_dossier_page.dart';
@@ -38,6 +39,72 @@ void main() {
     await tester.pumpWidget(ClinicApp(controller: controller!));
     await settle(tester);
   }
+
+  testWidgets('all patient sections stay reachable at 320 and gain a side panel at 1440', (tester) async {
+    final patient = env.store.addPatient(name: 'مريض مساحة العمل', sex: 'male');
+    await boot(tester, size: const Size(320, 800));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(navigator.push(MaterialPageRoute<void>(
+      builder: (_) => PatientWorkspace(patientId: patient.id),
+    )));
+    await settle(tester);
+
+    final selector = find.byKey(const Key('patient-workspace-section-selector'));
+    expect(selector, findsOneWidget);
+    final sections = tester.widget<DropdownButton<String>>(selector)
+        .items!.map((item) => item.value).whereType<String>().toSet();
+    expect(sections, containsAll(<String>{
+      'مخطط الأسنان', 'المواعيد', 'المخبر',
+      'المرفقات والأشعة', 'الزيارات', 'الوصفات والإحالات',
+      'المالية', 'التاريخ الطبي', 'النماذج الطبية',
+    }));
+    await tester.tap(selector);
+    await settle(tester);
+    await tester.tap(find.text('المواعيد').last);
+    await settle(tester);
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'المواعيد');
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(1440, 1000);
+    await tester.pump();
+    await settle(tester);
+    expect(find.byKey(const Key('patient-workspace-side-navigation')), findsOneWidget);
+    expect(find.byKey(const Key('patient-workspace-section-selector')), findsNothing);
+    final sidebar = find.byKey(const Key('patient-workspace-side-navigation'));
+    expect(find.descendant(of: sidebar, matching: find.text('المواعيد')), findsOneWidget);
+    await tester.drag(sidebar, const Offset(0, -450));
+    await settle(tester);
+    expect(find.descendant(of: sidebar, matching: find.text('النماذج الطبية')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('patient section selector survives 320dp text zoom and landscape', (tester) async {
+    final patient = env.store.addPatient(
+      name: 'مريض باسم عربي طويل لاختبار تكبير النص', sex: 'female',
+    );
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await boot(tester, size: const Size(320, 568));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(navigator.push(MaterialPageRoute<void>(
+      builder: (_) => PatientWorkspace(patientId: patient.id),
+    )));
+    await settle(tester);
+    final selector = find.byKey(const Key('patient-workspace-section-selector'));
+    expect(selector, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(selector);
+    await settle(tester);
+    await tester.tap(find.text('التاريخ الطبي').last);
+    await settle(tester);
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'التاريخ الطبي');
+
+    tester.view.physicalSize = const Size(568, 320);
+    await tester.pump();
+    await settle(tester);
+    expect(selector, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('waiting room → patient file → dental chart → lab order, patient never re-picked', (tester) async {
     final patient = env.store.addPatient(name: 'مريض الانتظار', sex: 'male', phone: '0911000000');

@@ -567,22 +567,25 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
     final label = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              primaryNum,
-              style: TextStyle(
-                fontSize: isSelected ? 10 : 11,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? Colors.white : const Color(0xFF475569),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                primaryNum,
+                style: TextStyle(
+                  fontSize: isSelected ? 10 : 11,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  color: isSelected ? Colors.white : const Color(0xFF475569),
+                ),
               ),
-            ),
-            if (hasLab) ...[
-              const SizedBox(width: 2),
-              Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+              if (hasLab) ...[
+                const SizedBox(width: 2),
+                Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+              ],
             ],
-          ],
+          ),
         ),
         Text(
           _numberingSystem == DentalNumberingSystem.fdi ? '#$secondaryNum' : '($secondaryNum)',

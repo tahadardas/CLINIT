@@ -1447,18 +1447,22 @@
     },
     {
       "id": "REQ-UX-004",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/screens/home_shell.dart",
         "lib/ui/widgets.dart",
-        "lib/screens/devices_page.dart"
+        "lib/screens/devices_page.dart",
+        "lib/screens/patient_dossier_page.dart",
+        "lib/clinical/anatomical_odontogram.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة",
-        "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x"
+        "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x",
+        "test/patient_workspace_test.dart: all patient sections stay reachable at 320 and gain a side panel at 1440",
+        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape"
       ],
       "assigned_phase": "P0-P5",
-      "notes": ">=1024 permanent sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables.",
+      "notes": ">=1024 permanent shell sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables. PatientWorkspace uses a complete section selector below 600 and a split navigation panel from 1000 logical pixels. Full screen-by-screen feature parity and 320-1440 acceptance remain open.",
       "commit": "e15a72f"
     },
     {
@@ -1473,10 +1477,11 @@
       "test_evidence": [
         "test/widget_test.dart: كل مسار مرئي مسموح به فعلاً في طبقة التخزين",
         "test/widget_test.dart: منع صريح يسحب المسار رغم أن الدور يمنحه افتراضياً",
-        "test/patient_workspace_test.dart: إنشاء موعد من تبويب ملف المريض مع تثبيت هوية المريض"
+        "test/patient_workspace_test.dart: إنشاء موعد من تبويب ملف المريض مع تثبيت هوية المريض",
+        "test/patient_workspace_test.dart: permitted patient sections remain available on phone and wide layouts"
       ],
       "assigned_phase": "P0-P5",
-      "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell.",
+      "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell. PatientWorkspace section choices remain permission and specialty scoped at each window width.",
       "commit": "e15a72f"
     },
     {
@@ -1497,11 +1502,13 @@
     },
     {
       "id": "REQ-UX-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/screens/patient_dossier_page.dart"],
+      "test_evidence": [
+        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": "PatientWorkspace keeps section navigation available with text scaling and orientation changes. Full keyboard and screen-reader acceptance across the application remains open."
     },
     {
       "id": "REQ-UX-009",

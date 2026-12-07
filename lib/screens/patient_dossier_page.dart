@@ -291,32 +291,89 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
           ),
           ),
           ),
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            controller: _tabs,
-            tabs: tabs.map((label) => Tab(text: label)).toList(),
-          ),
           Expanded(
-            child: ColoredBox(
-              color: t.canvas,
-              // The dental chart scrolls itself (it is a ListView); every other tab is
-              // a plain column inside a shared scroll view.
-              child: current == 'مخطط الأسنان'
-                  ? DentalPage(patient: p, embedded: true)
-                  : current == 'مخطط العظام'
-                      ? OrthopedicsPage(patient: p, embedded: true)
-                      : current == 'الوصفات والإحالات'
-                          ? PrescriptionsPage(patient: p, embedded: true)
-                          : ListView(
-                              padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
-                              children: [_tabBody(store, p, current)],
-                            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final content = ColoredBox(
+                  color: t.canvas,
+                  child: _workspaceContent(store, p, current),
+                );
+                if (constraints.maxWidth >= 1000) {
+                  return Row(
+                    children: [
+                      SizedBox(
+                        key: const Key('patient-workspace-side-navigation'),
+                        width: 220,
+                        child: Material(
+                          color: t.card,
+                          child: ListView(
+                            children: [
+                              for (final label in tabs)
+                                ListTile(
+                                  title: Text(label),
+                                  selected: current == label,
+                                  onTap: () => _goToTab(label),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: content),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    if (constraints.maxWidth < 600)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: DropdownButton<String>(
+                          key: const Key('patient-workspace-section-selector'),
+                          isExpanded: true,
+                          value: current,
+                          items: [
+                            for (final label in tabs)
+                              DropdownMenuItem(value: label, child: Text(label)),
+                          ],
+                          onChanged: (label) {
+                            if (label != null) _goToTab(label);
+                          },
+                        ),
+                      )
+                    else
+                      TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        controller: _tabs,
+                        tabs: tabs.map((label) => Tab(text: label)).toList(),
+                      ),
+                    Expanded(child: content),
+                  ],
+                );
+              },
             ),
           ),
         ],
       ),
       ),
+    );
+  }
+
+  Widget _workspaceContent(ClinicStore store, Patient patient, String current) {
+    if (current == 'مخطط الأسنان') {
+      return DentalPage(patient: patient, embedded: true);
+    }
+    if (current == 'مخطط العظام') {
+      return OrthopedicsPage(patient: patient, embedded: true);
+    }
+    if (current == 'الوصفات والإحالات') {
+      return PrescriptionsPage(patient: patient, embedded: true);
+    }
+    return ListView(
+      padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16,
+          isCompact(context) ? 12 : 20, 24),
+      children: [_tabBody(store, patient, current)],
     );
   }
 
