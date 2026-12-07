@@ -823,6 +823,27 @@ extension ClinicStoreSync on ClinicStore {
       reject('سجل الرد المالي لا يقبل التعديل بعد إنشائه');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'refund_immutable');
     }
+    if (type == 'dental_finding') {
+      if (action == 'insert') {
+        if (payload['doctor_id'] != actorId || payload['status'] != 'active') {
+          reject('منشئ الكشف السني أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_actor');
+        }
+      } else {
+        if (action != 'update' || payload['status'] != 'deleted' ||
+            (payload['correction_reason']?.toString().trim().isEmpty ?? true) ||
+            payload.keys.any((key) =>
+                !const {'id', 'status', 'correction_reason'}.contains(key))) {
+          reject('تصحيح الكشف السني يحتاج سبباً ولا يغير تفاصيل الكشف الأصلي');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_immutable');
+        }
+        final existing = database.query('SELECT status FROM dental_findings WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] == 'deleted') {
+          reject('الكشف السني مفقود أو مصحح مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_state');
+        }
+      }
+    }
     if (type == 'dental_procedure' && action != 'insert') {
       const mutable = {'id', 'status', 'invoice_line_id', 'lab_order_id'};
       if (action != 'update' || payload.keys.any((key) => !mutable.contains(key))) {

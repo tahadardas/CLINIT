@@ -399,6 +399,50 @@ void main() {
     expect(peer.database.query('SELECT id FROM dental_findings'), isEmpty);
   });
 
+  test('dental finding correction preserves the original and its reason', () async {
+    final patient = primary.addPatient(name: 'مريض كشف وهمي', sex: 'male');
+    await deliver(await outgoing(type: 'patient'));
+    primary.addFinding(
+      patientId: patient.id, tooth: 16, surface: 'M', condition: 'caries',
+    );
+    final findingId = primary.findings(patient.id).single.id;
+    await deliver(await outgoing(type: 'dental_finding'));
+
+    primary.deleteFinding(findingId, reason: 'تصحيح موثق');
+    final correction = (await outgoing(type: 'dental_finding')).single;
+    final changedClinicalText = await resigned(correction, {
+      'op_id': 'forged-finding-correction',
+      'payload': {
+        ...correction['payload'] as Map<String, Object?>,
+        'condition': 'healthy',
+      },
+    });
+    final forgedResult = await peer.receiveEnvelope(
+      changedClinicalText, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(forgedResult.reason, 'finding_immutable');
+    final missingReason = await resigned(correction, {
+      'op_id': 'forged-finding-no-reason',
+      'payload': {'id': findingId, 'status': 'deleted'},
+    });
+    final noReasonResult = await peer.receiveEnvelope(
+      missingReason, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(noReasonResult.reason, 'finding_immutable');
+
+    expect((await deliver([correction])).single.outcome, SyncOutcome.applied);
+    expect(peer.findings(patient.id), isEmpty);
+    final original = peer.database.query(
+      'SELECT condition,status FROM dental_findings WHERE id=?', [findingId],
+    ).single;
+    expect(original['condition'], 'caries');
+    expect(original['status'], 'deleted');
+    final logged = peer.database.query(
+      'SELECT envelope FROM sync_log WHERE op_id=?', [correction['op_id']],
+    ).single['envelope'] as String;
+    expect(logged, contains('تصحيح موثق'));
+  });
+
   test('signed prescription action cannot rewrite clinical text', () async {
     final patient = primary.addPatient(name: 'مريض توقيع وهمي', sex: 'male');
     await deliver(await outgoing(type: 'patient'));

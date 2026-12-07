@@ -977,7 +977,8 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
       audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
-      enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+      enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update',
+        payload: {'id': id, 'status': 'deleted', 'correction_reason': reason.trim()});
     });
     updated();
   }
@@ -991,7 +992,8 @@ extension ClinicStoreClinical on ClinicStore {
         final id = r['id'] as String;
         database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
         audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
-        enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+        enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update',
+          payload: {'id': id, 'status': 'deleted', 'correction_reason': reason.trim()});
       }
     });
     updated();
