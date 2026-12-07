@@ -668,7 +668,10 @@ extension ClinicStoreSync on ClinicStore {
       'patient' => ('patients', action == 'insert' ? 'create' : 'edit'),
       'appointment' || 'waiting_queue' => ('appointments', action == 'insert' ? 'create' : 'edit'),
       'payment' => ('billing', action == 'insert' ? 'collect' : 'edit'),
-      'invoice' || 'refund' || 'cash_shift' || 'expense' || 'service' =>
+      'expense' => ('profits', 'edit'),
+      'service' => ('billing', 'edit'),
+      'cash_shift' => ('billing', 'create'),
+      'invoice' || 'refund' =>
         ('billing', action == 'insert' ? 'create' : 'edit'),
       'user' || 'device' => ('users', 'edit'),
       'encounter' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
@@ -889,6 +892,44 @@ extension ClinicStoreSync on ClinicStore {
     if (type == 'refund' && action != 'insert') {
       reject('سجل الرد المالي لا يقبل التعديل بعد إنشائه');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'refund_immutable');
+    }
+    if (type == 'expense' && action == 'insert' &&
+        (payload['created_by'] != actorId || payload['amount_minor'] is! int ||
+            (payload['amount_minor'] as int) < 0)) {
+      reject('منشئ المصروف أو مبلغه غير صالح');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_insert');
+    }
+    if (type == 'cash_shift') {
+      if (action == 'insert') {
+        if (payload['opened_by'] != actorId || payload['status'] != 'open' ||
+            payload['opening_minor'] is! int ||
+            (payload['opening_minor'] as int) < 0 ||
+            payload['expected_minor'] != payload['opening_minor'] ||
+            payload['closed_at'] != null || payload['counted_minor'] != null) {
+          reject('بيانات فتح الصندوق غير صالحة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_open');
+        }
+      } else {
+        const closeFields = {
+          'id', 'closed_at', 'expected_minor', 'counted_minor', 'note', 'status',
+        };
+        if (action != 'update' || payload['status'] != 'closed' ||
+            payload['closed_at'] is! String ||
+            (payload['closed_at'] as String).isEmpty ||
+            payload['expected_minor'] is! int ||
+            (payload['expected_minor'] as int) < 0 ||
+            payload['counted_minor'] is! int ||
+            (payload['counted_minor'] as int) < 0 ||
+            payload.keys.any((key) => !closeFields.contains(key))) {
+          reject('إغلاق الصندوق يتضمن حقولاً تاريخية أو مبالغ غير صالحة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_close');
+        }
+        final existing = database.query('SELECT status FROM cash_shifts WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] != 'open') {
+          reject('جلسة الصندوق مفقودة أو مغلقة مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_state');
+        }
+      }
     }
     if (type == 'dental_finding') {
       if (action == 'insert') {

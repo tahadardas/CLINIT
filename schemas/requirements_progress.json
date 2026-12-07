@@ -319,10 +319,11 @@
         "test/store_sync_test.dart: dental procedure creation binds doctor identity and rejects negative prices",
         "test/store_sync_test.dart: clinical child records reject rewritten history and accept supported stops",
         "test/store_sync_test.dart: patient history sync preserves record author and patient identity",
+        "test/store_sync_test.dart: financial sync uses local service and expense permissions; cash shift closure cannot rewrite opening amount",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. Allergy, condition and medication sync bind record author identity and prevent rewrites of saved clinical details. History updates preserve the existing patient identity and bind the recorder to the actor. A complete operation-by-operation inbound permission matrix remains open.",
+      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. Allergy, condition and medication sync bind record author identity and prevent rewrites of saved clinical details. History updates preserve the existing patient identity and bind the recorder to the actor. Service, expense and cash shift sync now match local permission checks. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {
@@ -848,10 +849,11 @@
         "test/widget_test.dart",
         "test/billing_widget_test.dart",
         "test/store_finance_test.dart: collection permission matches UI and storage for each role",
-        "test/store_sync_test.dart: signed payment with billing create but no collect is rejected"
+        "test/store_sync_test.dart: signed payment with billing create but no collect is rejected",
+        "test/store_sync_test.dart: financial sync uses the local permissions for services and expenses"
       ],
       "assigned_phase": "P1",
-      "notes": "Collection now requires explicit billing:collect in UI, DAO and inbound sync. Receptionist can collect when owner grants this action; no implicit grant from billing:create. Profit visibility remains separately gated. Full cashier workflow acceptance remains open."
+      "notes": "Collection now requires explicit billing:collect in UI, DAO and inbound sync. Receptionist can collect when owner grants this action; no implicit grant from billing:create. Profit visibility remains separately gated. Expense sync requires profits:edit, service sync billing:edit, cash shift sync billing:create; inbound cash shift closure preserves opening amount. Full cashier workflow acceptance remains open."
     },
     {
       "id": "REQ-FIN-005",

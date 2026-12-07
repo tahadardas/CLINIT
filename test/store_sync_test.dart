@@ -351,6 +351,72 @@ void main() {
     expect(peer.database.query('SELECT id FROM payments'), isEmpty);
   });
 
+  test('financial sync uses the local permissions for services and expenses', () async {
+    final doctor = await primary.createUser(
+      name: 'طبيب مالي وهمي', role: 'doctor', password: TestEnv.password,
+    );
+    final receptionist = await primary.createUser(
+      name: 'استقبال مالي وهمي', role: 'receptionist', password: TestEnv.password,
+    );
+    await deliver(await outgoing(type: 'user'));
+    expect(peer.can('billing', 'create', userId: doctor.id), isTrue);
+    expect(peer.can('billing', 'edit', userId: doctor.id), isFalse);
+    expect(peer.can('profits', 'edit', userId: receptionist.id), isFalse);
+
+    primary.addService(code: 'SYN-01', name: 'خدمة اختبارية', priceMinor: 100);
+    final service = (await outgoing(type: 'service')).single;
+    final forgedService = await resigned(service, {'actor_user_id': doctor.id});
+    final serviceResult = await peer.receiveEnvelope(
+      forgedService, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(serviceResult.reason, 'actor_forbidden');
+
+    primary.addExpense(category: 'اختبار', amountMinor: 100);
+    final expense = (await outgoing(type: 'expense')).single;
+    final forgedExpense = await resigned(expense, {'actor_user_id': receptionist.id});
+    final expenseResult = await peer.receiveEnvelope(
+      forgedExpense, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(expenseResult.reason, 'actor_forbidden');
+    expect(peer.database.query('SELECT id FROM expenses'), isEmpty);
+  });
+
+  test('cash shift sync preserves the opening amount and closes only once', () async {
+    final shift = primary.openShift(openingMinor: 1000);
+    final opening = (await outgoing(type: 'cash_shift')).single;
+    final forgedOpener = await resigned(opening, {
+      'op_id': 'forged-shift-opener',
+      'payload': {...opening['payload'] as Map<String, Object?>, 'opened_by': 'other-user'},
+    });
+    final openerResult = await peer.receiveEnvelope(
+      forgedOpener, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(openerResult.reason, 'shift_open');
+    expect((await deliver([opening])).single.outcome, SyncOutcome.applied);
+
+    primary.closeShift(countedMinor: 1000);
+    final closing = (await outgoing(type: 'cash_shift')).single;
+    final forgedBalance = await resigned(closing, {
+      'op_id': 'forged-shift-opening-balance',
+      'payload': {...closing['payload'] as Map<String, Object?>, 'opening_minor': 0},
+    });
+    final balanceResult = await peer.receiveEnvelope(
+      forgedBalance, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(balanceResult.reason, 'shift_close');
+    expect((await deliver([closing])).single.outcome, SyncOutcome.applied);
+    final saved = peer.database.query(
+      'SELECT opening_minor,status FROM cash_shifts WHERE id=?', [shift.id],
+    ).single;
+    expect(saved['opening_minor'], 1000);
+    expect(saved['status'], 'closed');
+    final repeated = await resigned(closing, {'op_id': 'forged-second-shift-close'});
+    final repeatedResult = await peer.receiveEnvelope(
+      repeated, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(repeatedResult.reason, 'shift_state');
+  });
+
   test('prescription sync obeys prescription permission despite encounter grant', () async {
     final patient = primary.addPatient(name: 'مريض وصفة اختبار وهمي', sex: 'male');
     final doctor = await primary.createUser(
