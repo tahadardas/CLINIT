@@ -139,6 +139,7 @@ void main() {
       expect(refused.error, contains('بصمة'));
       expect(c.store.database.query('SELECT * FROM patients'), isEmpty);
 
+      await waitForServerIdle(sa);
       sc.confirmFingerprint(
         a.store.identity.deviceId,
         a.store.identity.fingerprint,
@@ -155,6 +156,7 @@ void main() {
       expect(requests.first['code'], sc.pairingCode);
 
       a.store.approvePairing(requests.first['id'] as String);
+      await waitForServerIdle(sa);
       final joined = await sc.syncWith('127.0.0.1', sa.boundPort);
       expect(joined.ok, isTrue, reason: joined.error);
       expect(c.store.configured, isTrue);
@@ -562,6 +564,13 @@ void main() {
       expect(DateTime.now().isBefore(peer.nextRetry!), isTrue);
     },
   );
+}
+
+Future<void> waitForServerIdle(SyncService service) async {
+  for (var attempt = 0; service.isBusy && attempt < 250; attempt++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(service.isBusy, isFalse, reason: 'previous server session did not close');
 }
 
 Future<Map<String, Object?>> _signedHello(
