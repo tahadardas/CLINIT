@@ -568,20 +568,26 @@
         "test/anatomical_odontogram_test.dart: primary and mixed arches preserve orientation in RTL and LTR at 320 logical pixels"
       ],
       "assigned_phase": "P5",
-      "notes": "Interactive odontogram now exposes 32 permanent, 20 primary and mixed views with FDI identities, distinct upper/lower curved arches and stable patient-right orientation. Existing tooth identifiers and records are unchanged. The drawing remains subject to dental specialist review before production approval."
+      "notes": "Interactive odontogram now exposes 32 permanent, 20 primary and mixed views with FDI identities, distinct upper/lower curved arches and stable patient-right orientation. Existing tooth identifiers and records are unchanged. The drawing remains subject to dental specialist review before production approval.",
+      "commit": "ec3e596"
     },
     {
       "id": "REQ-DEN-002",
       "status": "InProgress",
       "implementation_files": [
         "lib/screens/dental_page.dart",
-        "lib/domain/rules.dart"
+        "lib/domain/rules.dart",
+        "lib/clinical/dental_arch_geometry.dart",
+        "lib/clinical/dental_surface_diagram.dart",
+        "lib/clinical/anatomical_odontogram.dart"
       ],
       "test_evidence": [
-        "test/dental_widget_test.dart"
+        "test/dental_widget_test.dart: selecting a drawn surface opens a preselected finding and saves only after confirmation",
+        "test/dental_arch_geometry_test.dart: mesial, distal, buccal and lingual positions follow tooth quadrant and jaw",
+        "test/anatomical_odontogram_test.dart: selected tooth surface diagram emits tooth and surface"
       ],
       "assigned_phase": "P5",
-      "notes": "Clickable tooth opens detail and surface selection per tooth type. Direct surface selection on the drawing is still pending."
+      "notes": "A selected tooth now exposes a touchable five-surface occlusal diagram; surface choice preselects the finding form and does not save before confirmation. Stored B/L codes remain compatible while tooth-specific labels distinguish facial, palatal and lingual surfaces. Clinical labels and diagram still require dental specialist review before production approval."
     },
     {
       "id": "REQ-DEN-003",

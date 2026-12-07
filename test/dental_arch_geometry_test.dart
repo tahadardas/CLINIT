@@ -45,4 +45,20 @@ void main() {
     expect(DentalRules.universalLabel(48), '32');
     expect(() => DentalRules.universalNumber(55), throwsArgumentError);
   });
+
+  test('surface targets follow midline and jaw without changing stored codes', () {
+    final upperRight = DentalArchGeometry.surfaceCells(16);
+    final upperLeft = DentalArchGeometry.surfaceCells(26);
+    final lowerRight = DentalArchGeometry.surfaceCells(46);
+    expect(upperRight['M']!.column, greaterThan(upperRight['D']!.column));
+    expect(upperLeft['M']!.column, lessThan(upperLeft['D']!.column));
+    expect(upperRight['B']!.row, lessThan(upperRight['L']!.row));
+    expect(lowerRight['B']!.row, greaterThan(lowerRight['L']!.row));
+    expect(upperRight.keys, contains('O'));
+    expect(DentalArchGeometry.surfaceCells(51).keys, contains('I'));
+    expect(DentalRules.surfaceLabelFor(11, 'B'), 'شفوي');
+    expect(DentalRules.surfaceLabelFor(16, 'L'), 'حنكي');
+    expect(DentalRules.surfaceLabelFor(46, 'L'), 'لساني');
+    expect(() => DentalArchGeometry.surfaceCells(99), throwsArgumentError);
+  });
 }

@@ -155,7 +155,13 @@ void main() {
       // Tap tooth 36 in the lower permanent arch.
       await tester.tap(find.text('36'));
       await settle(tester);
-      expect(find.textContaining('السن 36'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('السن 36'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.widgetWithText(FilledButton, 'تسجيل كشف'));
       await settle(tester);
@@ -170,6 +176,36 @@ void main() {
       expect(findings.length, 1);
       expect(findings.first.tooth, 36);
       expect(findings.first.condition, 'caries');
+    });
+
+    testWidgets('اختيار سطح من الرسم يفتح كشفاً على السطح نفسه دون حفظ مسبق', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض سطح وهمي', sex: 'male');
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), 'مريض سطح وهمي',
+      );
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.text('مريض سطح وهمي').last);
+      await settle(tester);
+
+      await tester.tap(find.text('16'));
+      await settle(tester);
+      await tester.tap(find.text('إغلاق'));
+      await settle(tester);
+      expect(env.store.findings(patient.id), isEmpty);
+      await tester.ensureVisible(find.text('M'));
+      await tester.tap(find.text('M'));
+      await settle(tester);
+      expect(find.text('كشف جديد — السن 16'), findsOneWidget);
+      expect(env.store.findings(patient.id), isEmpty);
+
+      final save = find.widgetWithText(FilledButton, 'حفظ الكشف');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await settle(tester);
+      expect(env.store.findings(patient.id).single.surface, 'M');
     });
 
     testWidgets('تخطيط إجراء علاجي متعدد الأسنان مع ربط الزيارة السريرية', (tester) async {

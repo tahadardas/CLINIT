@@ -85,6 +85,13 @@ class DentalRules {
 
   static String surfaceLabel(String code) => surfaceLabels[code] ?? code;
 
+  static String surfaceLabelFor(int tooth, String surface) {
+    if (!valid(tooth)) throw ArgumentError.value(tooth, 'tooth', 'رقم FDI غير صالح');
+    if (surface == 'B' && isAnterior(tooth)) return 'شفوي';
+    if (surface == 'L' && const {1, 2, 5, 6}.contains(quadrant(tooth))) return 'حنكي';
+    return surfaceLabel(surface);
+  }
+
   static String description(int code) {
     if (!valid(code)) return 'رقم سن غير صالح';
     final q = code ~/ 10;

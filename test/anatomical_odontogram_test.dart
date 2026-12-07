@@ -9,6 +9,7 @@ void main() {
     required void Function(int tooth, DentalChartTool tool) onToothAction,
     int? selectedTooth,
     void Function(int tooth)? onToothSelect,
+    void Function(int tooth, String surface)? onSurfaceSelect,
     VoidCallback? onReset,
     TextDirection direction = TextDirection.rtl,
   }) {
@@ -23,6 +24,7 @@ void main() {
               onToothAction: onToothAction,
               selectedTooth: selectedTooth,
               onToothSelect: onToothSelect,
+              onSurfaceSelect: onSurfaceSelect,
               onReset: onReset,
             ),
           ),
@@ -239,7 +241,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(buildHarness(
         treatments: const {},
+        selectedTooth: 55,
         onToothAction: (_, _) {},
+        onSurfaceSelect: (_, _) {},
       ));
       await tester.pumpAndSettle();
       await tester.tap(find.text('مختلطة'));
@@ -255,6 +259,24 @@ void main() {
       await tester.drag(horizontalArches.first, const Offset(-250, 0));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('اختيار سطح السن من الرسم يرسل السن والسطح فقط', (tester) async {
+      (int, String)? selection;
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        selectedTooth: 16,
+        onToothAction: (_, _) {},
+        onSurfaceSelect: (tooth, surface) => selection = (tooth, surface),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('أسطح السن 16 — اختر من الرسم'), findsOneWidget);
+      await tester.ensureVisible(find.text('M'));
+      await tester.tap(find.text('M'));
+      expect(selection, (16, 'M'));
+      await tester.ensureVisible(find.text('O'));
+      await tester.tap(find.text('O'));
+      expect(selection, (16, 'O'));
     });
   });
 }

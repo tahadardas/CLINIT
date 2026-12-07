@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/rules.dart';
 import '../ui/theme.dart';
 import 'dental_arch_geometry.dart';
+import 'dental_surface_diagram.dart';
 
 /// Available interactive dental tools modeled after clinical chart standards.
 enum DentalChartTool {
@@ -76,6 +77,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
     required this.onToothAction,
     this.selectedTooth,
     this.onToothSelect,
+    this.onSurfaceSelect,
     this.onReset,
     this.canEdit = true,
     this.labPendingTeeth = const <int>{},
@@ -87,6 +89,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
   final void Function(int tooth, DentalChartTool tool) onToothAction;
   final int? selectedTooth;
   final void Function(int tooth)? onToothSelect;
+  final void Function(int tooth, String surface)? onSurfaceSelect;
   final VoidCallback? onReset;
   final bool canEdit;
   final Set<int> labPendingTeeth;
@@ -237,6 +240,17 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
               ),
           ],
         ),
+        if (widget.selectedTooth != null && widget.onSurfaceSelect != null) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: DentalSurfaceDiagram(
+              tooth: widget.selectedTooth!,
+              onSurfaceSelected: widget.canEdit
+                  ? (surface) => widget.onSurfaceSelect!(widget.selectedTooth!, surface)
+                  : null,
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
 
         // 3. Legend bar below chart

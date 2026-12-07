@@ -216,6 +216,8 @@ class _DentalPageState extends State<DentalPage> {
               setState(() => _selectedTooth = tooth);
             },
             onToothAction: (tooth, tool) => _handleToothAction(store, tooth, tool),
+            onSurfaceSelect: (tooth, surface) =>
+                _findingDialogOnSurface(context, tooth, surface),
             onReset: _resetTreatments,
             canEdit: store.can('dental', 'edit'),
           ),
@@ -436,6 +438,21 @@ class _DentalPageState extends State<DentalPage> {
       builder: (_) => _ToothDialog(patientId: _patient!.id, tooth: tooth),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _findingDialogOnSurface(
+      BuildContext context, int tooth, String surface) async {
+    final patientId = _patient?.id;
+    if (patientId == null) return;
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FindingFormDialog(
+        patientId: patientId,
+        tooth: tooth,
+        initialSurface: surface,
+      ),
+    );
+    if (created == true && mounted) setState(() {});
   }
 
   Future<void> _addProcedure(BuildContext context, ClinicStore store) async {
@@ -2053,17 +2070,19 @@ class _ToothDialogState extends State<_ToothDialog> {
 }
 
 class _FindingFormDialog extends StatefulWidget {
-  const _FindingFormDialog({required this.patientId, required this.tooth});
+  const _FindingFormDialog({required this.patientId, required this.tooth,
+    this.initialSurface = 'whole'});
 
   final String patientId;
   final int tooth;
+  final String initialSurface;
 
   @override
   State<_FindingFormDialog> createState() => _FindingFormDialogState();
 }
 
 class _FindingFormDialogState extends State<_FindingFormDialog> {
-  String _surface = 'whole';
+  late String _surface = widget.initialSurface;
   String _condition = 'caries';
   final _notes = TextEditingController();
   String? _error;
