@@ -66,7 +66,7 @@ void main() {
     ).single.allergies, isEmpty);
   });
 
-  test('demographic edit preserves clinical fields in signed sync payload', () async {
+  test('demographic edit sends only the changed field and preserves clinical data', () async {
     final patient = env.store.addPatient(
       name: 'مريض مزامنة وهمي', phone: '0900000077', sex: 'male',
       allergies: 'تنبيه مزامنة', history: 'سجل مصطنع',
@@ -84,7 +84,13 @@ void main() {
     ).single;
     final envelope = jsonDecode(row['payload'] as String) as Map<String, dynamic>;
     final payload = envelope['payload'] as Map<String, dynamic>;
-    expect(payload['allergies'], 'تنبيه مزامنة');
-    expect(payload['history'], 'سجل مصطنع');
+    expect(payload['phone'], '0900000078');
+    expect(payload.containsKey('allergies'), isFalse);
+    expect(payload.containsKey('history'), isFalse);
+    final stored = env.store.database.query(
+      'SELECT allergies,history FROM patients WHERE id=?', [patient.id],
+    ).single;
+    expect(stored['allergies'], 'تنبيه مزامنة');
+    expect(stored['history'], 'سجل مصطنع');
   });
 }

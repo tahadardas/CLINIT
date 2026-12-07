@@ -77,7 +77,7 @@ void main() {
       await tester.tap(find.text('16'));
       await settle(tester);
 
-      expect(find.textContaining('السن 16'), findsOneWidget);
+      expect(find.textContaining('السن 16 — طاحن'), findsOneWidget);
       expect(find.text('المعالجة السريعة (اختر بنقرة واحدة)'), findsOneWidget);
       expect(find.text('حفظ معالجة السن 💾'), findsOneWidget);
 

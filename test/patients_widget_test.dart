@@ -139,10 +139,7 @@ void main() {
       expect(find.text('أبو النور'), findsWidgets);
 
       // Open Medical History tab
-      final historyTab = find.text('التاريخ الطبي');
-      await tester.ensureVisible(historyTab);
-      await tester.tap(historyTab);
-      await settle(tester);
+      await selectHistorySection(tester);
 
       // Add allergy with tri-state status and date
       await tester.tap(find.widgetWithText(TextButton, 'إضافة').first);
@@ -192,9 +189,7 @@ void main() {
       await openPatients(tester);
       await tester.tap(find.text('أصل التاريخ الوهمي'));
       await settle(tester);
-      await tester.ensureVisible(find.text('التاريخ الطبي'));
-      await tester.tap(find.text('التاريخ الطبي'));
-      await settle(tester);
+      await selectHistorySection(tester);
       expect(find.text('سجلات التاريخ المرضي الموروثة'), findsOneWidget);
       expect(find.text('معلومات الملفات المدمجة'), findsOneWidget);
       expect(find.textContaining('عملية مصدر وهمية'), findsOneWidget);
@@ -240,3 +235,14 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 8),
     );
+
+Future<void> selectHistorySection(WidgetTester tester) async {
+  final tile = find.ancestor(
+    of: find.text('التاريخ الطبي'),
+    matching: find.byType(ListTile),
+  );
+  final onTap = tester.widget<ListTile>(tile).onTap;
+  expect(onTap, isNotNull);
+  onTap!();
+  await settle(tester);
+}

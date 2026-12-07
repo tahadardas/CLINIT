@@ -671,8 +671,10 @@ class _PrintableInvoiceReceiptDialog extends StatelessWidget {
                         for (final p in payments)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 8,
+                              runSpacing: 4,
                               children: [
                                 Text('${p.methodLabel} — سند #${p.receiptNo} (${DateFmt.date(p.createdAt)})', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                                 Text(MoneyRules.format(p.amountMinor, currency: currency), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),

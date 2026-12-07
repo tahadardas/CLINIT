@@ -101,8 +101,13 @@ void main() {
       }
       final again = await sa.syncWith('127.0.0.1', sb.boundPort);
       expect(again.ok, isTrue, reason: again.error);
-      expect(again.pushed, 0);
+      // The coordinator confirms the peer's new patient in a separate event.
+      expect(again.pushed, 1);
       expect(again.pulled, 0);
+      final settled = await sa.syncWith('127.0.0.1', sb.boundPort);
+      expect(settled.ok, isTrue, reason: settled.error);
+      expect(settled.pushed, 0);
+      expect(settled.pulled, 0);
       expect(
         b.store.database.query('SELECT COUNT(*) AS c FROM patients').first['c'],
         2,
@@ -413,7 +418,8 @@ void main() {
     a.store.addPatient(name: 'مريض بعد إعادة التشغيل', sex: 'female');
     final caught = await restarted.syncWith('127.0.0.1', sa.boundPort);
     expect(caught.ok, isTrue, reason: caught.error);
-    expect(caught.pulled, 1);
+    // Patient registration and coordinator confirmation are distinct events.
+    expect(caught.pulled, 2);
     expect(
       b.store.peerInboundSequence(a.store.identity.deviceId),
       a.store.logHeadSequence,
@@ -437,10 +443,10 @@ void main() {
       a.store.addPatient(name: 'مريض إعادة الإرسال', sex: 'male');
       await a.store.sealPendingOperations();
       final logRow = a.store.database
-          .query(
-            'SELECT sequence,op_id,envelope FROM sync_log ORDER BY sequence DESC LIMIT 1',
-          )
-          .single;
+          .query('SELECT sequence,op_id,envelope FROM sync_log ORDER BY sequence')
+          .firstWhere((row) =>
+              (jsonDecode(row['envelope'] as String)
+                  as Map<String, dynamic>)['aggregate_type'] == 'patient');
       final originalEnvelope = logRow['envelope'] as String;
       final original = jsonDecode(originalEnvelope) as Map<String, Object?>;
       final unsigned = Map<String, Object?>.from(original)
@@ -474,10 +480,10 @@ void main() {
       expect(sa.isBusy, isFalse, reason: 'previous server session did not close');
       final retried = await sb.syncWith('127.0.0.1', sa.boundPort);
       expect(retried.ok, isTrue, reason: retried.error);
-      expect(retried.pulled, 1);
+      expect(retried.pulled, 2);
       expect(
         b.store.peerInboundSequence(a.store.identity.deviceId),
-        logRow['sequence'],
+        a.store.logHeadSequence,
       );
       expect(b.store.database.query('SELECT * FROM patients'), hasLength(1));
     },
