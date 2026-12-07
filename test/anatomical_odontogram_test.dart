@@ -10,13 +10,14 @@ void main() {
     int? selectedTooth,
     void Function(int tooth)? onToothSelect,
     VoidCallback? onReset,
+    TextDirection direction = TextDirection.rtl,
   }) {
     return MaterialApp(
       theme: ClinicTheme.light(),
       home: Scaffold(
         body: SingleChildScrollView(
           child: Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: direction,
             child: AnatomicalOdontogramView(
               treatments: treatments,
               onToothAction: onToothAction,
@@ -169,7 +170,7 @@ void main() {
       expect(find.text('#8'), findsNWidgets(4));
 
       // Switch to Palmer notation (1-8)
-      await tester.tap(find.text('بالمر (1-8)'));
+      await tester.tap(find.text('بالمر (1-8/A-E)'));
       await tester.pumpAndSettle();
 
       expect(find.text('(11)'), findsOneWidget);
@@ -177,10 +178,83 @@ void main() {
       expect(find.text('(48)'), findsOneWidget);
 
       // Switch to Universal American notation (1-32)
-      await tester.tap(find.text('أمريكي (1-32)'));
+      await tester.tap(find.text('أمريكي (1-32/A-T)'));
       await tester.pumpAndSettle();
 
       expect(find.text('(18)'), findsOneWidget);
+    });
+
+    testWidgets('الأسنان اللبنية والمختلطة تحافظ على FDI والاتجاه عند تبديل RTL', (tester) async {
+      int? selected;
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        onToothAction: (tooth, _) => selected = tooth,
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('لبنية (20)'));
+      await tester.pumpAndSettle();
+
+      final upper = [55, 51, 61, 65].map((tooth) => tester.getCenter(find.text('$tooth'))).toList();
+      final lower = [85, 81, 71, 75].map((tooth) => tester.getCenter(find.text('$tooth'))).toList();
+      expect(upper[0].dx, lessThan(upper[1].dx));
+      expect(upper[1].dx, lessThan(upper[2].dx));
+      expect(upper[2].dx, lessThan(upper[3].dx));
+      expect(lower[0].dx, lessThan(lower[1].dx));
+      expect(lower[1].dx, lessThan(lower[2].dx));
+      expect(lower[2].dx, lessThan(lower[3].dx));
+      expect(upper[0].dy, greaterThan(upper[1].dy));
+      expect(lower[0].dy, lessThan(lower[1].dy));
+
+      await tester.tap(find.text('55'));
+      expect(selected, 55);
+      await tester.tap(find.text('بالمر (1-8/A-E)'));
+      await tester.pumpAndSettle();
+      expect(find.text('E'), findsWidgets);
+      await tester.tap(find.text('أمريكي (1-32/A-T)'));
+      await tester.pumpAndSettle();
+      expect(find.text('A'), findsOneWidget);
+      expect(find.text('T'), findsOneWidget);
+
+      await tester.tap(find.text('مختلطة'));
+      await tester.tap(find.text('FDI'));
+      await tester.pumpAndSettle();
+      expect(find.text('18'), findsOneWidget);
+      expect(find.text('55'), findsOneWidget);
+      expect(find.text('الأسنان الدائمة'), findsNWidgets(2));
+      expect(find.text('الأسنان اللبنية'), findsNWidgets(2));
+
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        onToothAction: (tooth, _) => selected = tooth,
+        direction: TextDirection.ltr,
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('55')).dx, lessThan(tester.getCenter(find.text('65')).dx));
+    });
+
+    testWidgets('المخطط المختلط يبقى قابلاً للتمرير بعرض هاتف 320', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        onToothAction: (_, _) {},
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مختلطة'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('55'), findsOneWidget);
+      expect(find.text('18'), findsOneWidget);
+      final horizontalArches = find.byWidgetPredicate(
+        (widget) => widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      );
+      expect(horizontalArches, findsNWidgets(4));
+      await tester.drag(horizontalArches.first, const Offset(-250, 0));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

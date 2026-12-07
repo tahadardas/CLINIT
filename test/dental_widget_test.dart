@@ -188,7 +188,14 @@ void main() {
       await tester.tap(find.text('مريض الإجراءات المتعددة').last);
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'إضافة'));
+      final addProcedure = find.widgetWithText(TextButton, 'إضافة');
+      await tester.ensureVisible(addProcedure);
+      await tester.drag(
+        find.descendant(of: find.byType(DentalPage), matching: find.byType(ListView)).first,
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addProcedure);
       await settle(tester);
       expect(find.text('إجراء علاجي جديد'), findsOneWidget);
 

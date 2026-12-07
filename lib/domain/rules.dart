@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 /// Pure domain rules shared by Windows and Android. This library must not import Flutter.
 
+enum DentalDentition { permanent, primary, mixed }
+
 class DentalRules {
   DentalRules._();
 
@@ -24,6 +26,11 @@ class DentalRules {
   static const upperPrimary = <int>[55, 54, 53, 52, 51, 61, 62, 63, 64, 65];
   static const lowerPrimary = <int>[85, 84, 83, 82, 81, 71, 72, 73, 74, 75];
 
+  static List<int> archTeeth({required bool upper, required bool primary}) =>
+      upper
+          ? (primary ? upperPrimary : upperPermanent)
+          : (primary ? lowerPrimary : lowerPermanent);
+
   static bool valid(int code) => permanent.contains(code) || primary.contains(code);
   static bool isPrimary(int code) => primary.contains(code);
   static bool isAnterior(int code) => code % 10 <= 3;
@@ -44,14 +51,36 @@ class DentalRules {
 
   static int palmerNumber(int code) => code % 10;
 
+  static String palmerLabel(int code) {
+    if (!valid(code)) throw ArgumentError.value(code, 'code', 'رقم FDI غير صالح');
+    return isPrimary(code) ? String.fromCharCode(64 + code % 10) : '${code % 10}';
+  }
+
+  static String universalLabel(int code) {
+    if (!valid(code)) throw ArgumentError.value(code, 'code', 'رقم FDI غير صالح');
+    if (!isPrimary(code)) return '${universalNumber(code)}';
+    final position = code % 10;
+    final index = switch (code ~/ 10) {
+      5 => 5 - position,
+      6 => 4 + position,
+      7 => 15 - position,
+      8 => 14 + position,
+      _ => throw ArgumentError.value(code, 'code', 'رقم FDI غير صالح'),
+    };
+    return String.fromCharCode(65 + index);
+  }
+
   static int universalNumber(int code) {
+    if (!permanent.contains(code)) {
+      throw ArgumentError.value(code, 'code', 'الترقيم الرقمي الأمريكي للأسنان الدائمة فقط');
+    }
     const map = <int, int>{
       18: 1, 17: 2, 16: 3, 15: 4, 14: 5, 13: 6, 12: 7, 11: 8,
       21: 9, 22: 10, 23: 11, 24: 12, 25: 13, 26: 14, 27: 15, 28: 16,
       38: 17, 37: 18, 36: 19, 35: 20, 34: 21, 33: 22, 32: 23, 31: 24,
       41: 25, 42: 26, 43: 27, 44: 28, 45: 29, 46: 30, 47: 31, 48: 32,
     };
-    return map[code] ?? code;
+    return map[code]!;
   }
 
   static String surfaceLabel(String code) => surfaceLabels[code] ?? code;
