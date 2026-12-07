@@ -41,27 +41,48 @@ class _DentalLabsPageState extends State<DentalLabsPage> {
       padding: const EdgeInsets.all(24),
       children: [
         // Header
-        Row(
-          children: [
-            const Icon(Icons.biotech_outlined, color: Color(0xFF164E63), size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final title = Row(
+              children: [
+                const Icon(Icons.biotech_outlined, color: Color(0xFF164E63), size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('معاملات وطلبات مخابر الأسنان', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                      const Text('متابعة الطبعات والقياسات المرسلة، تكاليف المخابر، وحالة التصنيع والاستلام والتركيب', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            final createButton = FilledButton.icon(
+              onPressed: () => _createLabOrder(context, store),
+              icon: const Icon(Icons.add),
+              label: const Text('طلب مخبر جديد'),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+            );
+            if (constraints.maxWidth < 600) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('معاملات وطلبات مخابر الأسنان', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                  const Text('متابعة الطبعات والقياسات المرسلة، تكاليف المخابر، وحالة التصنيع والاستلام والتركيب', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  title,
+                  if (store.can('dental', 'create')) ...[
+                    const SizedBox(height: 12),
+                    createButton,
+                  ],
                 ],
-              ),
-            ),
-            if (store.can('dental', 'create'))
-              FilledButton.icon(
-                onPressed: () => _createLabOrder(context, store),
-                icon: const Icon(Icons.add),
-                label: const Text('طلب مخبر جديد'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
-              ),
-          ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: title),
+                if (store.can('dental', 'create')) createButton,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 16),
 

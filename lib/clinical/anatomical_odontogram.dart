@@ -189,11 +189,15 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                   Row(
                     children: [
                       Expanded(child: Divider(color: t.border.withValues(alpha: 0.4), height: 1)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'خط الإطباق والتماثل',
-                          style: TextStyle(fontSize: 11, color: t.inkMuted, fontWeight: FontWeight.w500),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'خط الإطباق والتماثل',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, color: t.inkMuted, fontWeight: FontWeight.w500),
+                          ),
                         ),
                       ),
                       Expanded(child: Divider(color: t.border.withValues(alpha: 0.4), height: 1)),

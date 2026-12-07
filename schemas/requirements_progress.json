@@ -1453,16 +1453,18 @@
         "lib/ui/widgets.dart",
         "lib/screens/devices_page.dart",
         "lib/screens/patient_dossier_page.dart",
-        "lib/clinical/anatomical_odontogram.dart"
+        "lib/clinical/anatomical_odontogram.dart",
+        "lib/screens/dental_labs_page.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة",
         "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x",
         "test/patient_workspace_test.dart: all patient sections stay reachable at 320 and gain a side panel at 1440",
-        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape"
+        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape",
+        "test/responsive_layout_test.dart: all visible routes and every permitted patient section rendered without layout errors at 320/360/393/600/768/1024/1440"
       ],
       "assigned_phase": "P0-P5",
-      "notes": ">=1024 permanent shell sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables. PatientWorkspace uses a complete section selector below 600 and a split navigation panel from 1000 logical pixels. Full screen-by-screen feature parity and 320-1440 acceptance remain open.",
+      "notes": ">=1024 permanent shell sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables. PatientWorkspace uses a complete section selector below 600 and a split navigation panel from 1000 logical pixels. Automated route and patient-section layout sweep covers 320-1440. Deeper interaction parity and accessibility acceptance across all screens remain open.",
       "commit": "e15a72f"
     },
     {
