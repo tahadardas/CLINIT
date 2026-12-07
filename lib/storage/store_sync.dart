@@ -893,11 +893,28 @@ extension ClinicStoreSync on ClinicStore {
       reject('سجل الرد المالي لا يقبل التعديل بعد إنشائه');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'refund_immutable');
     }
-    if (type == 'expense' && action == 'insert' &&
-        (payload['created_by'] != actorId || payload['amount_minor'] is! int ||
-            (payload['amount_minor'] as int) < 0)) {
-      reject('منشئ المصروف أو مبلغه غير صالح');
-      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_insert');
+    if (type == 'expense') {
+      if (action == 'insert') {
+        if (payload['created_by'] != actorId || payload['amount_minor'] is! int ||
+            (payload['amount_minor'] as int) < 0 || payload['voided_at'] != null) {
+          reject('منشئ المصروف أو مبلغه غير صالح');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_insert');
+        }
+      } else {
+        if (action != 'update' || payload['voided_at'] is! String ||
+            (payload['voided_at'] as String).isEmpty ||
+            (payload['void_reason']?.toString().trim().isEmpty ?? true) ||
+            payload.keys.any((key) =>
+                !const {'id', 'voided_at', 'void_reason'}.contains(key))) {
+          reject('لا يجوز تغيير مبلغ المصروف؛ الإلغاء يتطلب سبباً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_immutable');
+        }
+        final existing = database.query('SELECT voided_at FROM expenses WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['voided_at'] != null) {
+          reject('المصروف مفقود أو ملغى مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_void_state');
+        }
+      }
     }
     if (type == 'cash_shift') {
       if (action == 'insert') {

@@ -30,7 +30,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 12;
+  static const latestSchemaVersion = 13;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -182,6 +182,7 @@ class ClinicDatabase {
       if (v < 10) _upgradeToV10();
       if (v < 11) _upgradeToV11();
       if (v < 12) _upgradeToV12();
+      if (v < 13) _upgradeToV13();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -640,6 +641,12 @@ class ClinicDatabase {
   void _upgradeToV12() {
     db.execute("ALTER TABLE patients ADD COLUMN registration_state TEXT NOT NULL DEFAULT 'committed' CHECK(registration_state IN ('pending','committed'))");
     db.execute('CREATE INDEX patient_registration_state ON patients(registration_state,merged_into)');
+  }
+
+  void _upgradeToV13() {
+    db.execute('ALTER TABLE expenses ADD COLUMN voided_at TEXT');
+    db.execute("ALTER TABLE expenses ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE INDEX expense_voided_at ON expenses(voided_at,incurred_at)');
   }
 
   void _seedOrthopedicCatalog() {

@@ -501,9 +501,9 @@ extension ClinicStoreFinance on ClinicStore {
 
   // ------------------------------------------------------------------ expenses
 
-  List<Expense> expenses({DateTime? from, DateTime? to, String category = '', String search = '', int limit = 500}) {
+  List<Expense> expenses({DateTime? from, DateTime? to, String category = '', String search = '', int limit = 500, bool includeVoided = false}) {
     require('profits', 'view');
-    final where = <String>[];
+    final where = <String>[if (!includeVoided) 'e.voided_at IS NULL'];
     final params = <Object?>[];
     if (category.isNotEmpty) {
       where.add('e.category=?');
@@ -552,6 +552,7 @@ extension ClinicStoreFinance on ClinicStore {
       enqueueOperation(entity: 'expense', entityId: id, action: 'insert', payload: {
         'id': id, 'category': category.trim(), 'description': description.trim(),
         'amount_minor': amountMinor, 'incurred_at': at, 'created_by': currentUserId,
+        'created_at': now,
         'vendor': vendor.trim(), 'invoice_no': invoiceNo.trim(), 'attachment_id': attachmentId.trim(),
       });
     });
@@ -559,12 +560,19 @@ extension ClinicStoreFinance on ClinicStore {
     return expenses().firstWhere((e) => e.id == id);
   }
 
-  void deleteExpense(String id) {
+  void deleteExpense(String id, {required String reason}) {
     require('profits', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب إلغاء المصروف مطلوب');
+    final rows = database.query('SELECT voided_at FROM expenses WHERE id=?', [id]);
+    if (rows.isEmpty || rows.single['voided_at'] != null) {
+      throw StateError('المصروف مفقود أو ملغى مسبقاً');
+    }
     database.transaction(() {
-      database.execute('DELETE FROM expenses WHERE id=?', [id]);
-      audit('expense.delete', id);
-      enqueueOperation(entity: 'expense', entityId: id, action: 'delete', payload: {'id': id});
+      database.execute('UPDATE expenses SET voided_at=?,void_reason=? WHERE id=?', [now, reason.trim(), id]);
+      audit('expense.void', id, details: 'reason=${reason.trim()}');
+      enqueueOperation(entity: 'expense', entityId: id, action: 'update', payload: {
+        'id': id, 'voided_at': now, 'void_reason': reason.trim(),
+      });
     });
     updated();
   }
@@ -827,7 +835,7 @@ extension ClinicStoreFinance on ClinicStore {
         : "WHERE ${where.join(' AND ')} AND voided_at IS NULL AND commit_state='committed'";
     final collected = (database.query('SELECT COALESCE(SUM(amount_minor),0) AS s FROM payments $collectedClause', params).first['s'] as int);
     final refunded = (database.query('SELECT COALESCE(SUM(amount_minor),0) AS s FROM refunds $clause', params).first['s'] as int);
-    final expenseWhere = <String>[];
+    final expenseWhere = <String>['voided_at IS NULL'];
     final expenseParams = <Object?>[];
     if (from != null) {
       expenseWhere.add('incurred_at>=?');

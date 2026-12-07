@@ -48,6 +48,26 @@ void main() {
     expect(store.discountApprovals(invoice.id).single['approved_minor'], 7810);
   });
 
+  test('expense cancellation keeps the historical amount and excludes it from profit', () {
+    final expense = store.addExpense(category: 'اختبار', amountMinor: 2500);
+    expect(store.profitReport().expenses, 2500);
+    expect(() => store.deleteExpense(expense.id, reason: ' '), throwsArgumentError);
+    store.deleteExpense(expense.id, reason: 'إدخال مكرر');
+    expect(store.expenses(), isEmpty);
+    final visibleHistory = store.expenses(includeVoided: true).single;
+    expect(visibleHistory.amountMinor, 2500);
+    expect(visibleHistory.voidedAt, isNotNull);
+    expect(visibleHistory.voidReason, 'إدخال مكرر');
+    expect(store.profitReport().expenses, 0);
+    final saved = store.database.query(
+      'SELECT amount_minor,voided_at,void_reason FROM expenses WHERE id=?', [expense.id],
+    ).single;
+    expect(saved['amount_minor'], 2500);
+    expect(saved['voided_at'], isNotNull);
+    expect(saved['void_reason'], 'إدخال مكرر');
+    expect(() => store.deleteExpense(expense.id, reason: 'ثانية'), throwsStateError);
+  });
+
   test('a line-level discount is also recorded as an approval', () {
     final invoice = makeInvoice();
     expect(invoice.discountMinor, 2000);

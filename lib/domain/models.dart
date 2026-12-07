@@ -1182,6 +1182,8 @@ class Expense {
     this.vendor = '',
     this.invoiceNo = '',
     this.attachmentId = '',
+    this.voidedAt,
+    this.voidReason = '',
   });
 
   final String id;
@@ -1194,6 +1196,8 @@ class Expense {
   final String vendor;
   final String invoiceNo;
   final String attachmentId;
+  final DateTime? voidedAt;
+  final String voidReason;
 
   String get categoryLabel {
     switch (category) {
@@ -1227,6 +1231,8 @@ class Expense {
         vendor: _str(r['vendor']),
         invoiceNo: _str(r['invoice_no']),
         attachmentId: _str(r['attachment_id']),
+        voidedAt: _dt(r['voided_at']),
+        voidReason: _str(r['void_reason']),
       );
 }
 

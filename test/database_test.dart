@@ -126,4 +126,31 @@ void main() {
     expect(String.fromCharCodes(bytes.take(15)), isNot('SQLite format 3'));
     db.close();
   });
+
+  test('v13 migration retains existing expense amounts', () {
+    final path = '${temp.path}${Platform.pathSeparator}expense-v12.db';
+    final key = ClinicDatabase.generateKeyHex();
+    final old = ClinicDatabase.openAt(path, key);
+    old.execute(
+      "INSERT INTO expenses(id,category,amount_minor,incurred_at,created_by,created_at) "
+      "VALUES('exp-old','اختبار',4300,'2026-01-01','owner','2026-01-01')",
+    );
+    old.execute('DROP INDEX expense_voided_at');
+    old.execute('ALTER TABLE expenses DROP COLUMN void_reason');
+    old.execute('ALTER TABLE expenses DROP COLUMN voided_at');
+    old.execute('DELETE FROM schema_migrations WHERE version=13');
+    old.execute('PRAGMA user_version=12');
+    old.close();
+
+    final migrated = ClinicDatabase.openAt(path, key);
+    expect(migrated.currentVersion, 13);
+    final row = migrated.query(
+      "SELECT amount_minor,voided_at,void_reason FROM expenses WHERE id='exp-old'",
+    ).single;
+    expect(row['amount_minor'], 4300);
+    expect(row['voided_at'], isNull);
+    expect(row['void_reason'], '');
+    expect(migrated.integrityProblems(), isEmpty);
+    migrated.close();
+  });
 }

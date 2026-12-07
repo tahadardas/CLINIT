@@ -887,14 +887,20 @@
       "implementation_files": [
         "lib/storage/store_clinical.dart",
         "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
+        "lib/storage/database.dart",
         "lib/screens/dental_page.dart",
         "lib/screens/expenses_page.dart"
       ],
       "test_evidence": [
-        "test/dental_lab_and_expenses_test.dart"
+        "test/dental_lab_and_expenses_test.dart",
+        "test/store_finance_test.dart: expense cancellation keeps the historical amount and excludes it from profit",
+        "test/store_sync_test.dart: expense cancellation replicates without rewriting its historical amount",
+        "test/database_test.dart: v13 migration retains existing expense amounts",
+        "test/expenses_widget_test.dart: expense cancellation requests a reason and keeps a visible audit row"
       ],
       "assigned_phase": "P3-P5",
-      "notes": "Clinic consumables tracking per tooth and per procedure, clinic profit and expense breakdown, and net profitability calculation."
+      "notes": "Clinic consumables tracking per tooth and per procedure, clinic profit and expense breakdown, and net profitability calculation. Expense cancellation retains the original amount, actor and reason in encrypted SQLite; active profit totals exclude voided expenses while the UI can show them for audit. V13 migration retains old rows and sync sends created_at and reasoned voids. Historical expenses previously hard-deleted cannot be reconstructed."
     },
     {
       "id": "REQ-FIN-008",

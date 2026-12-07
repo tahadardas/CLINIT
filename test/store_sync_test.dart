@@ -381,6 +381,40 @@ void main() {
     expect(peer.database.query('SELECT id FROM expenses'), isEmpty);
   });
 
+  test('expense cancellation replicates without rewriting its historical amount', () async {
+    final expense = primary.addExpense(category: 'اختبار', amountMinor: 2300);
+    await deliver(await outgoing(type: 'expense'));
+    primary.deleteExpense(expense.id, reason: 'إدخال مكرر');
+    final cancellation = (await outgoing(type: 'expense')).single;
+    final forgedAmount = await resigned(cancellation, {
+      'op_id': 'forged-expense-amount',
+      'payload': {
+        ...cancellation['payload'] as Map<String, Object?>,
+        'amount_minor': 0,
+      },
+    });
+    final amountResult = await peer.receiveEnvelope(
+      forgedAmount, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(amountResult.reason, 'expense_immutable');
+    final legacyDelete = await resigned(cancellation, {
+      'op_id': 'forged-expense-delete',
+      'action': 'delete',
+      'payload': {'id': expense.id},
+    });
+    final deleteResult = await peer.receiveEnvelope(
+      legacyDelete, transportDeviceId: primary.identity.deviceId,
+    );
+    expect(deleteResult.reason, 'expense_immutable');
+    expect((await deliver([cancellation])).single.outcome, SyncOutcome.applied);
+    expect(peer.expenses(), isEmpty);
+    final saved = peer.database.query(
+      'SELECT amount_minor,void_reason FROM expenses WHERE id=?', [expense.id],
+    ).single;
+    expect(saved['amount_minor'], 2300);
+    expect(saved['void_reason'], 'إدخال مكرر');
+  });
+
   test('cash shift sync preserves the opening amount and closes only once', () async {
     final shift = primary.openShift(openingMinor: 1000);
     final opening = (await outgoing(type: 'cash_shift')).single;
