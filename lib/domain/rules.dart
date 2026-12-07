@@ -567,7 +567,7 @@ const resources = <String, String>{
   'settings': 'إعدادات العيادة',
 };
 
-const actions = <String>['view', 'create', 'edit', 'delete', 'sign', 'export', 'collect'];
+const actions = <String>['view', 'create', 'edit', 'delete', 'sign', 'print', 'export', 'collect'];
 
 const roleLabels = <String, String>{
   'owner': 'الطبيب المالك',
@@ -590,23 +590,23 @@ class AccessRules {
       'attachments_administrative:view', 'attachments_administrative:create', 'attachments_administrative:export',
       'orthopedics:view', 'orthopedics:create', 'orthopedics:edit',
       'encounters:view', 'encounters:create', 'encounters:edit', 'encounters:sign',
-      'prescriptions:view', 'prescriptions:create', 'prescriptions:sign',
-      'billing:view', 'billing:create', 'billing:collect', 'profits:view', 'profits:create', 'profits:edit',
+      'prescriptions:view', 'prescriptions:create', 'prescriptions:sign', 'prescriptions:print', 'prescriptions:export',
+      'billing:view', 'billing:create', 'billing:collect', 'billing:print', 'billing:export', 'profits:view', 'profits:create', 'profits:edit',
     },
     'receptionist': {
       'dashboard:view', 'patients:view', 'patients:create', 'patients:edit',
       'appointments:view', 'appointments:create', 'appointments:edit',
-      'billing:view', 'billing:create',
+      'billing:view', 'billing:create', 'billing:print', 'billing:export',
       'attachments_administrative:view', 'attachments_administrative:create', 'attachments_administrative:export',
     },
     'accountant': {
       'dashboard:view', 'patients:view', 'appointments:view',
-      'billing:view', 'billing:create', 'billing:edit', 'profits:view', 'profits:create', 'profits:edit',
+      'billing:view', 'billing:create', 'billing:edit', 'billing:print', 'billing:export', 'profits:view', 'profits:create', 'profits:edit',
       'attachments_administrative:view',
     },
     'manager': {
       'dashboard:view', 'patients:view', 'appointments:view', 'appointments:create',
-      'appointments:edit', 'billing:view', 'billing:create', 'profits:view', 'profits:create', 'profits:edit',
+      'appointments:edit', 'billing:view', 'billing:create', 'billing:print', 'billing:export', 'profits:view', 'profits:create', 'profits:edit',
       'users:view',
       'attachments_administrative:view', 'attachments_administrative:create',
     },

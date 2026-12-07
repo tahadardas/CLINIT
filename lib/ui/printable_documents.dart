@@ -1,10 +1,90 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
 import '../domain/models.dart';
 import '../domain/rules.dart';
+import '../services/clinical_pdf.dart';
 import '../storage/clinic_store.dart';
 import 'adaptive.dart';
 import 'widgets.dart';
+
+Future<void> _printDocument(
+  BuildContext context, {
+  required ClinicStore store,
+  required String title,
+  required String target,
+  required Future<Uint8List> Function() generate,
+}) async {
+  try {
+    final bytes = await generate();
+    final accepted = await Printing.layoutPdf(
+      name: title,
+      format: PdfPageFormat.a4,
+      dynamicLayout: false,
+      onLayout: (_) async => bytes,
+    );
+    if (!context.mounted) return;
+    if (accepted) {
+      store.audit('document.print.submitted', target);
+      showSnack(context, 'تم تسليم PDF إلى خدمة الطباعة');
+      Navigator.pop(context);
+    }
+  } catch (error) {
+    if (context.mounted) showSnack(context, describeError(error), error: true);
+  }
+}
+
+Future<void> _saveDocument(
+  BuildContext context, {
+  required ClinicStore store,
+  required String fileName,
+  required String target,
+  required Future<Uint8List> Function() generate,
+}) async {
+  try {
+    final bytes = await generate();
+    final saved = await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: bytes,
+      mimeType: 'application/pdf',
+      dialogTitle: 'حفظ PDF',
+    );
+    if (!context.mounted) return;
+    if (saved != null) {
+      store.audit('document.pdf.exported', target);
+      showSnack(context, 'تم حفظ ملف PDF');
+    }
+  } catch (error) {
+    if (context.mounted) showSnack(context, describeError(error), error: true);
+  }
+}
+
+Widget _previewHeader(BuildContext context, IconData icon, String title) => Row(
+      children: [
+        Icon(icon, color: const Color(0xFF164E63), size: 24),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: const Color(0xFF164E63),
+          )),
+        ),
+        IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+          tooltip: 'إغلاق',
+        ),
+      ],
+    );
+
+Widget _paperPreview(Widget sheet) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(width: 560, child: sheet),
+    );
 
 /// Shows an authentic, professional medical prescription document preview ready for printing.
 Future<void> showPrintablePrescriptionDialog(
@@ -41,15 +121,15 @@ class _PrintablePrescriptionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final patientName = (prescription['patient_name'] as String?)?.trim() ?? patient?.name ?? '—';
-    final doctorName = (prescription['doctor_name'] as String?)?.trim() ?? store.currentUser?.name ?? 'طبيب المركز';
+    final doctorName = (prescription['doctor_name'] as String?)?.trim() ?? store.currentUser?.name ?? 'غير محدد';
     final issuedDate = DateTime.tryParse(prescription['issued_at'] as String? ?? '') ?? DateTime.now();
     final rxId = (prescription['id'] as String? ?? '').length >= 8
         ? (prescription['id'] as String).substring(0, 8).toUpperCase()
-        : '001';
+        : '—';
 
-    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'عيادة النور التخصصية';
-    final phone = store.clinicPhone.isNotEmpty ? store.clinicPhone : '011-2345678';
-    final address = store.clinicAddress.isNotEmpty ? store.clinicAddress : 'الشارع العام - مجمع الأطباء';
+    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'العيادة';
+    final phone = store.clinicPhone;
+    final address = store.clinicAddress;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -64,33 +144,11 @@ class _PrintablePrescriptionDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Top Action Toolbar
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.print_outlined, color: Color(0xFF164E63), size: 24),
-                        const SizedBox(width: 8),
-                        Text(
-                          'معاينة الطباعة — وصفة طبية',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF164E63),
-                              ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
-                      tooltip: 'إغلاق',
-                    ),
-                  ],
-                ),
+                _previewHeader(context, Icons.print_outlined, 'معاينة الطباعة — وصفة طبية'),
                 const SizedBox(height: 12),
 
                 // Medical Sheet Container (A4 Ratio Simulation)
-                Container(
+                _paperPreview(Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
@@ -315,24 +373,54 @@ class _PrintablePrescriptionDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
+                )),
 
                 const SizedBox(height: 20),
 
                 // Dialog Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 12,
+                  runSpacing: 8,
                   children: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('إغلاق'),
                     ),
-                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: store.can('prescriptions', 'export')
+                          ? () => _saveDocument(
+                                context,
+                                store: store,
+                                fileName: 'prescription_${prescription['id'] ?? 'document'}.pdf',
+                                target: '${prescription['id'] ?? ''}',
+                                generate: () => ClinicalPdf.prescription(
+                                  store: store,
+                                  prescription: prescription,
+                                  items: items,
+                                  patient: patient,
+                                  action: 'export',
+                                ),
+                              )
+                          : null,
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('حفظ PDF'),
+                    ),
                     FilledButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        showSnack(context, 'تم إرسال الوصفة الطبية إلى الطابعة بنجاح 🖨️');
-                      },
+                      onPressed: store.can('prescriptions', 'print')
+                          ? () => _printDocument(
+                                context,
+                                store: store,
+                                title: 'وصفة طبية',
+                                target: '${prescription['id'] ?? ''}',
+                                generate: () => ClinicalPdf.prescription(
+                                  store: store,
+                                  prescription: prescription,
+                                  items: items,
+                                  patient: patient,
+                                ),
+                              )
+                          : null,
                       icon: const Icon(Icons.print),
                       label: const Text('طباعة الوصفة'),
                       style: FilledButton.styleFrom(
@@ -385,9 +473,9 @@ class _PrintableInvoiceReceiptDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'عيادة النور التخصصية';
-    final phone = store.clinicPhone.isNotEmpty ? store.clinicPhone : '011-2345678';
-    final address = store.clinicAddress.isNotEmpty ? store.clinicAddress : 'الشارع العام - مجمع الأطباء';
+    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'العيادة';
+    final phone = store.clinicPhone;
+    final address = store.clinicAddress;
     final currency = store.currency;
 
     return Directionality(
@@ -403,33 +491,11 @@ class _PrintableInvoiceReceiptDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Top Header Toolbar
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.receipt_long_outlined, color: Color(0xFF164E63), size: 24),
-                        const SizedBox(width: 8),
-                        Text(
-                          'معاينة الطباعة — سند قبض وفاتورة',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF164E63),
-                              ),
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(context),
-                      tooltip: 'إغلاق',
-                    ),
-                  ],
-                ),
+                _previewHeader(context, Icons.receipt_long_outlined, 'معاينة الطباعة — سند قبض وفاتورة'),
                 const SizedBox(height: 12),
 
                 // Invoice Printable Paper Container
-                Container(
+                _paperPreview(Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
@@ -503,8 +569,10 @@ class _PrintableInvoiceReceiptDialog extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 4,
                           children: [
                             Text('المريض: ${invoice.patientName}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                             Text('الحالة: ${invoice.statusLabel}', style: TextStyle(
@@ -639,24 +707,54 @@ class _PrintableInvoiceReceiptDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
+                )),
 
                 const SizedBox(height: 20),
 
                 // Dialog Action Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 12,
+                  runSpacing: 8,
                   children: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('إغلاق'),
                     ),
-                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: store.can('billing', 'export')
+                          ? () => _saveDocument(
+                                context,
+                                store: store,
+                                fileName: 'invoice_${invoice.no}.pdf',
+                                target: invoice.id,
+                                generate: () => ClinicalPdf.invoiceReceipt(
+                                  store: store,
+                                  invoice: invoice,
+                                  lines: lines,
+                                  payments: payments,
+                                  action: 'export',
+                                ),
+                              )
+                          : null,
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('حفظ PDF'),
+                    ),
                     FilledButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        showSnack(context, 'تم إرسال الفاتورة وسند القبض إلى الطابعة بنجاح 🖨️');
-                      },
+                      onPressed: store.can('billing', 'print')
+                          ? () => _printDocument(
+                                context,
+                                store: store,
+                                title: 'فاتورة ${invoice.no}',
+                                target: invoice.id,
+                                generate: () => ClinicalPdf.invoiceReceipt(
+                                  store: store,
+                                  invoice: invoice,
+                                  lines: lines,
+                                  payments: payments,
+                                ),
+                              )
+                          : null,
                       icon: const Icon(Icons.print),
                       label: const Text('طباعة السند والفاتورة'),
                       style: FilledButton.styleFrom(
@@ -705,9 +803,9 @@ class _PrintableReferralDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'عيادة النور التخصصية';
-    final phone = store.clinicPhone.isNotEmpty ? store.clinicPhone : '011-2345678';
-    final address = store.clinicAddress.isNotEmpty ? store.clinicAddress : 'الشارع العام - مجمع الأطباء';
+    final clinicName = store.clinicName.isNotEmpty ? store.clinicName : 'العيادة';
+    final phone = store.clinicPhone;
+    final address = store.clinicAddress;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -721,27 +819,9 @@ class _PrintableReferralDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.description_outlined, color: Color(0xFF164E63), size: 24),
-                        const SizedBox(width: 8),
-                        Text(
-                          'معاينة الطباعة — تقرير إحالة طبية',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF164E63),
-                              ),
-                        ),
-                      ],
-                    ),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-                  ],
-                ),
+                _previewHeader(context, Icons.description_outlined, 'معاينة الطباعة — تقرير إحالة طبية'),
                 const SizedBox(height: 12),
-                Container(
+                _paperPreview(Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
@@ -754,8 +834,10 @@ class _PrintableReferralDialog extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 8,
                         children: [
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -846,18 +928,46 @@ class _PrintableReferralDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
+                )),
                 const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 12,
+                  runSpacing: 8,
                   children: [
                     TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
-                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: store.can('prescriptions', 'export')
+                          ? () => _saveDocument(
+                                context,
+                                store: store,
+                                fileName: 'referral_${referral.id}.pdf',
+                                target: referral.id,
+                                generate: () => ClinicalPdf.referral(
+                                  store: store,
+                                  referral: referral,
+                                  patient: patient,
+                                  action: 'export',
+                                ),
+                              )
+                          : null,
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('حفظ PDF'),
+                    ),
                     FilledButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        showSnack(context, 'تم إرسال تقرير الإحالة إلى الطابعة بنجاح 🖨️');
-                      },
+                      onPressed: store.can('prescriptions', 'print')
+                          ? () => _printDocument(
+                                context,
+                                store: store,
+                                title: 'إحالة طبية',
+                                target: referral.id,
+                                generate: () => ClinicalPdf.referral(
+                                  store: store,
+                                  referral: referral,
+                                  patient: patient,
+                                ),
+                              )
+                          : null,
                       icon: const Icon(Icons.print),
                       label: const Text('طباعة الإحالة'),
                       style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),

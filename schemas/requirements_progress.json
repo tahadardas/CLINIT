@@ -219,11 +219,11 @@
     },
     {
       "id": "REQ-AUTH-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/domain/rules.dart", "lib/services/clinical_pdf.dart"],
+      "test_evidence": ["test/clinical_pdf_test.dart: print denial prevents PDF generation while export remains a distinct permission; view denial blocks export", "test/printable_documents_widget_test.dart: unauthorized print button is disabled while export stays available"],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Print and export are separate owner-controlled actions for clinical and financial documents. Full module.resource.action.scope granularity remains open."
     },
     {
       "id": "REQ-AUTH-003",
@@ -954,11 +954,11 @@
     },
     {
       "id": "REQ-DOC-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/services/clinical_pdf.dart", "lib/ui/printable_documents.dart", "lib/domain/rules.dart", "pubspec.yaml", "assets/fonts/Amiri-Regular.ttf", "assets/fonts/Amiri-Bold.ttf"],
+      "test_evidence": ["test/clinical_pdf_test.dart: Arabic A4 prescription, invoice/receipt and referral PDFs generated offline with permission denial and a 7-page prescription", "test/printable_documents_widget_test.dart: print and save actions reachable at 320dp", "Synthetic PDF pages rendered with pdftoppm and visually reviewed", "flutter build windows --debug: PASS", "flutter build apk --debug: PASS"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Offline Arabic PDF generation and native print/save entry points added. Amiri font is bundled under OFL; pdf and printing are Apache-2.0; newly resolved transitive packages are MIT, BSD or Apache-2.0. Windows and Android debug builds pass. Printer hardware, Android save dialog and clinical review of printed layouts still need device acceptance."
     },
     {
       "id": "REQ-DOC-005",
