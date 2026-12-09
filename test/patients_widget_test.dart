@@ -237,12 +237,15 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
     );
 
 Future<void> selectHistorySection(WidgetTester tester) async {
-  final tile = find.ancestor(
-    of: find.text('التاريخ الطبي'),
-    matching: find.byType(ListTile),
+  final sidebar = find.byKey(const Key('patient-workspace-side-navigation'));
+  final target = find.descendant(
+    of: sidebar,
+    matching: find.text('التاريخ الطبي'),
   );
-  final onTap = tester.widget<ListTile>(tile).onTap;
-  expect(onTap, isNotNull);
-  onTap!();
+  final scrollable = find.descendant(of: sidebar, matching: find.byType(Scrollable));
+  await tester.drag(scrollable, const Offset(0, -200));
+  await settle(tester);
+  expect(tester.getRect(target).center.dy, lessThan(tester.getRect(sidebar).bottom));
+  await tester.tap(target);
   await settle(tester);
 }

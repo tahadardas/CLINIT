@@ -19,8 +19,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -49,8 +49,8 @@ jobs:
       CLINIT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       CLINIT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -81,7 +81,7 @@ jobs:
           ! grep -qi 'Android Debug' android-signature.txt
           jarsigner -verify build/app/outputs/bundle/release/app-release.aab | tee android-aab-signature.txt
           sha256sum build/app/outputs/flutter-apk/app-release.apk build/app/outputs/bundle/release/app-release.aab > android-sha256.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: clinit-android-signed-${{ inputs.version }}
           if-no-files-found: error
@@ -99,7 +99,7 @@ jobs:
       CLINIT_LICENSE_PUBKEY: ${{ vars.CLINIT_LICENSE_PUBKEY }}
       CLINIT_WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.0'
@@ -157,7 +157,7 @@ jobs:
           if ($uninstall.ExitCode -ne 0) { throw 'Silent uninstaller smoke test failed.' }
           Start-Sleep -Seconds 2
           if (Test-Path "$installRoot\clinit.exe") { throw 'Application binary remained after uninstall.' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: clinit-windows-signed-installer-${{ inputs.version }}
           if-no-files-found: error
