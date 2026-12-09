@@ -610,7 +610,10 @@ class SyncService extends ChangeNotifier {
               : remoteHashes.contains(row['sha256'] as String);
           if (known) continue;
           final sent = await _sendAttachment(link, row, peerDeviceId);
-          if (sent) sentFiles++;
+          if (!sent) {
+            throw StateError('فشل نقل مرفق مطلوب؛ لم تكتمل مزامنة الملفات');
+          }
+          sentFiles++;
         }
       }
 
@@ -630,7 +633,15 @@ class SyncService extends ChangeNotifier {
       });
       while (true) {
         final message = await link.next();
-        if (message == null || message['type'] == 'reverse_done') break;
+        if (message == null) {
+          throw StateError('انقطع الاتصال قبل اكتمال نقل المرفقات');
+        }
+        if (message['type'] == 'reverse_done') {
+          if ((message['failed_count'] as num?)?.toInt() != 0) {
+            throw StateError('فشل نقل مرفق مطلوب من الجهاز المقابل');
+          }
+          break;
+        }
         if (await _receiveAttachmentMessage(link, message, peerDeviceId)) {
           receivedFiles++;
         }
@@ -888,12 +899,14 @@ class SyncService extends ChangeNotifier {
     socket.setOption(SocketOption.tcpNoDelay, true);
     final link = _PeerLink(socket, readTimeout: frameTimeout);
     String peerDeviceId = '';
+    var ownsServerSession = false;
     try {
       if (_serverBusy) {
         await link.sendRaw({'type': 'reject', 'reason': 'busy'});
         return;
       }
       _serverBusy = true;
+      ownsServerSession = true;
       final hello = await link.nextRaw();
       if (hello == null || hello['type'] != 'hello') {
         await link.sendRaw({'type': 'reject', 'reason': 'handshake'});
@@ -1039,10 +1052,14 @@ class SyncService extends ChangeNotifier {
         detail: 'session failed: ${_safeError(error)}',
       );
     } finally {
-      _serverBusy = false;
+      if (ownsServerSession) {
+        _serverBusy = false;
+      }
       await link.close();
       socket.destroy();
-      if (_running) _setState(SyncConnectionState.listening);
+      if (_running && ownsServerSession) {
+        _setState(SyncConnectionState.listening);
+      }
       notifyListeners();
     }
   }
@@ -1229,6 +1246,7 @@ class SyncService extends ChangeNotifier {
             receivedFiles++;
           }
         case 'reverse_offers':
+          var failedFiles = 0;
           final have = ((message['hashes'] as List?) ?? const [])
               .map((e) => e.toString())
               .toSet();
@@ -1243,10 +1261,14 @@ class SyncService extends ChangeNotifier {
                   ? haveIds.contains(row['id'] as String)
                   : have.contains(row['sha256'] as String);
               if (known) continue;
-              if (await _sendAttachment(link, row, peerDeviceId)) sentFiles++;
+              if (await _sendAttachment(link, row, peerDeviceId)) {
+                sentFiles++;
+              } else {
+                failedFiles++;
+              }
             }
           }
-          await link.send({'type': 'reverse_done'});
+          await link.send({'type': 'reverse_done', 'failed_count': failedFiles});
         case 'bye':
           store.recordSyncEvent(
             direction: 'in',
@@ -1297,6 +1319,7 @@ class SyncService extends ChangeNotifier {
       'patient_id': row['patient_id'],
       'filename': row['filename'],
       'mime': row['mime'],
+      'category': row['category'],
       'sha256': sha,
       'size_bytes': size,
       'chunk_size': chunkSize,
@@ -1383,6 +1406,10 @@ class SyncService extends ChangeNotifier {
     final part = File('${staging.path}${Platform.pathSeparator}$id.part');
 
     if (type == 'attachment_offer') {
+      if (!const {'clinical', 'administrative'}.contains(message['category'])) {
+        await link.send({'type': 'attachment_reject', 'id': id, 'reason': 'تصنيف مرفق غير صالح'});
+        return false;
+      }
       final patientId = message['patient_id'] as String? ?? '';
       if (store.database.query('SELECT id FROM patients WHERE id=?', [
         patientId,
@@ -1545,8 +1572,8 @@ class SyncService extends ChangeNotifier {
       }
       store.database.transaction(() {
         store.database.execute(
-          'INSERT OR REPLACE INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) '
-          'VALUES(?,?,?,?,?,?,?,?,?)',
+          'INSERT OR REPLACE INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at,category) '
+          'VALUES(?,?,?,?,?,?,?,?,?,?)',
           [
             id,
             meta['patient_id'],
@@ -1557,6 +1584,7 @@ class SyncService extends ChangeNotifier {
             ref,
             meta['created_by'],
             meta['created_at'],
+            meta['category'],
           ],
         );
         store.audit(

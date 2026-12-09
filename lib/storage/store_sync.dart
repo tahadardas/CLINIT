@@ -611,6 +611,403 @@ extension ClinicStoreSync on ClinicStore {
     if (type == 'commit') {
       return _applyCommitConfirmation(wire, opId, payload, reject);
     }
+    final incomingPolicy = (wire['policy_version'] as num?)?.toInt() ?? 0;
+    if (incomingPolicy != policyVersion) {
+      reject('إصدار سياسة الصلاحيات غير مطابق');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'policy_version');
+    }
+    if (type == 'patient_merge') {
+      final primaryId = payload['primary_id'] as String? ?? '';
+      final duplicateId = payload['duplicate_id'] as String? ?? '';
+      if (!can('patients', 'edit', userId: actorId) ||
+          !can('encounters', 'edit', userId: actorId)) {
+        reject('الفاعل غير مخوّل بدمج الملفات الطبية');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+      }
+      if (primaryId.isEmpty || duplicateId.isEmpty || primaryId == duplicateId ||
+          entityId != duplicateId) {
+        reject('معرّفات دمج المرضى غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merge_ids');
+      }
+      final primaryRows = database.query('SELECT * FROM patients WHERE id=?', [primaryId]);
+      final duplicateRows = database.query('SELECT * FROM patients WHERE id=?', [duplicateId]);
+      if (primaryRows.isEmpty || duplicateRows.isEmpty) {
+        reject('ملفات الدمج لم تصل بعد');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merge_missing');
+      }
+      final primary = primaryRows.single;
+      final duplicate = duplicateRows.single;
+      if (duplicate['merged_into'] == primaryId) {
+        return _recordAdminApply(wire, opId, () {}, 'merge already applied', result: 'duplicate');
+      }
+      if (duplicate['merged_into'] != '' || primary['merged_into'] != '' ||
+          duplicate['version'] != payload['duplicate_version'] ||
+          primary['version'] != payload['primary_version']) {
+        reject('تعارض إصدار أو وجهة دمج المرضى');
+        return SyncApplyResult(SyncOutcome.conflict, opId, reason: 'merge_conflict');
+      }
+      return _recordAdminApply(wire, opId, () {
+        _movePatientRelations(database, primaryId, duplicateId);
+        for (final field in const ['allergies', 'history']) {
+          if (primary[field] == '' && duplicate[field] != '') {
+            database.execute('UPDATE patients SET $field=? WHERE id=?',
+              [duplicate[field], primaryId]);
+          }
+        }
+        database.execute(
+          'UPDATE patients SET active=0,merged_into=?,updated_at=?,version=version+1 WHERE id=?',
+          [primaryId, now, duplicateId],
+        );
+        if (database.query('PRAGMA foreign_key_check').isNotEmpty) {
+          throw StateError('فشل سلامة العلاقات أثناء مزامنة الدمج');
+        }
+        audit('patient.merge.sync', primaryId, details: 'merged_duplicate=$duplicateId');
+      }, 'patient merge $duplicateId into $primaryId');
+    }
+    final permission = switch (type) {
+      'patient' => ('patients', action == 'insert' ? 'create' : 'edit'),
+      'appointment' || 'waiting_queue' => ('appointments', action == 'insert' ? 'create' : 'edit'),
+      'payment' => ('billing', action == 'insert' ? 'collect' : 'edit'),
+      'expense' => ('profits', 'edit'),
+      'service' => ('billing', 'edit'),
+      'cash_shift' => ('billing', 'create'),
+      'invoice' || 'refund' =>
+        ('billing', action == 'insert' ? 'create' : 'edit'),
+      'user' || 'device' => ('users', 'edit'),
+      'encounter' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
+      'encounter_amendment' => ('encounters', 'sign'),
+      'form_response' => ('encounters', action == 'insert' ? 'create' : action == 'sign' ? 'sign' : 'edit'),
+      'patient_allergy' ||
+      'patient_condition' || 'patient_medication' || 'patient_history' =>
+        ('encounters', action == 'insert' ? 'create' : 'edit'),
+      'prescription' => ('prescriptions', action == 'insert' ? 'create' : 'sign'),
+      'dental_finding' || 'dental_procedure' || 'dental_lab_order' ||
+      'procedure_consumable' => ('dental', 'edit'),
+      'orthopedic_bone' || 'orthopedic_procedure' || 'orthopedic_consumable' =>
+        ('orthopedics', action == 'insert' ? 'create' : 'edit'),
+      _ => null,
+    };
+    if (permission == null || !can(permission.$1, permission.$2, userId: actorId)) {
+      reject('المستخدم الذي أنشأ الحدث غير مخوّل لهذه العملية');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'actor_forbidden');
+    }
+    if (type == 'encounter') {
+      if (!const {'insert', 'update', 'sign'}.contains(action)) {
+        reject('نوع عملية الزيارة غير مدعوم');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_action');
+      }
+      if (action == 'insert' && (payload['doctor_id'] != actorId || payload['is_signed'] == 1)) {
+        reject('هوية منشئ الزيارة أو حالة الاعتماد غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_actor');
+      }
+      if (action == 'sign') {
+        const signFields = {'id', 'is_signed', 'signed_at', 'signed_by', 'version'};
+        final existing = database.query('SELECT is_signed,notes,diagnosis FROM encounters WHERE id=?', [entityId]);
+        if (payload.keys.any((key) => !signFields.contains(key)) ||
+            payload['is_signed'] != 1 || payload['signed_by'] != actorId ||
+            payload['signed_at'] is! String || existing.isEmpty ||
+            existing.single['is_signed'] == 1 ||
+            ((existing.single['notes'] as String).trim().isEmpty &&
+                (existing.single['diagnosis'] as String).trim().isEmpty)) {
+          reject('اعتماد زيارة غير صالح أو موقّع باسم مستخدم آخر');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_sign_state');
+        }
+      }
+      if (action == 'update') {
+        final existing = database.query('SELECT is_signed FROM encounters WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['is_signed'] == 1 ||
+            payload.keys.any((key) => !const {'id', 'complaint', 'notes', 'examination', 'diagnosis', 'plan', 'version'}.contains(key))) {
+          reject('لا يجوز تعديل زيارة معتمدة أو حقول محمية');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'encounter_immutable');
+        }
+      }
+    }
+    if (type == 'encounter_amendment' &&
+        (action != 'insert' || payload['doctor_id'] != actorId ||
+            (payload['reason']?.toString().trim().length ?? 0) < 5)) {
+      reject('تصحيح الزيارة يحتاج توقيع الطبيب وسبباً موثقاً');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_forbidden');
+    }
+    if (type == 'encounter_amendment') {
+      if (payload['encounter_id'] is! String || (payload['encounter_id'] as String).isEmpty) {
+        reject('معرّف الزيارة المصححة مفقود');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_state');
+      }
+      final parent = database.query('SELECT is_signed FROM encounters WHERE id=?', [payload['encounter_id']]);
+      if (parent.isEmpty || parent.single['is_signed'] != 1) {
+        reject('تصحيح زيارة غير معتمدة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'amendment_state');
+      }
+    }
+    if (type == 'form_response') {
+      if (action == 'insert') {
+        if (payload['doctor_id'] != actorId || payload['status'] != 'draft') {
+          reject('منشئ النموذج أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_actor');
+        }
+      } else {
+        final existing = database.query('SELECT status FROM clinical_form_responses WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] == 'completed') {
+          reject('النموذج مفقود أو معتمد مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_immutable');
+        }
+        if (action == 'update') {
+          if (payload['answers_json'] is! String ||
+              payload.keys.any((key) => !const {'id', 'answers_json', 'updated_at'}.contains(key))) {
+            reject('تحديث النموذج يتضمن حقولاً محمية');
+            return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_update_fields');
+          }
+        } else if (action == 'sign') {
+          if (payload['status'] != 'completed' || payload['doctor_id'] != actorId ||
+              payload['signed_at'] is! String ||
+              payload.keys.any((key) => !const {'id', 'status', 'signed_at', 'doctor_id', 'updated_at'}.contains(key))) {
+            reject('توقيع النموذج يتضمن هوية أو حقولاً غير صالحة');
+            return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_sign_fields');
+          }
+        } else {
+          reject('عملية النموذج غير مدعومة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'form_action');
+        }
+      }
+    }
+    if (type == 'prescription') {
+      final validInsert = action == 'insert' && payload['status'] == 'draft' &&
+          !payload.containsKey('signed_at');
+      final validSign = action == 'sign' && payload['status'] == 'signed' &&
+          payload['signed_at'] is String &&
+          payload.keys.every((key) => const {'id', 'status', 'signed_at'}.contains(key));
+      if (!validInsert && !validSign) {
+        reject('عملية وصفة أو حقول توقيع غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'prescription_action');
+      }
+      if (validSign) {
+        final existing = database.query('SELECT status FROM prescriptions WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] != 'draft') {
+          reject('لا يمكن توقيع وصفة غير موجودة أو غير مسودة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'prescription_state');
+        }
+      }
+    }
+    if (type == 'patient_allergy' ||
+        type == 'patient_condition' || type == 'patient_medication') {
+      if (action == 'insert') {
+        final validState = switch (type) {
+          'patient_allergy' => payload['active'] == 1 &&
+              const {'yes', 'no', 'unknown'}.contains(payload['status']) &&
+              (payload['substance']?.toString().trim().isNotEmpty ?? false),
+          'patient_condition' =>
+            const {'active', 'inactive', 'unknown'}.contains(payload['status']) &&
+              (payload['name']?.toString().trim().isNotEmpty ?? false),
+          _ => payload['active'] == 1 &&
+              (payload['drug']?.toString().trim().isNotEmpty ?? false),
+        };
+        if (payload['recorded_by'] != actorId || !validState) {
+          reject('منشئ السجل السريري أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_insert');
+        }
+      } else {
+        final validAllergyRemoval = type == 'patient_allergy' &&
+            action == 'delete' && payload['active'] == 0 &&
+            payload.keys.every((key) => const {'id', 'active'}.contains(key));
+        final validMedicationStop = type == 'patient_medication' &&
+            action == 'update' && payload['active'] == 0 &&
+            (payload['end_date']?.toString().trim().isNotEmpty ?? false) &&
+            payload.keys.every((key) =>
+                const {'id', 'active', 'end_date'}.contains(key));
+        if (!validAllergyRemoval && !validMedicationStop) {
+          reject('لا يجوز تغيير تفاصيل السجل السريري المحفوظ');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_immutable');
+        }
+        final table = _syncTables[type]!;
+        final existing = database.query('SELECT active FROM $table WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['active'] != 1) {
+          reject('السجل السريري مفقود أو معطل مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'clinical_record_state');
+        }
+      }
+    }
+    if (type == 'patient_history') {
+      const historyFields = {
+        'id', 'patient_id', 'risk_note', 'surgical_history',
+        'family_history', 'social_history', 'version',
+        'recorded_by', 'updated_at',
+      };
+      if (action != 'update' || payload['id'] != entityId ||
+          payload['recorded_by'] != actorId ||
+          payload['patient_id'] is! String ||
+          (payload['patient_id'] as String).isEmpty ||
+          payload['version'] is! int || (payload['version'] as int) < 1 ||
+          payload.keys.any((key) => !historyFields.contains(key))) {
+        reject('حدث التاريخ الطبي يغيّر هوية السجل أو يحتوي حقولاً غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_identity');
+      }
+      final existing = database.query('SELECT patient_id FROM patient_history WHERE id=?', [entityId]);
+      if (existing.isNotEmpty && existing.single['patient_id'] != payload['patient_id']) {
+        reject('لا يجوز نقل سجل التاريخ الطبي إلى مريض آخر');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_patient');
+      }
+      final duplicatePatient = database.query(
+        'SELECT id FROM patient_history WHERE patient_id=? AND id!=?',
+        [payload['patient_id'], entityId],
+      );
+      if (duplicatePatient.isNotEmpty) {
+        reject('المريض لديه سجل تاريخ طبي آخر');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'history_patient');
+      }
+    }
+    if (type == 'invoice' && action != 'insert') {
+      if (action != 'update' || payload['status'] != 'void' ||
+          payload.keys.any((key) => !const {'id', 'status'}.contains(key))) {
+        reject('تحديث الفاتورة يتضمن حقولاً مالية تاريخية غير مسموحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'invoice_immutable');
+      }
+      final existing = database.query('SELECT paid_minor,status FROM invoices WHERE id=?', [entityId]);
+      if (existing.isEmpty || existing.single['status'] == 'void' || (existing.single['paid_minor'] as int) > 0) {
+        reject('لا يمكن إلغاء فاتورة مفقودة أو مدفوعة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'invoice_void_state');
+      }
+    }
+    if (type == 'payment') {
+      if (action == 'insert' && payload['user_id'] != actorId) {
+        reject('هوية قابض الدفعة لا تطابق الفاعل');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_actor');
+      }
+      if (action != 'insert') {
+        const voidFields = {'id', 'voided_at', 'void_reason', 'status'};
+        if (action != 'update' || payload['status'] != 'void' ||
+            payload['voided_at'] is! String ||
+            (payload['void_reason']?.toString().trim().length ?? 0) < 3 ||
+            payload.keys.any((key) => !voidFields.contains(key))) {
+          reject('لا يجوز تغيير مبلغ أو إيصال دفعة محفوظة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_immutable');
+        }
+        final existing = database.query('SELECT voided_at FROM payments WHERE id=?', [entityId]);
+        final refunds = database.query('SELECT 1 FROM refunds WHERE payment_id=? LIMIT 1', [entityId]);
+        if (existing.isEmpty || existing.single['voided_at'] != null || refunds.isNotEmpty) {
+          reject('لا يمكن إلغاء دفعة مفقودة أو ملغاة أو ذات رد');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'payment_void_state');
+        }
+      }
+    }
+    if (type == 'refund' && action != 'insert') {
+      reject('سجل الرد المالي لا يقبل التعديل بعد إنشائه');
+      return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'refund_immutable');
+    }
+    if (type == 'expense') {
+      if (action == 'insert') {
+        if (payload['created_by'] != actorId || payload['amount_minor'] is! int ||
+            (payload['amount_minor'] as int) < 0 || payload['voided_at'] != null) {
+          reject('منشئ المصروف أو مبلغه غير صالح');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_insert');
+        }
+      } else {
+        if (action != 'update' || payload['voided_at'] is! String ||
+            (payload['voided_at'] as String).isEmpty ||
+            (payload['void_reason']?.toString().trim().isEmpty ?? true) ||
+            payload.keys.any((key) =>
+                !const {'id', 'voided_at', 'void_reason'}.contains(key))) {
+          reject('لا يجوز تغيير مبلغ المصروف؛ الإلغاء يتطلب سبباً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_immutable');
+        }
+        final existing = database.query('SELECT voided_at FROM expenses WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['voided_at'] != null) {
+          reject('المصروف مفقود أو ملغى مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'expense_void_state');
+        }
+      }
+    }
+    if (type == 'cash_shift') {
+      if (action == 'insert') {
+        if (payload['opened_by'] != actorId || payload['status'] != 'open' ||
+            payload['opening_minor'] is! int ||
+            (payload['opening_minor'] as int) < 0 ||
+            payload['expected_minor'] != payload['opening_minor'] ||
+            payload['closed_at'] != null || payload['counted_minor'] != null) {
+          reject('بيانات فتح الصندوق غير صالحة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_open');
+        }
+      } else {
+        const closeFields = {
+          'id', 'closed_at', 'expected_minor', 'counted_minor', 'note', 'status',
+        };
+        if (action != 'update' || payload['status'] != 'closed' ||
+            payload['closed_at'] is! String ||
+            (payload['closed_at'] as String).isEmpty ||
+            payload['expected_minor'] is! int ||
+            (payload['expected_minor'] as int) < 0 ||
+            payload['counted_minor'] is! int ||
+            (payload['counted_minor'] as int) < 0 ||
+            payload.keys.any((key) => !closeFields.contains(key))) {
+          reject('إغلاق الصندوق يتضمن حقولاً تاريخية أو مبالغ غير صالحة');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_close');
+        }
+        final existing = database.query('SELECT status FROM cash_shifts WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] != 'open') {
+          reject('جلسة الصندوق مفقودة أو مغلقة مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'shift_state');
+        }
+      }
+    }
+    if (type == 'dental_finding') {
+      if (action == 'insert') {
+        if (payload['doctor_id'] != actorId || payload['status'] != 'active') {
+          reject('منشئ الكشف السني أو حالته غير صالحين');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_actor');
+        }
+      } else {
+        if (action != 'update' || payload['status'] != 'deleted' ||
+            (payload['correction_reason']?.toString().trim().isEmpty ?? true) ||
+            payload.keys.any((key) =>
+                !const {'id', 'status', 'correction_reason'}.contains(key))) {
+          reject('تصحيح الكشف السني يحتاج سبباً ولا يغير تفاصيل الكشف الأصلي');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_immutable');
+        }
+        final existing = database.query('SELECT status FROM dental_findings WHERE id=?', [entityId]);
+        if (existing.isEmpty || existing.single['status'] == 'deleted') {
+          reject('الكشف السني مفقود أو مصحح مسبقاً');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'finding_state');
+        }
+      }
+    }
+    if (type == 'dental_procedure' && action == 'insert') {
+      if (payload['doctor_id'] != actorId ||
+          !const {'planned', 'in_progress', 'completed', 'cancelled'}.contains(payload['status']) ||
+          payload['price_minor'] is! int || (payload['price_minor'] as int) < 0) {
+        reject('منشئ الإجراء السني أو حالته أو سعره غير صالح');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_insert');
+      }
+    }
+    if (type == 'dental_procedure' && action != 'insert') {
+      const mutable = {'id', 'status', 'invoice_line_id', 'lab_order_id'};
+      if (action != 'update' || payload.keys.any((key) => !mutable.contains(key))) {
+        reject('تعديل التكلفة أو هوية الإجراء السني المحفوظ غير مسموح');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_immutable');
+      }
+      final status = payload['status'];
+      if (status != null && !const {'planned', 'in_progress', 'completed', 'cancelled'}.contains(status)) {
+        reject('حالة إجراء سني غير صالحة');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_status');
+      }
+      final linkedLine = payload['invoice_line_id'];
+      if (linkedLine != null) {
+        if (linkedLine is! String || linkedLine.isEmpty) {
+          reject('معرّف بند الفاتورة غير صالح');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_invoice_link');
+        }
+        final procedure = database.query('SELECT patient_id,price_minor,invoice_line_id FROM dental_procedures WHERE id=?', [entityId]);
+        final invoiceLine = database.query(
+          'SELECT i.patient_id,l.line_total_minor FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE l.id=?',
+          [linkedLine],
+        );
+        if (procedure.isEmpty || invoiceLine.isEmpty ||
+            ((procedure.single['invoice_line_id'] as String).isNotEmpty && procedure.single['invoice_line_id'] != linkedLine) ||
+            procedure.single['patient_id'] != invoiceLine.single['patient_id'] ||
+            procedure.single['price_minor'] != invoiceLine.single['line_total_minor']) {
+          reject('ربط الإجراء السني ببند فاتورة غير مطابق');
+          return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'procedure_invoice_link');
+        }
+      }
+    }
     final table = _syncTables[type];
     if (table == null) {
       reject('نوع الكيان غير مدعوم: $type');
@@ -619,6 +1016,30 @@ extension ClinicStoreSync on ClinicStore {
     if (entityId.isEmpty) {
       reject('معرّف الكيان مفقود');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'entity');
+    }
+    if (type == 'patient') {
+      const clinicalFields = {'blood_type', 'allergies', 'history'};
+      final local = database.query('SELECT blood_type,allergies,history FROM patients WHERE id=?', [entityId]);
+      final clinicalChanged = clinicalFields.any((field) => payload.containsKey(field) &&
+          (action == 'insert'
+              ? (payload[field]?.toString() ?? '').isNotEmpty
+              : local.isEmpty || payload[field] != local.single[field]));
+      if (clinicalChanged && (!originClinical || !can('encounters', action == 'insert' ? 'create' : 'edit', userId: actorId))) {
+        reject('تعديل البيانات السريرية يتطلب صلاحية المستخدم والجهاز');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'patient_clinical_forbidden');
+      }
+      final merged = database.query('SELECT merged_into FROM patients WHERE id=?', [entityId]);
+      if (merged.isNotEmpty && (merged.first['merged_into'] as String).isNotEmpty &&
+          action != 'insert') {
+        reject('الملف المدمج مؤرشف؛ لا تُقبل تحديثات قديمة تعيد تنشيطه');
+        return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'merged_patient');
+      }
+    } else if (type != 'patient_history' && payload['patient_id'] is String) {
+      final pid = payload['patient_id'] as String;
+      final merged = database.query('SELECT merged_into FROM patients WHERE id=?', [pid]);
+      if (merged.isNotEmpty && (merged.first['merged_into'] as String).isNotEmpty) {
+        payload['patient_id'] = merged.first['merged_into'];
+      }
     }
 
     // Protect user credentials and owner account from remote manipulation
@@ -666,7 +1087,13 @@ extension ClinicStoreSync on ClinicStore {
       // Column names come from the network: only accept names the local schema declares.
       final fields = <String, Object?>{};
       for (final e in payload.entries) {
+        if (type == 'patient' && e.key == 'registration_state') continue;
         if (columns.contains(e.key) && e.key != 'id') fields[e.key] = e.value;
+      }
+      if (type == 'patient' && action == 'insert') {
+        fields['registration_state'] = isCommitAuthority &&
+                (isCommercialLicensed || totalPatientsCount < ClinicStoreClinical.freeTierMaxPatients)
+            ? 'committed' : 'pending';
       }
       final localRows = database.query('SELECT * FROM $table WHERE id=?', [
         entityId,
@@ -882,6 +1309,14 @@ extension ClinicStoreSync on ClinicStore {
     required String table,
     required Set<String> columns,
   }) {
+    if (type == 'patient' && columns.contains('registration_state')) {
+      final state = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]).single['registration_state'];
+      if (state == 'pending' && isCommitAuthority && !isCommercialLicensed &&
+          totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+        return 'free_tier_limit';
+      }
+      _confirmCommit(type, entityId, table, columns);
+    }
     if (type == 'appointment' && columns.contains('commit_state')) {
       final row = database.query('SELECT * FROM appointments WHERE id=?', [
         entityId,
@@ -957,6 +1392,15 @@ extension ClinicStoreSync on ClinicStore {
     String table,
     Set<String> columns,
   ) {
+    if (type == 'patient') {
+      if (!isCommitAuthority) return;
+      database.execute("UPDATE patients SET registration_state='committed' WHERE id=?", [entityId]);
+      if (hasRemotePeers) {
+        enqueueOperation(entity: 'commit', entityId: entityId, action: 'confirm',
+          payload: {'entity': type, 'entity_id': entityId});
+      }
+      return;
+    }
     if (!columns.contains('commit_state') || !isCommitAuthority) return;
     database.execute("UPDATE $table SET commit_state='committed' WHERE id=?", [
       entityId,
@@ -987,6 +1431,15 @@ extension ClinicStoreSync on ClinicStore {
     if (!_syncTables.containsKey(entity)) {
       reject('كيان غير معروف في تأكيد الالتزام');
       return SyncApplyResult(SyncOutcome.rejected, opId, reason: 'aggregate');
+    }
+    if (entity == 'patient' && !isCommercialLicensed &&
+        totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+      final existing = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]);
+      if (existing.isNotEmpty && existing.single['registration_state'] == 'pending') {
+        _queueConflict(entity: 'patient', entityId: entityId, remoteOpId: opId,
+          conflictType: 'free_tier_limit', detail: {'coordinator': origin});
+        return SyncApplyResult(SyncOutcome.conflict, opId, reason: 'free_tier_limit');
+      }
     }
     return _recordAdminApply(wire, opId, () {
       markEntityCommitted(entity, entityId);
@@ -1263,6 +1716,31 @@ extension ClinicStoreSync on ClinicStore {
     }
     final entity = conflict['entity'] as String;
     final entityId = conflict['entity_id'] as String;
+    if (conflict['conflict_type'] == 'free_tier_limit') {
+      if (entity != 'patient' || !isCommitAuthority) {
+        throw StateError('اعتماد تسجيل المريض المعلّق يتطلب المنسق الحالي');
+      }
+      final patient = database.query('SELECT registration_state,merged_into FROM patients WHERE id=?', [entityId]);
+      if (patient.isEmpty || patient.single['registration_state'] != 'pending' ||
+          (patient.single['merged_into'] as String).isNotEmpty) {
+        throw StateError('ملف المريض المعلّق غير صالح للاعتماد');
+      }
+      database.transaction(() {
+        markEntityCommitted('patient', entityId);
+        enqueueOperation(entity: 'commit', entityId: entityId, action: 'confirm',
+          payload: {'entity': 'patient', 'entity_id': entityId});
+        database.execute(
+          "UPDATE sync_conflicts SET status='resolved',resolved_at=?,detail=? WHERE id=?",
+          [now, canonicalJson({
+            ...(jsonDecode(conflict['detail'] as String) as Map<String, Object?>),
+            'resolution': 'registration_confirmed', 'note': note,
+            'resolved_by': currentUserId}), conflictId],
+        );
+        audit('patient.registration.confirm', entityId, details: 'conflict=$conflictId $note');
+      });
+      updated();
+      return;
+    }
     final table = _syncTables[entity];
     final detail =
         jsonDecode(conflict['detail'] as String) as Map<String, Object?>;

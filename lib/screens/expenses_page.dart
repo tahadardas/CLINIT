@@ -17,6 +17,7 @@ class ExpensesPage extends StatefulWidget {
 class _ExpensesPageState extends State<ExpensesPage> {
   final _search = TextEditingController();
   String _categoryFilter = '';
+  bool _showVoided = false;
 
   @override
   void dispose() {
@@ -31,6 +32,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
       category: _categoryFilter,
       search: _search.text,
       limit: 200,
+      includeVoided: _showVoided,
     );
 
     final breakdown = store.clinicProfitBreakdown();
@@ -147,6 +149,11 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 onChanged: (v) => setState(() => _categoryFilter = v ?? ''),
               ),
             ),
+            FilterChip(
+              label: const Text('عرض المصاريف الملغاة'),
+              selected: _showVoided,
+              onSelected: (value) => setState(() => _showVoided = value),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -180,19 +187,33 @@ class _ExpensesPageState extends State<ExpensesPage> {
                     GridColumn(label: 'رقم الفاتورة', flex: 2, cell: (_, e) => LtrText(e.invoiceNo.isEmpty ? '—' : e.invoiceNo)),
                     GridColumn(label: 'المبلغ', flex: 2, cell: (_, e) => MoneyText(e.amountMinor, currency: store.currency)),
                     GridColumn(
+                      label: 'الحالة',
+                      flex: 2,
+                      cell: (_, e) => Tooltip(
+                        message: e.voidedAt == null ? 'مصروف فعّال' : 'سبب الإلغاء: ${e.voidReason}',
+                        child: StatusChip(
+                          e.voidedAt == null ? 'فعّال' : 'ملغى',
+                          tone: e.voidedAt == null ? StatusTone.success : StatusTone.error,
+                          compact: true,
+                        ),
+                      ),
+                    ),
+                    GridColumn(
                       label: '',
                       flex: 1,
-                      cell: (ctx, e) => store.can('profits', 'edit')
+                      cell: (_, e) => e.voidedAt == null && store.can('profits', 'edit')
                           ? IconButton(
                               icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                              tooltip: 'حذف المصروف',
-                              onPressed: () {
+                              tooltip: 'إلغاء المصروف',
+                              onPressed: () async {
+                                final reason = await _expenseVoidReason(context);
+                                if (!context.mounted || reason == null) return;
                                 try {
-                                  store.deleteExpense(e.id);
+                                  store.deleteExpense(e.id, reason: reason);
                                   setState(() {});
-                                  showSnack(ctx, 'تم حذف المصروف بنجاح');
+                                  showSnack(context, 'تم إلغاء المصروف مع حفظ سجله');
                                 } catch (err) {
-                                  showSnack(ctx, describeError(err), error: true);
+                                  showSnack(context, describeError(err), error: true);
                                 }
                               },
                             )
@@ -202,6 +223,31 @@ class _ExpensesPageState extends State<ExpensesPage> {
                 ),
         ),
       ],
+    );
+  }
+
+  Future<String?> _expenseVoidReason(BuildContext context) async {
+    var reason = '';
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إلغاء المصروف'),
+        content: TextField(
+          autofocus: true,
+          maxLines: 2,
+          onChanged: (value) => reason = value,
+          decoration: const InputDecoration(labelText: 'سبب الإلغاء', hintText: 'سبب تصحيح السجل المالي'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('رجوع')),
+          FilledButton(
+            onPressed: () {
+              if (reason.trim().isNotEmpty) Navigator.pop(dialogContext, reason.trim());
+            },
+            child: const Text('تأكيد الإلغاء'),
+          ),
+        ],
+      ),
     );
   }
 

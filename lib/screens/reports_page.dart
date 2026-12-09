@@ -52,6 +52,11 @@ class _ReportsPageState extends State<ReportsPage> {
           ],
         ),
         const SizedBox(height: 16),
+        if (store.reportingCurrency != store.currency)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('القيم المعروضة تقريبية بعملة ${store.reportingCurrency}، بسعر ${store.reportingRate} لكل 1 ${store.currency}. السجلات الأصلية محفوظة بعملة ${store.currency}.'),
+          ),
         _dailyCards(context, store, report),
         const SizedBox(height: 16),
         SectionCard(
@@ -67,7 +72,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       final h = (s.value / maxVal * 100).clamp(2.0, 100.0);
                       return Expanded(
                         child: Tooltip(
-                          message: '${s.label}: ${s.value ~/ 100} ${store.currency}',
+                          message: '${s.label}: ${MoneyRules.format(store.reportMinor(s.value), currency: store.reportingCurrency)}',
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 2),
                             child: Column(
@@ -100,7 +105,7 @@ class _ReportsPageState extends State<ReportsPage> {
                             dense: true,
                             title: Text(p.doctorName),
                             subtitle: Text('${p.procedures} إجراء'),
-                            trailing: MoneyText(p.productionMinor, currency: store.currency),
+                            trailing: MoneyText(store.reportMinor(p.productionMinor), currency: store.reportingCurrency),
                           ))
                       .toList(),
                 ),
@@ -116,7 +121,7 @@ class _ReportsPageState extends State<ReportsPage> {
   Widget _dailyCards(BuildContext context, ClinicStore store, Map<String, Object?> r) {
     final cards = <(String, String, IconData)>[
       ('فواتير اليوم', '${r['invoices'] ?? 0}', Icons.receipt_long_outlined),
-      ('التحصيل', '${(r['collected'] as int? ?? 0) ~/ 100} ${store.currency}', Icons.payments_outlined),
+      ('التحصيل', MoneyRules.format(store.reportMinor(r['collected'] as int? ?? 0), currency: store.reportingCurrency), Icons.payments_outlined),
       ('مرضى جدد', '${r['new_patients'] ?? 0}', Icons.person_add_outlined),
       ('مواعيد', '${r['appointments'] ?? 0}', Icons.calendar_month_outlined),
     ];
@@ -170,7 +175,7 @@ class _ReportsPageState extends State<ReportsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: Theme.of(context).textTheme.bodySmall),
-        MoneyText(minor, currency: store.currency, emphasize: true),
+        MoneyText(store.reportMinor(minor), currency: store.reportingCurrency, emphasize: true),
       ],
     );
   }

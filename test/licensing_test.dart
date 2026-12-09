@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:clinit/storage/clinic_store.dart';
+import 'package:clinit/storage/database.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -148,6 +149,18 @@ void main() {
       expect(env.store.moduleEnabled('orthopedics'), isTrue);
       expect(env.store.moduleEnabled('analytics'), isTrue);
       expect(env.store.moduleEnabled('unlicensed_future_mod'), isFalse);
+
+      await env.gateway.writeSecret(DatabaseKeys.dbKey, env.store.database.keyHex);
+      final restarted = await ClinicStore.boot(env.gateway);
+      addTearDown(restarted.close);
+      expect(restarted.isCommercialLicensed, isTrue);
+      env.store.database.execute(
+        "UPDATE license_certificates SET signature=?,signature_valid=1 WHERE active=1",
+        [base64Encode(List<int>.filled(64, 9))],
+      );
+      expect(env.store.isCommercialLicensed, isFalse);
+      expect(restarted.isCommercialLicensed, isFalse);
+      expect(await restarted.verifyInstalledLicense(), isFalse);
     });
   });
 }

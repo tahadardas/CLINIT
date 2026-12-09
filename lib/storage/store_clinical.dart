@@ -25,25 +25,17 @@ extension ClinicStoreClinical on ClinicStore {
         [normPattern, rawPattern, normPattern, rawPattern, rawPattern, rawPattern, rawPattern, rawPattern, limit, offset],
       );
     }
-    var list = rows.map(Patient.fromRow).toList();
-    if (!seesClinical) {
-      list = list.map((p) => Patient(
-            id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
-            sex: p.sex, birth: p.birth, phone: p.phone,
-            email: p.email, address: p.address, nationalId: p.nationalId, occupation: p.occupation,
-            emergencyName: p.emergencyName, emergencyPhone: p.emergencyPhone, bloodType: '',
-            allergies: '', history: '', notes: '', active: p.active,
-            createdAt: p.createdAt, updatedAt: p.updatedAt, version: p.version,
-          )).toList();
-    }
-    return list;
+    return rows.map((row) => _projectPatient(Patient.fromRow(row))).toList();
   }
 
   Patient? patientById(String id) {
     require('patients', 'view');
     final rows = database.query('SELECT * FROM patients WHERE id=?', [id]);
     if (rows.isEmpty) return null;
-    final p = Patient.fromRow(rows.first);
+    return _projectPatient(Patient.fromRow(rows.first));
+  }
+
+  Patient _projectPatient(Patient p) {
     if (seesClinical) return p;
     return Patient(
       id: p.id, mrn: p.mrn, name: p.name, latinName: p.latinName, alias: p.alias,
@@ -69,21 +61,27 @@ extension ClinicStoreClinical on ClinicStore {
       final samePhone = phone.isNotEmpty && p.phone.isNotEmpty && p.phone == phone;
       final sameBirth = birth.isNotEmpty && p.birth == birth;
       return (sameName && (sameBirth || samePhone)) || (samePhone && (sameName || sameLatin));
-    }).toList();
+    }).map(_projectPatient).toList();
   }
 
   static const int freeTierMaxPatients = 25;
 
   int get totalPatientsCount {
-    final row = database.query('SELECT COUNT(*) AS c FROM patients').first;
+    final row = database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into='' AND registration_state='committed'").first;
     return row['c'] as int;
   }
+
+  int get pendingPatientCount =>
+      database.query("SELECT COUNT(*) AS c FROM patients WHERE merged_into='' AND registration_state='pending'").first['c'] as int;
 
   String? get freeTierWarning {
     if (isCommercialLicensed) return null;
     final count = totalPatientsCount;
     if (count >= freeTierMaxPatients) {
-      return 'تم بلوغ الحد الأقصى للنسخة المجانية ($freeTierMaxPatients مريضاً). يتطلب إنشاء ملفات جديدة ترقية الترخيص التجاري، مع استمرار كامل الوظائف للمرضى الحاليين.';
+      return 'تم بلوغ الحد الأقصى للنسخة المجانية ($freeTierMaxPatients مريضاً). ${pendingPatientCount > 0 ? 'يوجد $pendingPatientCount تسجيل معلق للمراجعة. ' : ''}يتطلب إنشاء ملفات جديدة ترقية الترخيص التجاري، مع استمرار كامل الوظائف للمرضى الحاليين.';
+    }
+    if (pendingPatientCount > 0) {
+      return 'يوجد $pendingPatientCount تسجيل مريض معلق حتى تأكيد المنسق؛ البيانات محفوظة.';
     }
     if (count >= 23) {
       return 'تنبيه: اقتربت من الحد الأقصى للنسخة المجانية (مسجل $count من $freeTierMaxPatients مريضاً - تبقى ${freeTierMaxPatients - count}).';
@@ -129,30 +127,39 @@ extension ClinicStoreClinical on ClinicStore {
     database.transaction(() {
       final mrn = documentNumber('MRN', nextDocumentSerial('patients', 'mrn', 'MRN'));
       database.execute(
-        'INSERT INTO patients(id,mrn,name,latin_name,alias,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version) '
-        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)',
+        'INSERT INTO patients(id,mrn,name,latin_name,alias,normalized_name,sex,birth,phone,email,address,national_id,occupation,emergency_name,emergency_phone,blood_type,allergies,history,notes,created_at,updated_at,active,version,registration_state) '
+        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1,?)',
         [
           id, mrn, name.trim(), latinName.trim(), alias.trim(), ArabicSearch.normalize(name), sex, birth, phone,
           email, address, nationalId, occupation, emergencyName, emergencyPhone,
-          seesClinical ? bloodType : '', allergies, history, notes, now, now,
+          seesClinical ? bloodType : '', allergies, history, notes, now, now, initialCommitState(),
         ],
       );
       audit('patient.create', id, details: 'mrn=$mrn');
-      enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: patientPayload(id));
+      enqueueOperation(entity: 'patient', entityId: id, action: 'insert', baseVersion: 1, payload: _patientSyncPayload(id));
+      if (hasRemotePeers && isCommitAuthority) {
+        enqueueOperation(entity: 'commit', entityId: id, action: 'confirm',
+          payload: {'entity': 'patient', 'entity_id': id});
+      }
     });
     updated();
     return patientById(id)!;
   }
 
   Map<String, Object?> patientPayload(String id) {
-    final row = database.query('SELECT * FROM patients WHERE id=?', [id]).first;
-    final payload = Map<String, Object?>.from(row);
+    require('patients', 'view');
+    final payload = _patientSyncPayload(id);
     if (!seesClinical) {
-      for (final k in ['allergies', 'history', 'blood_type']) {
+      for (final k in ['allergies', 'history', 'blood_type', 'notes']) {
         payload[k] = '';
       }
     }
     return payload;
+  }
+
+  Map<String, Object?> _patientSyncPayload(String id) {
+    final row = database.query('SELECT * FROM patients WHERE id=?', [id]).first;
+    return Map<String, Object?>.from(row);
   }
 
   void updatePatient(String id, Map<String, Object?> fields) {
@@ -184,7 +191,9 @@ extension ClinicStoreClinical on ClinicStore {
         [...updates.values, now, id],
       );
       audit('patient.update', id, details: updates.keys.join(','));
-      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion, payload: patientPayload(id));
+      final row = database.query('SELECT version,updated_at FROM patients WHERE id=?', [id]).single;
+      enqueueOperation(entity: 'patient', entityId: id, action: 'update', baseVersion: baseVersion,
+        payload: {'id': id, ...updates, 'version': row['version'], 'updated_at': row['updated_at']});
     });
     updated();
   }
@@ -202,21 +211,14 @@ extension ClinicStoreClinical on ClinicStore {
   /// Merges duplicate patient records into a primary patient record with complete audit.
   void mergePatients({required String primaryId, required String duplicateId}) {
     require('patients', 'edit');
+    require('encounters', 'edit');
     if (primaryId == duplicateId) throw ArgumentError('لا يمكن دمج المريض في نفسه');
     final primary = patientById(primaryId);
     final duplicate = patientById(duplicateId);
     if (primary == null || duplicate == null) throw StateError('أحد المريضين غير موجود');
-
+    if (!primary.active || !duplicate.active) throw StateError('لا يمكن دمج ملف مؤرشف');
     database.transaction(() {
-      database.execute('UPDATE appointments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE encounters SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE invoices SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE prescriptions SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE attachments SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE dental_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_bones SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_procedures SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
-      database.execute('UPDATE orthopedic_consumables SET patient_id=? WHERE patient_id=?', [primaryId, duplicateId]);
+      _movePatientRelations(database, primaryId, duplicateId);
 
       if (primary.allergies.isEmpty && duplicate.allergies.isNotEmpty) {
         database.execute('UPDATE patients SET allergies=? WHERE id=?', [duplicate.allergies, primaryId]);
@@ -225,11 +227,20 @@ extension ClinicStoreClinical on ClinicStore {
         database.execute('UPDATE patients SET history=? WHERE id=?', [duplicate.history, primaryId]);
       }
 
-      database.execute('DELETE FROM patients WHERE id=?', [duplicateId]);
+      if (database.query('PRAGMA foreign_key_check').isNotEmpty) {
+        throw StateError('فشل سلامة العلاقات أثناء دمج المرضى');
+      }
+
+      database.execute(
+        'UPDATE patients SET active=0,merged_into=?,updated_at=?,version=version+1 WHERE id=?',
+        [primaryId, now, duplicateId],
+      );
 
       audit('patient.merge', primaryId, details: 'merged_duplicate=$duplicateId mrn=${duplicate.mrn}');
-      enqueueOperation(entity: 'patient', entityId: primaryId, action: 'update', baseVersion: primary.version, payload: patientPayload(primaryId));
-      enqueueOperation(entity: 'patient', entityId: duplicateId, action: 'delete', baseVersion: duplicate.version, payload: {'id': duplicateId, 'deleted': true});
+      enqueueOperation(entity: 'patient_merge', entityId: duplicateId,
+        action: 'merge', baseVersion: duplicate.version,
+        payload: {'primary_id': primaryId, 'duplicate_id': duplicateId,
+          'primary_version': primary.version, 'duplicate_version': duplicate.version});
     });
     updated();
   }
@@ -395,6 +406,26 @@ extension ClinicStoreClinical on ClinicStore {
     return rows.isEmpty
         ? {'risk_note': '', 'surgical_history': '', 'family_history': '', 'social_history': '', 'version': 0}
         : rows.first;
+  }
+
+  /// All source histories remain visible after a merge, including late sync rows.
+  List<Map<String, Object?>> historyRecordsFor(String patientId) {
+    require('encounters', 'view');
+    return database.query(
+      'SELECT h.*, p.mrn AS source_mrn FROM patient_history h '
+      'JOIN patients p ON p.id=h.patient_id '
+      'WHERE h.patient_id=? OR p.merged_into=? '
+      'ORDER BY h.updated_at DESC, h.id',
+      [patientId, patientId],
+    );
+  }
+
+  List<Map<String, Object?>> mergedClinicalSummariesFor(String patientId) {
+    require('encounters', 'view');
+    return database.query(
+      'SELECT id,mrn,blood_type,allergies,history,notes FROM patients WHERE merged_into=? ORDER BY created_at',
+      [patientId],
+    );
   }
 
   void saveHistory(String patientId, {String riskNote = '', String surgical = '', String family = '', String social = ''}) {
@@ -940,25 +971,29 @@ extension ClinicStoreClinical on ClinicStore {
     return database.query("SELECT * FROM dental_findings WHERE patient_id=? AND status!='deleted' ORDER BY created_at DESC", [patientId]).map(DentalFinding.fromRow).toList();
   }
 
-  void deleteFinding(String id) {
+  void deleteFinding(String id, {required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الكشف مطلوب');
     database.transaction(() {
       database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
-      audit('dental.finding.delete', id);
-      enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+      audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
+      enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update',
+        payload: {'id': id, 'status': 'deleted', 'correction_reason': reason.trim()});
     });
     updated();
   }
 
-  void clearToothFindings({required String patientId, required int tooth}) {
+  void clearToothFindings({required String patientId, required int tooth, required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الكشوف مطلوب');
     final rows = database.query("SELECT id FROM dental_findings WHERE patient_id=? AND tooth=? AND status!='deleted'", [patientId, tooth]);
     database.transaction(() {
       for (final r in rows) {
         final id = r['id'] as String;
         database.execute("UPDATE dental_findings SET status='deleted' WHERE id=?", [id]);
-        audit('dental.finding.delete', id);
-        enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update', payload: {'id': id, 'status': 'deleted'});
+        audit('dental.finding.delete', id, details: 'reason=${reason.trim()}');
+        enqueueOperation(entity: 'dental_finding', entityId: id, action: 'update',
+          payload: {'id': id, 'status': 'deleted', 'correction_reason': reason.trim()});
       }
     });
     updated();
@@ -1001,7 +1036,7 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
-  void addProcedure({
+  String addProcedure({
     required String patientId,
     required int tooth,
     required String surface,
@@ -1015,7 +1050,7 @@ extension ClinicStoreClinical on ClinicStore {
     int addonPriceMinor = 0,
     String labOrderId = '',
   }) {
-    addProcedures(
+    return addProcedures(
       patientId: patientId,
       teeth: [tooth],
       surface: surface,
@@ -1028,10 +1063,10 @@ extension ClinicStoreClinical on ClinicStore {
       addonName: addonName,
       addonPriceMinor: addonPriceMinor,
       labOrderId: labOrderId,
-    );
+    ).single;
   }
 
-  void addProcedures({
+  List<String> addProcedures({
     required String patientId,
     required List<int> teeth,
     required String surface,
@@ -1053,9 +1088,11 @@ extension ClinicStoreClinical on ClinicStore {
     if (procedureName.trim().isEmpty) throw ArgumentError('اسم الإجراء مطلوب');
     if (!const ['planned', 'in_progress', 'completed', 'cancelled'].contains(status)) throw ArgumentError('حالة غير صالحة');
     if (priceMinor < 0) throw ArgumentError('السعر لا يمكن أن يكون سالباً');
+    final createdIds = <String>[];
     database.transaction(() {
       for (final tooth in teeth) {
         final id = newId;
+        createdIds.add(id);
         database.execute(
           'INSERT INTO dental_procedures(id,patient_id,tooth,surface,procedure_name,status,price_minor,doctor_id,planned_at,completed_at,notes,encounter_id,attachment_id,created_at,addon_name,addon_price_minor,lab_order_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           [id, patientId, tooth, surface, procedureName.trim(), status, priceMinor, currentUserId, now, status == 'completed' ? now : null, notes, encounterId, attachmentId, now, addonName, addonPriceMinor, labOrderId],
@@ -1071,6 +1108,7 @@ extension ClinicStoreClinical on ClinicStore {
       }
     });
     updated();
+    return createdIds;
   }
 
   void updateProcedureStatus(String id, String status) {
@@ -1087,24 +1125,26 @@ extension ClinicStoreClinical on ClinicStore {
     updated();
   }
 
-  void deleteProcedure(String id) {
+  void deleteProcedure(String id, {required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الإجراء مطلوب');
     database.transaction(() {
       database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
-      audit('dental.procedure.delete', id);
+      audit('dental.procedure.delete', id, details: 'reason=${reason.trim()}');
       enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
     });
     updated();
   }
 
-  void clearToothProcedures({required String patientId, required int tooth}) {
+  void clearToothProcedures({required String patientId, required int tooth, required String reason}) {
     require('dental', 'edit');
+    if (reason.trim().isEmpty) throw ArgumentError('سبب تصحيح الإجراءات مطلوب');
     final rows = database.query("SELECT id FROM dental_procedures WHERE patient_id=? AND tooth=? AND status!='cancelled'", [patientId, tooth]);
     database.transaction(() {
       for (final r in rows) {
         final id = r['id'] as String;
         database.execute("UPDATE dental_procedures SET status='cancelled' WHERE id=?", [id]);
-        audit('dental.procedure.delete', id);
+        audit('dental.procedure.delete', id, details: 'reason=${reason.trim()}');
         enqueueOperation(entity: 'dental_procedure', entityId: id, action: 'update', payload: {'id': id, 'status': 'cancelled'});
       }
     });
@@ -1117,18 +1157,64 @@ extension ClinicStoreClinical on ClinicStore {
     required String procedureName,
     required int priceMinor,
     String notes = '',
+    String procedureId = '',
   }) {
-    return createInvoice(
-      patientId: patientId,
-      lines: [
-        InvoiceLineInput(
-          description: 'معالجة سن $tooth — $procedureName',
-          quantity: 1,
-          unitMinor: priceMinor,
-        ),
-      ],
-      notes: notes.isNotEmpty ? notes : 'معالجة سن $tooth في عيادة الأسنان',
-    );
+    require('billing', 'create');
+    if (procedureId.isNotEmpty) {
+      final rows = database.query('SELECT patient_id,tooth,procedure_name,price_minor,invoice_line_id FROM dental_procedures WHERE id=?', [procedureId]);
+      if (rows.isEmpty) throw StateError('الإجراء السني غير موجود');
+      final p = rows.single;
+      if (p['patient_id'] != patientId || p['tooth'] != tooth ||
+          p['procedure_name'] != procedureName || p['price_minor'] != priceMinor) {
+        throw StateError('تفاصيل الفاتورة لا تطابق الإجراء السني المحفوظ');
+      }
+      if ((p['invoice_line_id'] as String).isNotEmpty) {
+        throw StateError('الإجراء السني مرتبط بفاتورة مسبقاً');
+      }
+    }
+    late Invoice invoice;
+    database.transaction(() {
+      invoice = createInvoice(
+        patientId: patientId,
+        lines: [InvoiceLineInput(description: 'معالجة سن $tooth — $procedureName', quantity: 1, unitMinor: priceMinor)],
+        notes: notes.isNotEmpty ? notes : 'معالجة سن $tooth في عيادة الأسنان',
+      );
+      if (procedureId.isNotEmpty) {
+        final line = database.query('SELECT id FROM invoice_lines WHERE invoice_id=?', [invoice.id]).single;
+        database.execute('UPDATE dental_procedures SET invoice_line_id=? WHERE id=?', [line['id'], procedureId]);
+        audit('dental.procedure.invoice_link', procedureId, details: 'invoice=${invoice.id} line=${line['id']}');
+        enqueueOperation(entity: 'dental_procedure', entityId: procedureId, action: 'update',
+          payload: {'id': procedureId, 'invoice_line_id': line['id']});
+      }
+    });
+    return invoice;
+  }
+
+  String recordDentalTreatment({
+    required String patientId,
+    required int tooth,
+    required String surface,
+    required String procedureName,
+    required int priceMinor,
+    required bool invoiceRequested,
+    String notes = '',
+    String addonName = '',
+    int addonPriceMinor = 0,
+  }) {
+    require('dental', 'edit');
+    if (invoiceRequested && priceMinor > 0) require('billing', 'create');
+    late String procedureId;
+    database.transaction(() {
+      procedureId = addProcedure(patientId: patientId, tooth: tooth, surface: surface,
+        procedureName: procedureName, status: 'completed', priceMinor: priceMinor,
+        notes: notes, addonName: addonName, addonPriceMinor: addonPriceMinor);
+      if (invoiceRequested && priceMinor > 0) {
+        billDentalProcedure(patientId: patientId, tooth: tooth,
+          procedureName: procedureName, priceMinor: priceMinor,
+          notes: notes, procedureId: procedureId);
+      }
+    });
+    return procedureId;
   }
 
   ({int planned, int completed, int plannedMinor, int completedMinor}) planSummary(String patientId) {
@@ -1526,7 +1612,7 @@ extension ClinicStoreClinical on ClinicStore {
         entity: 'form_response',
         entityId: responseId,
         action: 'update',
-        payload: Map<String, Object?>.from(respRow),
+        payload: {'id': responseId, 'answers_json': answersJson, 'updated_at': respRow['updated_at']},
       );
     });
     updated();
@@ -1557,7 +1643,8 @@ extension ClinicStoreClinical on ClinicStore {
         entity: 'form_response',
         entityId: responseId,
         action: 'sign',
-        payload: Map<String, Object?>.from(respRow),
+        payload: {'id': responseId, 'status': 'completed', 'signed_at': respRow['signed_at'],
+          'doctor_id': currentUserId, 'updated_at': respRow['updated_at']},
       );
     });
     updated();
@@ -1593,5 +1680,31 @@ extension ClinicStoreClinical on ClinicStore {
     });
     buf.write('}');
     return buf.toString();
+  }
+}
+
+void _movePatientRelations(ClinicDatabase database, String primaryId, String duplicateId) {
+  final tables = database.query(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+  );
+  for (final tableRow in tables) {
+    final table = tableRow['name'] as String;
+    if (!RegExp(r'^[A-Za-z_][A-Za-z_0-9]*$').hasMatch(table)) {
+      throw StateError('اسم جدول غير صالح أثناء الدمج');
+    }
+    if (table == 'patients') {
+      continue;
+    }
+    final columns = database.query('PRAGMA table_info("$table")');
+    if (!columns.any((column) => column['name'] == 'patient_id')) {
+      continue;
+    }
+    if (table == 'patient_history' && database.query(
+      'SELECT 1 FROM patient_history WHERE patient_id=?', [primaryId],
+    ).isNotEmpty) {
+      continue;
+    }
+    database.execute('UPDATE "$table" SET patient_id=? WHERE patient_id=?',
+      [primaryId, duplicateId]);
   }
 }

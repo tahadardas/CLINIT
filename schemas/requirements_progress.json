@@ -1,6 +1,6 @@
 {
   "baseline_version": "1.0.0",
-  "updated_at": "2026-11-15",
+  "updated_at": "2026-12-09",
   "requirements": [
     {
       "id": "REQ-PLAT-001",
@@ -219,11 +219,11 @@
     },
     {
       "id": "REQ-AUTH-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/domain/rules.dart", "lib/services/clinical_pdf.dart"],
+      "test_evidence": ["test/clinical_pdf_test.dart: print denial prevents PDF generation while export remains a distinct permission; view denial blocks export", "test/printable_documents_widget_test.dart: unauthorized print button is disabled while export stays available"],
       "assigned_phase": "P1-P3",
-      "notes": ""
+      "notes": "Print and export are separate owner-controlled actions for clinical and financial documents. Full module.resource.action.scope granularity remains open."
     },
     {
       "id": "REQ-AUTH-003",
@@ -304,17 +304,26 @@
     },
     {
       "id": "REQ-AUTH-009",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/storage/store_sync.dart",
+        "lib/storage/store_clinical.dart",
         "lib/services/sync_service.dart"
       ],
       "test_evidence": [
         "test/store_sync_test.dart: clinical scope withholds encounters and redacts patient clinical fields",
+        "test/store_sync_test.dart: patient sync denies clinical edits by a patient-only user",
+        "test/store_sync_test.dart: signed encounter and amendment require sign permission and actor identity",
+        "test/store_sync_test.dart: signed clinical form sync cannot alter answers while signing or after sign",
+        "test/store_sync_test.dart: dental finding correction requires a reason and cannot rewrite the original finding",
+        "test/store_sync_test.dart: dental procedure creation binds doctor identity and rejects negative prices",
+        "test/store_sync_test.dart: clinical child records reject rewritten history and accept supported stops",
+        "test/store_sync_test.dart: patient history sync preserves record author and patient identity",
+        "test/store_sync_test.dart: financial sync uses local service and expense permissions; cash shift closure cannot rewrite opening amount",
         "test/sync_service_test.dart: a device without clinical scope receives no encounters or attachments"
       ],
       "assigned_phase": "P1-P3",
-      "notes": "Filtering happens before transport and before storage, not at render time.",
+      "notes": "Patient updates send only changed fields; inbound clinical changes require actor permission and device scope. Encounter and form signing require sign permission, matching actor identity and valid state; signed answers cannot be rewritten. Dental findings accept only reasoned soft deletion after creation; dental procedure creation binds the doctor identity and validates status and price. Allergy, condition and medication sync bind record author identity and prevent rewrites of saved clinical details. History updates preserve the existing patient identity and bind the recorder to the actor. Service, expense and cash shift sync now match local permission checks. A complete operation-by-operation inbound permission matrix remains open.",
       "commit": "3928b29"
     },
     {
@@ -428,25 +437,35 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_clinical.dart",
+        "lib/screens/dental_page.dart",
+        "lib/clinical/anatomical_odontogram.dart",
         "lib/screens/encounters_page.dart",
         "lib/screens/patient_dossier_page.dart"
       ],
       "test_evidence": [
       "test/clinical_widget_test.dart: تصحيح ملاحظات وتشخيص الزيارة الموقعة مع حفظ القيم الأصلية والجديدة",
       "test/maintenance_integrity_test.dart: a signed encounter amendment preserves corrected notes and diagnosis",
-      "test/database_test.dart: migration adds old/new diagnosis columns without dropping clinical data"
+      "test/database_test.dart: migration adds old/new diagnosis columns without dropping clinical data",
+      "test/dental_widget_test.dart: إعادة تعيين العرض لا تغيّر كشفاً أو إجراءً محفوظاً",
+      "test/dental_widget_test.dart: تصحيح سجل سن محفوظ يتطلب سبباً ويبقي الأصل للتدقيق"
       ],
       "assigned_phase": "P3",
-      "notes": "Signed encounters cannot be directly mutated; corrections record dated and reasoned amendments preserving original notes and doctor ID.",
+      "notes": "Signed encounters retain reasoned amendments. Dental Reset now clears only transient UI state; individual finding/procedure cancellation requires a reason and keeps the original row plus audit event. Full append-only dental amendment model remains open.",
       "commit": "e2d4961"
     },
     {
       "id": "REQ-PAT-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/screens/patient_dossier_page.dart"
+      ],
+      "test_evidence": [
+        "test/free_tier_test.dart: merge preserves structured clinical rows and both unique histories",
+        "test/patients_widget_test.dart: التاريخ الموروث يظهر في ملف المريض الأساسي بعد الدمج"
+      ],
       "assigned_phase": "P3",
-      "notes": ""
+      "notes": "Merged source histories and original clinical summaries remain readable in the primary PatientWorkspace through merged_into. Full export, offline merge replay, and late event integration gates remain open."
     },
     {
       "id": "REQ-PAT-008",
@@ -535,30 +554,40 @@
     },
     {
       "id": "REQ-DEN-001",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/screens/dental_page.dart",
-        "lib/domain/rules.dart"
+        "lib/domain/rules.dart",
+        "lib/clinical/dental_arch_geometry.dart",
+        "lib/clinical/anatomical_odontogram.dart"
       ],
       "test_evidence": [
         "test/dental_widget_test.dart",
-        "test/domain_rules_test.dart"
+        "test/domain_rules_test.dart",
+        "test/dental_arch_geometry_test.dart: FDI arches and opposing curves for permanent and primary teeth",
+        "test/anatomical_odontogram_test.dart: primary and mixed arches preserve orientation in RTL and LTR at 320 logical pixels"
       ],
       "assigned_phase": "P5",
-      "notes": "Interactive odontogram: 32 permanent + 20 primary, FDI numbering, upper/lower arches."
+      "notes": "Interactive odontogram now exposes 32 permanent, 20 primary and mixed candidate-position views with FDI identities, distinct upper/lower curved arches and stable patient-right orientation. Mixed mode explicitly warns that eruption is not inferred; patient-specific tooth presence remains open. Existing tooth identifiers and records are unchanged. The drawing remains subject to dental specialist review before production approval.",
+      "commit": "ec3e596"
     },
     {
       "id": "REQ-DEN-002",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/screens/dental_page.dart",
-        "lib/domain/rules.dart"
+        "lib/domain/rules.dart",
+        "lib/clinical/dental_arch_geometry.dart",
+        "lib/clinical/dental_surface_diagram.dart",
+        "lib/clinical/anatomical_odontogram.dart"
       ],
       "test_evidence": [
-        "test/dental_widget_test.dart"
+        "test/dental_widget_test.dart: selecting a drawn surface opens a preselected finding and saves only after confirmation",
+        "test/dental_arch_geometry_test.dart: mesial, distal, buccal and lingual positions follow tooth quadrant and jaw",
+        "test/anatomical_odontogram_test.dart: selected tooth surface diagram emits tooth and surface"
       ],
       "assigned_phase": "P5",
-      "notes": "Clickable tooth opens detail; surface selection per tooth type (M/D/B/L/I or O)."
+      "notes": "A selected tooth now exposes a touchable five-surface occlusal diagram; surface choice preselects the finding form and does not save before confirmation. Stored B/L codes remain compatible while tooth-specific labels distinguish facial, palatal and lingual surfaces. Clinical labels and diagram still require dental specialist review before production approval."
     },
     {
       "id": "REQ-DEN-003",
@@ -604,16 +633,24 @@
     },
     {
       "id": "REQ-DEN-006",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
+        "lib/clinical/anatomical_odontogram.dart",
         "lib/screens/dental_page.dart",
-        "lib/storage/store_clinical.dart"
+        "lib/storage/store_clinical.dart",
+        "lib/storage/database.dart"
       ],
       "test_evidence": [
-        "test/dental_widget_test.dart"
+        "test/dental_widget_test.dart: أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة",
+        "test/dental_widget_test.dart: الخطة غير منفذة والإجراء المجهول لا يظهر حشوة",
+        "test/tooth_dossier_and_billing_test.dart: invoice line failure rolls back completed treatment and invoice together",
+        "test/store_sync_test.dart: completed dental treatment replicates its invoice line link",
+        "test/store_sync_test.dart: signed sync cannot rewrite historical invoice or procedure amounts",
+        "test/store_sync_test.dart: dental finding correction preserves the original and its reason",
+        "test/store_sync_test.dart: signed dental procedure cannot attribute another doctor or a negative price"
       ],
       "assigned_phase": "P5",
-      "notes": "Treatment plan separate from execution; planned/in_progress/completed/cancelled transitions."
+      "notes": "Quick tool records a plan; tooth dossier records completed treatment separately from diagnosis and links the invoice line atomically, rolling back a mid-billing failure. Inbound updates cannot rewrite invoice totals, lines, procedure prices or original findings; reasoned finding corrections remain in the signed sync log. Caries has a distinct glyph. Typed codes, tooth-surface projector, a dedicated append-only correction record and specialist review remain open."
     },
     {
       "id": "REQ-DEN-007",
@@ -796,30 +833,37 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
         "lib/screens/billing_page.dart"
       ],
       "test_evidence": [
         "test/store_finance_test.dart",
-        "test/billing_widget_test.dart"
+        "test/billing_widget_test.dart",
+        "test/store_sync_test.dart: signed payment update cannot rewrite amount but reasoned void replicates"
       ],
       "assigned_phase": "P1",
-      "notes": "Append-only payment receipts, idempotency keys preventing double-collection, reasoned void and refund ledger with audit chain.",
+      "notes": "Append-only receipt amounts, idempotency keys, reasoned void and refund ledger with audit chain. Inbound updates accept only reasoned void fields and cannot rewrite the original payment amount; refunds reject later mutation.",
       "commit": "e2d4961"
     },
     {
       "id": "REQ-FIN-004",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/domain/rules.dart",
+        "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
         "lib/screens/reports_page.dart",
         "lib/ui/routes.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart",
-        "test/billing_widget_test.dart"
+        "test/billing_widget_test.dart",
+        "test/store_finance_test.dart: collection permission matches UI and storage for each role",
+        "test/store_sync_test.dart: signed payment with billing create but no collect is rejected",
+        "test/store_sync_test.dart: financial sync uses the local permissions for services and expenses"
       ],
       "assigned_phase": "P1",
-      "notes": "Receptionist collects without profits:view; reports profit section gated by store.can."
+      "notes": "Collection now requires explicit billing:collect in UI, DAO and inbound sync. Receptionist can collect when owner grants this action; no implicit grant from billing:create. Profit visibility remains separately gated. Expense sync requires profits:edit, service sync billing:edit, cash shift sync billing:create; inbound cash shift closure preserves opening amount. Full cashier workflow acceptance remains open."
     },
     {
       "id": "REQ-FIN-005",
@@ -853,14 +897,20 @@
       "implementation_files": [
         "lib/storage/store_clinical.dart",
         "lib/storage/store_finance.dart",
+        "lib/storage/store_sync.dart",
+        "lib/storage/database.dart",
         "lib/screens/dental_page.dart",
         "lib/screens/expenses_page.dart"
       ],
       "test_evidence": [
-        "test/dental_lab_and_expenses_test.dart"
+        "test/dental_lab_and_expenses_test.dart",
+        "test/store_finance_test.dart: expense cancellation keeps the historical amount and excludes it from profit",
+        "test/store_sync_test.dart: expense cancellation replicates without rewriting its historical amount",
+        "test/database_test.dart: v13 migration retains existing expense amounts",
+        "test/expenses_widget_test.dart: expense cancellation requests a reason and keeps a visible audit row"
       ],
       "assigned_phase": "P3-P5",
-      "notes": "Clinic consumables tracking per tooth and per procedure, clinic profit and expense breakdown, and net profitability calculation."
+      "notes": "Clinic consumables tracking per tooth and per procedure, clinic profit and expense breakdown, and net profitability calculation. Expense cancellation retains the original amount, actor and reason in encrypted SQLite; active profit totals exclude voided expenses while the UI can show them for audit. V13 migration retains old rows and sync sends created_at and reasoned voids. Historical expenses previously hard-deleted cannot be reconstructed."
     },
     {
       "id": "REQ-FIN-008",
@@ -888,27 +938,27 @@
     },
     {
       "id": "REQ-DOC-002",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/storage/clinic_store.dart", "lib/screens/patient_dossier_page.dart"],
+      "test_evidence": ["test/attachment_bytes_test.dart: clinical export denied and audited; administrative export permitted"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Hashes and read/export audit are present; separate thumbnails and clinical review remain pending."
     },
     {
       "id": "REQ-DOC-003",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/storage/clinic_store.dart", "lib/screens/attachment_add_dialog.dart", "lib/screens/patient_dossier_page.dart"],
+      "test_evidence": ["test/attachment_bytes_test.dart: clinical export denied for receptionist", "test/attachment_permissions_widget_test.dart: receptionist sees administrative classification only"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Storage enforces view/create/delete/export by category. Full file access and sync threat model still require review."
     },
     {
       "id": "REQ-DOC-004",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/services/clinical_pdf.dart", "lib/ui/printable_documents.dart", "lib/domain/rules.dart", "pubspec.yaml", "assets/fonts/Amiri-Regular.ttf", "assets/fonts/Amiri-Bold.ttf"],
+      "test_evidence": ["test/clinical_pdf_test.dart: Arabic A4 prescription, invoice/receipt and referral PDFs generated offline with permission denial and a 7-page prescription", "test/printable_documents_widget_test.dart: print and save actions reachable at 320dp", "Synthetic PDF pages rendered with pdftoppm and visually reviewed", "flutter build windows --debug: PASS", "flutter build apk --debug: PASS"],
       "assigned_phase": "P3-P5",
-      "notes": ""
+      "notes": "Offline Arabic PDF generation and native print/save entry points added. Amiri font is bundled under OFL; pdf and printing are Apache-2.0; newly resolved transitive packages are MIT, BSD or Apache-2.0. Windows and Android debug builds pass. Printer hardware, Android save dialog and clinical review of printed layouts still need device acceptance."
     },
     {
       "id": "REQ-DOC-005",
@@ -1001,18 +1051,24 @@
     },
     {
       "id": "REQ-SYN-005",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
+        "lib/storage/database.dart",
+        "lib/storage/store_clinical.dart",
         "lib/storage/store_sync.dart",
-        "lib/storage/clinic_store.dart"
+        "lib/storage/clinic_store.dart",
+        "lib/screens/dashboard_page.dart"
       ],
       "test_evidence": [
         "test/store_sync_test.dart: a non-coordinator keeps bookings pending until the coordinator confirms",
       "test/store_sync_test.dart: concurrent collections beyond the invoice total stay pending",
-      "test/maintenance_integrity_test.dart: pending financial operations stay out of balances and reports until confirmation"
+      "test/maintenance_integrity_test.dart: pending financial operations stay out of balances and reports until confirmation",
+      "test/store_sync_test.dart: two offline free-tier registrations preserve the excess as pending",
+      "test/store_sync_test.dart: coordinator confirms an offline patient while a free slot remains",
+      "test/database_test.dart: migration from legacy v1 preserves data and builds audit chain"
       ],
       "assigned_phase": "P2",
-      "notes": "Pending rows are never reported as committed; dashboard banner counts them.",
+      "notes": "Patient registration_state v12 preserves excess offline registrations as pending. Owner on the coordinator can confirm a conflict only after a free slot or valid license exists; the dashboard shows the action without discarding data. Physical two-device and post-upgrade acceptance remain open.",
       "commit": "3928b29"
     },
     {
@@ -1127,10 +1183,11 @@
         "lib/screens/licensing_page.dart"
       ],
       "test_evidence": [
-        "test/licensing_widget_test.dart"
+        "test/licensing_widget_test.dart",
+        "test/licensing_test.dart: Valid signed license activates permitted modules"
       ],
       "assigned_phase": "P0",
-      "notes": "Ed25519 signed license import with signature verification, clinic binding, revision anti-replay. UI shows claims and state."
+      "notes": "Ed25519 signed import with clinic and revision checks; boot re-verifies the installed certificate and evaluation is bound to the verified row content. UI shows claims and state."
     },
     {
       "id": "REQ-LIC-002",
@@ -1148,16 +1205,22 @@
     },
     {
       "id": "REQ-LIC-003",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/storage/store_admin.dart",
-        "lib/screens/licensing_page.dart"
+        "lib/screens/licensing_page.dart",
+        ".github/workflows/signed_release_candidate.yml",
+        "tools/validate_license_public_key.py"
       ],
       "test_evidence": [
-        "test/licensing_widget_test.dart"
+        "test/licensing_widget_test.dart",
+        "test/licensing_production_test.dart: production refuses arbitrary first-install issuer key",
+        "test/licensing_production_test.dart: production ignores a locally stored issuer key and refuses local rollover",
+        "test/licensing_test.dart: Cryptographically signed key rollover successfully migrates issuer key",
+        "test/licensing_test.dart: Valid signed license activates permitted modules"
       ],
       "assigned_phase": "P0",
-      "notes": "Issuer public key install (Base64 32-byte). Private key never in client. Key status shown in UI."
+      "notes": "Release mode pins the embedded issuer root and ignores local key replacement. Installed certificates are re-verified on boot and fail closed on row tampering. Signed release workflow validates the public key; a real signed release and production key-rotation chain remain open."
     },
     {
       "id": "REQ-LIC-004",
@@ -1279,7 +1342,7 @@
     },
     {
       "id": "REQ-BKP-005",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/services/drive_backup_provider.dart"
       ],
@@ -1287,9 +1350,9 @@
         "test/drive_backup_provider_test.dart"
       ],
       "assigned_phase": "P4",
-      "notes": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target.",
+      "notes": "Google Drive OAuth code exchange and resumable upload are implemented in the provider and tested with a fake transport. Real OAuth consent, upload, download, and restore on Windows and Android have not been accepted.",
       "commit": "e15a72f",
-      "reason": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target."
+      "reason": "Physical-device Google Drive backup and restore with authorized clinic credentials remain unverified; developer-account credentials must not be used."
     },
     {
       "id": "REQ-BKP-006",
@@ -1318,13 +1381,16 @@
       "status": "Implemented",
       "implementation_files": [
         "lib/services/backup_service.dart",
+        "lib/storage/database.dart",
         "lib/screens/backup_page.dart"
       ],
       "test_evidence": [
-        "test/backup_service_test.dart"
+        "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy",
+        "test/backup_service_test.dart: mid-restore key failure rolls back database, key and attachments",
+        "test/backup_service_test.dart: startup rolls back interrupted database, key and attachment swap"
       ],
       "assigned_phase": "P0",
-      "notes": "Restore in staging temp dir, validate DB and attachments, safety copy before swap, owner confirmation dialog.",
+      "notes": "Restore stages and validates DB plus attachments, retains a complete encrypted pre-restore archive with key, and rolls back DB, key, and attachments after an injected mid-restore failure or interrupted startup. Owner confirmation dialog retained. Disk-space preflight and device power-loss testing remain open.",
       "commit": "5bc6a78"
     },
     {
@@ -1381,18 +1447,27 @@
     },
     {
       "id": "REQ-UX-004",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/screens/home_shell.dart",
         "lib/ui/widgets.dart",
-        "lib/screens/devices_page.dart"
+        "lib/screens/devices_page.dart",
+        "lib/screens/patient_dossier_page.dart",
+        "lib/clinical/anatomical_odontogram.dart",
+        "lib/screens/dental_labs_page.dart",
+        "lib/screens/patient_lab_tab.dart",
+        "lib/screens/forms_page.dart"
       ],
       "test_evidence": [
         "test/widget_test.dart: الشاشة الضيقة تستخدم درجاً بدل القائمة الثابتة",
-        "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x"
+        "test/responsive_layout_test.dart: جميع المسارات وملف المريض بلا أخطاء تخطيط عند 360/393/768/1024 ومع تكبير النص 1.6x",
+        "test/patient_workspace_test.dart: all patient sections stay reachable at 320 and gain a side panel at 1440",
+        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape",
+        "test/responsive_layout_test.dart: all visible routes and every permitted patient section rendered without layout errors at 320/360/393/600/768/1024/1440",
+        "test/responsive_layout_test.dart: every patient section at 320 portrait and 568 landscape with 1.6x text scaling"
       ],
       "assigned_phase": "P0-P5",
-      "notes": ">=1024 permanent sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables.",
+      "notes": ">=1024 permanent shell sidebar, >=600 icon rail, below that a drawer; DataGrid paginates instead of shrinking desktop tables. PatientWorkspace uses a complete section selector below 600 and a split navigation panel from 1000 logical pixels. Automated route and patient-section layout sweep covers 320-1440, with 1.6x text in 320 portrait and 568 landscape. Deeper interaction parity and accessibility acceptance across all screens remain open.",
       "commit": "e15a72f"
     },
     {
@@ -1407,10 +1482,11 @@
       "test_evidence": [
         "test/widget_test.dart: كل مسار مرئي مسموح به فعلاً في طبقة التخزين",
         "test/widget_test.dart: منع صريح يسحب المسار رغم أن الدور يمنحه افتراضياً",
-        "test/patient_workspace_test.dart: إنشاء موعد من تبويب ملف المريض مع تثبيت هوية المريض"
+        "test/patient_workspace_test.dart: إنشاء موعد من تبويب ملف المريض مع تثبيت هوية المريض",
+        "test/patient_workspace_test.dart: permitted patient sections remain available on phone and wide layouts"
       ],
       "assigned_phase": "P0-P5",
-      "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell.",
+      "notes": "Menu derived from DAO permission keys; consistent EmptyState/ErrorView/SaveIndicator; zero-permission accounts get an explicit screen, not a blank shell. PatientWorkspace section choices remain permission and specialty scoped at each window width.",
       "commit": "e15a72f"
     },
     {
@@ -1431,11 +1507,14 @@
     },
     {
       "id": "REQ-UX-008",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": ["lib/screens/patient_dossier_page.dart"],
+      "test_evidence": [
+        "test/patient_workspace_test.dart: patient section selector survives 320dp text zoom and landscape",
+        "test/patient_workspace_test.dart: desktop keyboard moves between permitted patient sections with Ctrl+PageDown and Ctrl+PageUp"
+      ],
       "assigned_phase": "P0-P5",
-      "notes": ""
+      "notes": "PatientWorkspace keeps section navigation available with text scaling and orientation changes and supports Ctrl+PageDown/PageUp on desktop. Full keyboard and screen-reader acceptance across the application remains open."
     },
     {
       "id": "REQ-UX-009",
@@ -1569,11 +1648,19 @@
     },
     {
       "id": "REQ-NFR-007",
-      "status": "Planned",
-      "implementation_files": [],
-      "test_evidence": [],
+      "status": "InProgress",
+      "implementation_files": [
+        "lib/storage/store_clinical.dart",
+        "lib/storage/clinic_store.dart",
+        "lib/domain/rules.dart"
+      ],
+      "test_evidence": [
+        "test/patient_privacy_test.dart: nonclinical roles cannot read clinical fields via any patient query",
+        "test/patient_privacy_test.dart: explicit clinical denial overrides doctor role for duplicate lookup",
+        "test/attachment_bytes_test.dart: receptionist cannot open clinical attachment through patient access"
+      ],
       "assigned_phase": "P0-P6",
-      "notes": ""
+      "notes": "C06 patient reads now use one clinical projection and explicit encounter-view permission; attachment byte access remains enforced at storage. Broader audit/privacy gate and sync authorization remain open."
     },
     {
       "id": "REQ-NFR-008",
@@ -1594,7 +1681,7 @@
         "test/backup_service_test.dart: restore replaces the live database and keeps an encrypted safety copy"
       ],
       "assigned_phase": "P0-P6",
-      "notes": "Numbered user_version migrations v1..v4 with data preservation test and encrypted recovery path; no DROP/reset.",
+      "notes": "Numbered user_version migrations through v12; v12 adds non-destructive patient registration_state with legacy rows committed by default. Legacy v1 data preservation and encrypted recovery tested; direct v9/v10/v11 upgrade fixtures remain to be verified.",
       "commit": "5bc6a78"
     },
     {

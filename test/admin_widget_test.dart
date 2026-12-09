@@ -1,6 +1,7 @@
 import 'package:clinit/app.dart';
 import 'package:clinit/screens/audit_page.dart';
 import 'package:clinit/screens/settings_page.dart';
+import 'package:clinit/screens/reports_page.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,16 @@ void main() {
       store.updateClinicInfo(name: 'عيادة جديدة', phone: '0912345678');
       expect(store.clinicName, 'عيادة جديدة');
       expect(store.clinicPhone, '0912345678');
+    });
+
+    testWidgets('التقارير توضح عملة العرض وسعرها دون تغيير الدفتر', (tester) async {
+      env.store.setReportingCurrency(currencyCode: 'SYP', rate: '15000');
+      await boot(tester);
+      await openRoute(tester, '/reports');
+
+      expect(find.byType(ReportsPage), findsOneWidget);
+      expect(find.textContaining('القيم المعروضة تقريبية بعملة SYP'), findsOneWidget);
+      expect(env.store.currency, 'USD');
     });
   });
 }

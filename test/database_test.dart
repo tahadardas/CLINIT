@@ -75,6 +75,9 @@ void main() {
     expect(db.query('SELECT * FROM patients').length, 1);
     final patientColumns = db.query('PRAGMA table_info(patients)').map((r) => r['name']).toSet();
     expect(patientColumns, containsAll(['latin_name', 'alias']));
+    expect(patientColumns, contains('registration_state'));
+    expect(db.query("SELECT registration_state FROM patients WHERE id='p1'").single['registration_state'],
+      'committed');
     final dentalColumns = db.query('PRAGMA table_info(dental_procedures)').map((r) => r['name']).toSet();
     expect(dentalColumns, containsAll(['encounter_id', 'attachment_id', 'addon_name', 'addon_price_minor']));
     final expenseColumns = db.query('PRAGMA table_info(expenses)').map((r) => r['name']).toSet();
@@ -122,5 +125,32 @@ void main() {
     final bytes = await File(snap).readAsBytes();
     expect(String.fromCharCodes(bytes.take(15)), isNot('SQLite format 3'));
     db.close();
+  });
+
+  test('v13 migration retains existing expense amounts', () {
+    final path = '${temp.path}${Platform.pathSeparator}expense-v12.db';
+    final key = ClinicDatabase.generateKeyHex();
+    final old = ClinicDatabase.openAt(path, key);
+    old.execute(
+      "INSERT INTO expenses(id,category,amount_minor,incurred_at,created_by,created_at) "
+      "VALUES('exp-old','اختبار',4300,'2026-01-01','owner','2026-01-01')",
+    );
+    old.execute('DROP INDEX expense_voided_at');
+    old.execute('ALTER TABLE expenses DROP COLUMN void_reason');
+    old.execute('ALTER TABLE expenses DROP COLUMN voided_at');
+    old.execute('DELETE FROM schema_migrations WHERE version=13');
+    old.execute('PRAGMA user_version=12');
+    old.close();
+
+    final migrated = ClinicDatabase.openAt(path, key);
+    expect(migrated.currentVersion, 13);
+    final row = migrated.query(
+      "SELECT amount_minor,voided_at,void_reason FROM expenses WHERE id='exp-old'",
+    ).single;
+    expect(row['amount_minor'], 4300);
+    expect(row['voided_at'], isNull);
+    expect(row['void_reason'], '');
+    expect(migrated.integrityProblems(), isEmpty);
+    migrated.close();
   });
 }

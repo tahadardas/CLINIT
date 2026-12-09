@@ -15,6 +15,7 @@ abstract class DatabaseGateway {
 class DatabaseKeys {
   DatabaseKeys._();
   static const dbKey = 'clinit_db_key_v2';
+  static const restorePreviousKey = 'clinit_restore_previous_key_v1';
   static const deviceSeed = 'clinit_device_ed25519_seed_v1';
   static const deviceXSeed = 'clinit_device_x25519_seed_v1';
   static const driveToken = 'clinit_drive_token_v1';
@@ -29,7 +30,7 @@ class ClinicDatabase {
   final String keyHex;
   final int schemaVersion;
 
-  static const latestSchemaVersion = 9;
+  static const latestSchemaVersion = 13;
 
   static String generateKeyHex() {
     final rng = Random.secure();
@@ -39,6 +40,7 @@ class ClinicDatabase {
   static Future<ClinicDatabase> open(DatabaseGateway gateway) async {
     final dir = Directory(await gateway.supportDirectory());
     if (!await dir.exists()) await dir.create(recursive: true);
+    await recoverInterruptedRestore(gateway, dir);
     final path = '${dir.path}${Platform.pathSeparator}clinit.db';
     final exists = await File(path).exists();
     var key = await gateway.readSecret(DatabaseKeys.dbKey);
@@ -52,6 +54,52 @@ class ClinicDatabase {
       await gateway.writeSecret(DatabaseKeys.dbKey, key);
     }
     return openAt(path, key);
+  }
+
+  /// Recover the previous complete generation before opening any database.
+  static Future<void> recoverInterruptedRestore(DatabaseGateway gateway, Directory dir) async {
+    final marker = File('${dir.path}${Platform.pathSeparator}clinit_restore_pending');
+    if (!await marker.exists()) return;
+    final name = (await marker.readAsString()).trim();
+    if (!RegExp(r'^clinit_stage_[A-Za-z0-9_]+$').hasMatch(name)) {
+      throw StateError('علامة الاستعادة غير صالحة؛ توقفت حماية البيانات');
+    }
+    final stage = Directory('${dir.path}${Platform.pathSeparator}$name');
+    final safety = File('${stage.path}${Platform.pathSeparator}safety.db');
+    final oldAttachments = Directory('${stage.path}${Platform.pathSeparator}attachments_old');
+    final liveDb = File('${dir.path}${Platform.pathSeparator}clinit.db');
+    final attachments = Directory('${dir.path}${Platform.pathSeparator}attachments');
+    final oldKey = await gateway.readSecret(DatabaseKeys.restorePreviousKey);
+    if (!await safety.exists() || oldKey == null || oldKey.isEmpty) {
+      throw StateError('مواد التراجع عن الاستعادة غير مكتملة؛ لا يجوز فتح قاعدة البيانات');
+    }
+    if (await oldAttachments.exists()) {
+      if (await attachments.exists()) {
+        await attachments.rename('${stage.path}${Platform.pathSeparator}attachments_interrupted_${DateTime.now().microsecondsSinceEpoch}');
+      }
+      await oldAttachments.rename(attachments.path);
+    } else if (!await attachments.exists()) {
+      throw StateError('مرفقات العيادة القديمة غير متاحة؛ توقفت الاستعادة الآمنة');
+    }
+    if (await liveDb.exists()) {
+      await liveDb.rename('${stage.path}${Platform.pathSeparator}database_interrupted_${DateTime.now().microsecondsSinceEpoch}.db');
+    }
+    for (final suffix in ['-wal', '-shm']) {
+      final sidecar = File('${liveDb.path}$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+    await safety.copy(liveDb.path);
+    await gateway.writeSecret(DatabaseKeys.dbKey, oldKey);
+    final recovered = openAt(liveDb.path, oldKey);
+    try {
+      if (recovered.integrityProblems().isNotEmpty) {
+        throw StateError('قاعدة البيانات بعد التراجع غير سليمة');
+      }
+    } finally {
+      recovered.close();
+    }
+    await marker.delete();
+    await gateway.writeSecret(DatabaseKeys.restorePreviousKey, '');
   }
 
   static ClinicDatabase openAt(String path, String keyHex) {
@@ -81,14 +129,33 @@ class ClinicDatabase {
     }
   }
 
+  int _transactionDepth = 0;
+
   void transaction(void Function() task) {
-    db.execute('BEGIN IMMEDIATE');
+    final savepoint = 'clinit_nested_$_transactionDepth';
+    if (_transactionDepth == 0) {
+      db.execute('BEGIN IMMEDIATE');
+    } else {
+      db.execute('SAVEPOINT $savepoint');
+    }
+    _transactionDepth++;
     try {
       task();
-      db.execute('COMMIT');
+      if (_transactionDepth == 1) {
+        db.execute('COMMIT');
+      } else {
+        db.execute('RELEASE SAVEPOINT $savepoint');
+      }
     } catch (_) {
-      db.execute('ROLLBACK');
+      if (_transactionDepth == 1) {
+        db.execute('ROLLBACK');
+      } else {
+        db.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        db.execute('RELEASE SAVEPOINT $savepoint');
+      }
       rethrow;
+    } finally {
+      _transactionDepth--;
     }
   }
 
@@ -112,6 +179,10 @@ class ClinicDatabase {
       if (v < 7) _upgradeToV7();
       if (v < 8) _upgradeToV8();
       if (v < 9) _upgradeToV9();
+      if (v < 10) _upgradeToV10();
+      if (v < 11) _upgradeToV11();
+      if (v < 12) _upgradeToV12();
+      if (v < 13) _upgradeToV13();
       db.execute('PRAGMA user_version=$latestSchemaVersion');
       db.execute(
         'INSERT INTO schema_migrations(version, checksum, applied_at, result) VALUES(?,?,?,?)',
@@ -553,6 +624,29 @@ class ClinicDatabase {
       "old_diagnosis=COALESCE((SELECT diagnosis FROM encounters WHERE encounters.id=encounter_amendments.encounter_id),''),"
       "new_diagnosis=COALESCE((SELECT diagnosis FROM encounters WHERE encounters.id=encounter_amendments.encounter_id),'')",
     );
+  }
+
+  void _upgradeToV10() {
+    db.execute("ALTER TABLE patients ADD COLUMN merged_into TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE INDEX patient_merged_into ON patients(merged_into)');
+  }
+
+  void _upgradeToV11() {
+    // Existing attachments were collected in clinical workflows. Fail closed
+    // rather than guessing that an old radiograph is administrative.
+    db.execute("ALTER TABLE attachments ADD COLUMN category TEXT NOT NULL DEFAULT 'clinical' CHECK(category IN ('clinical','administrative'))");
+    db.execute('CREATE INDEX attachment_patient_category ON attachments(patient_id,category,created_at)');
+  }
+
+  void _upgradeToV12() {
+    db.execute("ALTER TABLE patients ADD COLUMN registration_state TEXT NOT NULL DEFAULT 'committed' CHECK(registration_state IN ('pending','committed'))");
+    db.execute('CREATE INDEX patient_registration_state ON patients(registration_state,merged_into)');
+  }
+
+  void _upgradeToV13() {
+    db.execute('ALTER TABLE expenses ADD COLUMN voided_at TEXT');
+    db.execute("ALTER TABLE expenses ADD COLUMN void_reason TEXT NOT NULL DEFAULT ''");
+    db.execute('CREATE INDEX expense_voided_at ON expenses(voided_at,incurred_at)');
   }
 
   void _seedOrthopedicCatalog() {

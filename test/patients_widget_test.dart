@@ -139,10 +139,7 @@ void main() {
       expect(find.text('أبو النور'), findsWidgets);
 
       // Open Medical History tab
-      final historyTab = find.text('التاريخ الطبي');
-      await tester.ensureVisible(historyTab);
-      await tester.tap(historyTab);
-      await settle(tester);
+      await selectHistorySection(tester);
 
       // Add allergy with tri-state status and date
       await tester.tap(find.widgetWithText(TextButton, 'إضافة').first);
@@ -180,6 +177,22 @@ void main() {
       await fill(tester, 'بحث', 'أبو علي');
       await settle(tester);
       expect(find.text('كريم أحمد'), findsOneWidget);
+    });
+
+    testWidgets('التاريخ الموروث يظهر في ملف المريض الأساسي بعد الدمج', (tester) async {
+      final primary = env.store.addPatient(name: 'أصل التاريخ الوهمي', sex: 'male');
+      final duplicate = env.store.addPatient(name: 'مصدر التاريخ الوهمي', sex: 'male');
+      env.store.saveHistory(primary.id, riskNote: 'تنبيه أصل وهمي');
+      env.store.saveHistory(duplicate.id, surgical: 'عملية مصدر وهمية');
+      env.store.mergePatients(primaryId: primary.id, duplicateId: duplicate.id);
+      await boot(tester);
+      await openPatients(tester);
+      await tester.tap(find.text('أصل التاريخ الوهمي'));
+      await settle(tester);
+      await selectHistorySection(tester);
+      expect(find.text('سجلات التاريخ المرضي الموروثة'), findsOneWidget);
+      expect(find.text('معلومات الملفات المدمجة'), findsOneWidget);
+      expect(find.textContaining('عملية مصدر وهمية'), findsOneWidget);
     });
   });
 
@@ -222,3 +235,17 @@ Future<void> settle(WidgetTester tester) => tester.pumpAndSettle(
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 8),
     );
+
+Future<void> selectHistorySection(WidgetTester tester) async {
+  final sidebar = find.byKey(const Key('patient-workspace-side-navigation'));
+  final target = find.descendant(
+    of: sidebar,
+    matching: find.text('التاريخ الطبي'),
+  );
+  final scrollable = find.descendant(of: sidebar, matching: find.byType(Scrollable));
+  await tester.drag(scrollable, const Offset(0, -200));
+  await settle(tester);
+  expect(tester.getRect(target).center.dy, lessThan(tester.getRect(sidebar).bottom));
+  await tester.tap(target);
+  await settle(tester);
+}

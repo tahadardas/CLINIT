@@ -72,9 +72,12 @@ class _PatientLabTabState extends State<PatientLabTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Expanded(child: Text('سن ${o.tooth} — ${o.workType}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                              Text('سن ${o.tooth} — ${o.workType}', style: const TextStyle(fontWeight: FontWeight.w700)),
                               StatusChip(o.statusLabel, tone: _tone(o.status), compact: true),
                             ],
                           ),

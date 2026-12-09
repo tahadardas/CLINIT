@@ -417,19 +417,41 @@ class _SyncHealth extends StatelessWidget {
             for (final conflict in conflicts.take(4))
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.call_split_outlined, size: 16, color: context.tokens.error),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        '${resources[conflict.entity] ?? conflict.entity} · ${conflict.conflictType}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                    Row(
+                      children: [
+                        Icon(Icons.call_split_outlined, size: 16, color: context.tokens.error),
+                        const SizedBox(width: 7),
+                        Expanded(child: Text(
+                          conflict.conflictType == 'free_tier_limit'
+                              ? 'تسجيل مريض معلّق بسبب حد النسخة المجانية'
+                              : '${resources[conflict.entity] ?? conflict.entity} · ${conflict.conflictType}',
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        )),
+                        Text(DateFmt.relative(conflict.createdAt), style: Theme.of(context).textTheme.labelSmall),
+                      ],
                     ),
-                    Text(DateFmt.relative(conflict.createdAt), style: Theme.of(context).textTheme.labelSmall),
+                    if (conflict.entity == 'patient' && conflict.conflictType == 'free_tier_limit' &&
+                        store.isOwner && store.isCommitAuthority)
+                      TextButton.icon(
+                        onPressed: store.isCommercialLicensed || store.totalPatientsCount < ClinicStoreClinical.freeTierMaxPatients
+                            ? () {
+                                try {
+                                  store.resolveConflict(conflict.id, keepLocal: true,
+                                    note: 'اعتماد تسجيل المريض بعد توفر مقعد');
+                                  showSnack(context, 'تم اعتماد تسجيل المريض المعلّق');
+                                } catch (error) {
+                                  showSnack(context, describeError(error), error: true);
+                                }
+                              }
+                            : null,
+                        icon: const Icon(Icons.person_add_alt_1, size: 16),
+                        label: Text(store.isCommercialLicensed || store.totalPatientsCount < ClinicStoreClinical.freeTierMaxPatients
+                            ? 'اعتماد التسجيل' : 'يتطلب مقعداً أو ترقية'),
+                      ),
                   ],
                 ),
               ),

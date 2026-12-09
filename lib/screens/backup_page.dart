@@ -178,7 +178,7 @@ class _BackupPageState extends State<BackupPage> {
     final confirmed = await confirmAction(
       context,
       title: 'استعادة نسخة احتياطية',
-      message: 'سيتم استبدال قاعدة البيانات الحالية. تحفظ نسخة أمان قبل الاستعادة. هل أنت متأكد؟',
+      message: 'سيتم استبدال قاعدة البيانات ومفتاحها ومرفقاتها. يُحفظ أرشيف أمان كامل قبل التبديل. هل أنت متأكد؟',
       confirmLabel: 'استعادة',
     );
     if (confirmed != true || !mounted) return;
@@ -194,7 +194,7 @@ class _BackupPageState extends State<BackupPage> {
         onProgress: (p) { if (mounted) setState(() => _progress = p); },
       );
       if (mounted) {
-        showSnack(context, 'تمت الاستعادة — ${result.attachmentCount} مرفق. أعد تشغيل التطبيق لتحميل البيانات.');
+        showSnack(context, 'تمت الاستعادة — ${result.attachmentCount} مرفق. حُفظ أرشيف أمان سابق كامل. أعد تشغيل التطبيق لتحميل البيانات.');
       }
     } catch (e) {
       if (mounted) showSnack(context, describeError(e), error: true);

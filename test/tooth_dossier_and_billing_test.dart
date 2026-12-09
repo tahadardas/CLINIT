@@ -37,6 +37,31 @@ void main() {
   }
 
   group('ملف السن المنفصل وترحيل التكلفة وقبض الدفعات', () {
+    test('invoice line failure rolls back completed treatment and invoice together', () {
+      final patient = env.store.addPatient(name: 'مريض فشل الفوترة الوهمي', sex: 'male');
+      env.store.database.execute(
+        "CREATE TRIGGER fail_invoice_line BEFORE INSERT ON invoice_lines BEGIN SELECT RAISE(ABORT, 'invoice line failure'); END",
+      );
+      expect(() => env.store.recordDentalTreatment(
+        patientId: patient.id, tooth: 16, surface: 'whole',
+        procedureName: 'تاج', priceMinor: 18000, invoiceRequested: true,
+      ), throwsA(isA<Exception>()));
+      expect(env.store.procedures(patient.id), isEmpty);
+      expect(env.store.invoices(patientId: patient.id), isEmpty);
+      expect(env.store.database.query("SELECT id FROM outbox WHERE entity IN ('dental_procedure','invoice')"), isEmpty);
+      env.store.database.execute('DROP TRIGGER fail_invoice_line');
+      final id = env.store.recordDentalTreatment(
+        patientId: patient.id, tooth: 16, surface: 'whole',
+        procedureName: 'تاج', priceMinor: 18000, invoiceRequested: true,
+      );
+      final line = env.store.database.query('SELECT invoice_line_id FROM dental_procedures WHERE id=?', [id]).single['invoice_line_id'];
+      expect(line, isNot(''));
+      expect(() => env.store.billDentalProcedure(
+        patientId: patient.id, tooth: 16, procedureName: 'تاج',
+        priceMinor: 18000, procedureId: id,
+      ), throwsStateError);
+      expect(env.store.invoices(patientId: patient.id), hasLength(1));
+    });
     testWidgets('فتح ملف السن وتنفيذ معالجة تاج مع تحديد التكلفة وترحيل الفاتورة وحذفها عند الخطأ', (tester) async {
       final patient = env.store.addPatient(name: 'مريض تجربة ملف السن', sex: 'female', phone: '0933333333');
       await boot(tester);
@@ -52,7 +77,7 @@ void main() {
       await tester.tap(find.text('16'));
       await settle(tester);
 
-      expect(find.textContaining('السن 16'), findsOneWidget);
+      expect(find.textContaining('السن 16 — طاحن'), findsOneWidget);
       expect(find.text('المعالجة السريعة (اختر بنقرة واحدة)'), findsOneWidget);
       expect(find.text('حفظ معالجة السن 💾'), findsOneWidget);
 
@@ -64,30 +89,33 @@ void main() {
       await tester.tap(find.text('حفظ معالجة السن 💾'));
       await settle(tester);
 
-      // Check finding and procedure created
+      // Completed treatment is recorded as a procedure; diagnosis remains separate.
       final findings = env.store.findings(patient.id);
-      expect(findings.any((f) => f.tooth == 16 && f.condition == 'crown'), isTrue);
+      expect(findings.any((f) => f.tooth == 16), isFalse);
 
       final procs = env.store.procedures(patient.id);
-      expect(procs.any((p) => p.tooth == 16 && p.procedureName == 'تاج' && p.priceMinor == 18000), isTrue);
+      expect(procs.any((p) => p.tooth == 16 && p.procedureName == 'تاج' && p.priceMinor == 18000 && p.status == 'completed'), isTrue);
 
       // Check invoice was automatically created for 18000
       final invoices = env.store.invoices(patientId: patient.id);
       expect(invoices.length, 1);
       expect(invoices.first.totalMinor, 18000);
       expect(invoices.first.remainingMinor, 18000);
+      final linkedLine = env.store.database.query('SELECT invoice_line_id FROM dental_procedures WHERE id=?', [procs.first.id]).single['invoice_line_id'];
+      expect(linkedLine, isNot(''));
+      expect(env.store.database.query('SELECT invoice_id FROM invoice_lines WHERE id=?', [linkedLine]).single['invoice_id'], invoices.first.id);
 
-      // 3. Test mistake undo / deletion: Doctor made a mistake and wants to delete it!
-      // In the dossier, find the delete button for findings/procedures
-      final deleteButtons = find.byIcon(Icons.delete_outline);
-      expect(deleteButtons, findsAtLeastNWidgets(1));
-      await tester.ensureVisible(deleteButtons.first);
-      await tester.tap(deleteButtons.first);
+      // Correction requires a reason and retains the financial record.
+      final correction = find.byTooltip('إلغاء وحذف هذا الإجراء (تراجع إذا أخطأ الطبيب)');
+      expect(correction, findsOneWidget);
+      await tester.ensureVisible(correction);
+      await tester.tap(correction);
       await settle(tester);
-
-      // Verify finding is now removed from active findings
-      final activeFindings = env.store.findings(patient.id);
-      expect(activeFindings.any((f) => f.tooth == 16), isFalse);
+      await tester.enterText(find.widgetWithText(TextField, 'سبب الإلغاء *'), 'خطأ في تسجيل التاج');
+      await tester.tap(find.text('إلغاء الإجراء'));
+      await settle(tester);
+      expect(env.store.procedures(patient.id).single.status, 'cancelled');
+      expect(env.store.invoices(patientId: patient.id).single.totalMinor, 18000);
 
       // Close dialog
       await tester.tap(find.text('إغلاق'));

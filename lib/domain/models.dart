@@ -75,6 +75,7 @@ class Patient {
     required this.createdAt,
     required this.updatedAt,
     required this.version,
+    this.registrationState = 'committed',
   });
 
   final String id;
@@ -99,6 +100,7 @@ class Patient {
   final DateTime createdAt;
   final DateTime updatedAt;
   final int version;
+  final String registrationState;
 
   int? get age => PatientRules.ageFrom(birth);
   String get ageGroup => PatientRules.ageGroup(age);
@@ -128,6 +130,7 @@ class Patient {
         createdAt: _dtReq(r['created_at']),
         updatedAt: _dtReq(r['updated_at']),
         version: _int(r['version']),
+        registrationState: _str(r['registration_state']).isEmpty ? 'committed' : _str(r['registration_state']),
       );
 }
 
@@ -1179,6 +1182,8 @@ class Expense {
     this.vendor = '',
     this.invoiceNo = '',
     this.attachmentId = '',
+    this.voidedAt,
+    this.voidReason = '',
   });
 
   final String id;
@@ -1191,6 +1196,8 @@ class Expense {
   final String vendor;
   final String invoiceNo;
   final String attachmentId;
+  final DateTime? voidedAt;
+  final String voidReason;
 
   String get categoryLabel {
     switch (category) {
@@ -1224,6 +1231,8 @@ class Expense {
         vendor: _str(r['vendor']),
         invoiceNo: _str(r['invoice_no']),
         attachmentId: _str(r['attachment_id']),
+        voidedAt: _dt(r['voided_at']),
+        voidReason: _str(r['void_reason']),
       );
 }
 

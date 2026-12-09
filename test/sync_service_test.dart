@@ -101,8 +101,13 @@ void main() {
       }
       final again = await sa.syncWith('127.0.0.1', sb.boundPort);
       expect(again.ok, isTrue, reason: again.error);
-      expect(again.pushed, 0);
+      // The coordinator confirms the peer's new patient in a separate event.
+      expect(again.pushed, 1);
       expect(again.pulled, 0);
+      final settled = await sa.syncWith('127.0.0.1', sb.boundPort);
+      expect(settled.ok, isTrue, reason: settled.error);
+      expect(settled.pushed, 0);
+      expect(settled.pulled, 0);
       expect(
         b.store.database.query('SELECT COUNT(*) AS c FROM patients').first['c'],
         2,
@@ -134,6 +139,7 @@ void main() {
       expect(refused.error, contains('بصمة'));
       expect(c.store.database.query('SELECT * FROM patients'), isEmpty);
 
+      await waitForServerIdle(sa);
       sc.confirmFingerprint(
         a.store.identity.deviceId,
         a.store.identity.fingerprint,
@@ -150,6 +156,7 @@ void main() {
       expect(requests.first['code'], sc.pairingCode);
 
       a.store.approvePairing(requests.first['id'] as String);
+      await waitForServerIdle(sa);
       final joined = await sc.syncWith('127.0.0.1', sa.boundPort);
       expect(joined.ok, isTrue, reason: joined.error);
       expect(c.store.configured, isTrue);
@@ -318,6 +325,22 @@ void main() {
     },
   );
 
+  test('missing clinical session never reports attachment sync as successful', () async {
+    final patient = a.store.addPatient(name: 'مريض مرفق وهمي', sex: 'male');
+    expect((await sa.syncWith('127.0.0.1', sb.boundPort)).ok, isTrue);
+    final attachment = await a.store.addAttachmentBytes(
+      patientId: patient.id, filename: 'scan.png', bytes: [1, 2, 3],
+    );
+    a.store.logout();
+
+    final result = await sa.syncWith('127.0.0.1', sb.boundPort);
+    expect(result.ok, isFalse);
+    expect(result.error, contains('مرفق'));
+    expect(b.store.database.query('SELECT id FROM attachments WHERE id=?',
+      [attachment['id']]), isEmpty);
+    expect(a.store.transfers(state: 'failed'), isNotEmpty);
+  });
+
   test(
     'the same file attached to two patients replicates both records',
     () async {
@@ -397,7 +420,8 @@ void main() {
     a.store.addPatient(name: 'مريض بعد إعادة التشغيل', sex: 'female');
     final caught = await restarted.syncWith('127.0.0.1', sa.boundPort);
     expect(caught.ok, isTrue, reason: caught.error);
-    expect(caught.pulled, 1);
+    // Patient registration and coordinator confirmation are distinct events.
+    expect(caught.pulled, 2);
     expect(
       b.store.peerInboundSequence(a.store.identity.deviceId),
       a.store.logHeadSequence,
@@ -421,10 +445,10 @@ void main() {
       a.store.addPatient(name: 'مريض إعادة الإرسال', sex: 'male');
       await a.store.sealPendingOperations();
       final logRow = a.store.database
-          .query(
-            'SELECT sequence,op_id,envelope FROM sync_log ORDER BY sequence DESC LIMIT 1',
-          )
-          .single;
+          .query('SELECT sequence,op_id,envelope FROM sync_log ORDER BY sequence')
+          .firstWhere((row) =>
+              (jsonDecode(row['envelope'] as String)
+                  as Map<String, dynamic>)['aggregate_type'] == 'patient');
       final originalEnvelope = logRow['envelope'] as String;
       final original = jsonDecode(originalEnvelope) as Map<String, Object?>;
       final unsigned = Map<String, Object?>.from(original)
@@ -451,12 +475,17 @@ void main() {
         originalEnvelope,
         logRow['op_id'],
       ]);
+      // The first TCP session closes asynchronously on the serving side.
+      for (var attempt = 0; sa.isBusy && attempt < 100; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(sa.isBusy, isFalse, reason: 'previous server session did not close');
       final retried = await sb.syncWith('127.0.0.1', sa.boundPort);
       expect(retried.ok, isTrue, reason: retried.error);
-      expect(retried.pulled, 1);
+      expect(retried.pulled, 2);
       expect(
         b.store.peerInboundSequence(a.store.identity.deviceId),
-        logRow['sequence'],
+        a.store.logHeadSequence,
       );
       expect(b.store.database.query('SELECT * FROM patients'), hasLength(1));
     },
@@ -535,6 +564,13 @@ void main() {
       expect(DateTime.now().isBefore(peer.nextRetry!), isTrue);
     },
   );
+}
+
+Future<void> waitForServerIdle(SyncService service) async {
+  for (var attempt = 0; service.isBusy && attempt < 250; attempt++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(service.isBusy, isFalse, reason: 'previous server session did not close');
 }
 
 Future<Map<String, Object?>> _signedHello(

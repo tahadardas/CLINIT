@@ -216,7 +216,9 @@ class _DentalPageState extends State<DentalPage> {
               setState(() => _selectedTooth = tooth);
             },
             onToothAction: (tooth, tool) => _handleToothAction(store, tooth, tool),
-            onReset: () => _resetTreatments(store),
+            onSurfaceSelect: (tooth, surface) =>
+                _findingDialogOnSurface(context, tooth, surface),
+            onReset: _resetTreatments,
             canEdit: store.can('dental', 'edit'),
           ),
         ),
@@ -380,16 +382,19 @@ class _DentalPageState extends State<DentalPage> {
                               if (store.can('dental', 'edit') && p.status != 'completed' && p.status != 'cancelled')
                                 PopupMenuButton<String>(
                                   icon: const Icon(Icons.more_vert, size: 18),
-                                  onSelected: (action) {
+                                  onSelected: (action) async {
                                     try {
                                       if (action == 'delete') {
-                                        store.deleteProcedure(p.id);
-                                        showSnack(ctx, 'تم حذف الإجراء بنجاح');
+                                        final reason = await askReason(ctx, title: 'تصحيح إجراء محفوظ', label: 'سبب الإلغاء', confirmLabel: 'إلغاء الإجراء');
+                                        if (reason == null || !ctx.mounted || !mounted) return;
+                                        store.deleteProcedure(p.id, reason: reason);
+                                        showSnack(ctx, 'تم توثيق إلغاء الإجراء وسببه');
                                       } else {
                                         store.updateProcedureStatus(p.id, action);
                                       }
                                       setState(() {});
                                     } catch (e) {
+                                      if (!ctx.mounted) return;
                                       showSnack(ctx, describeError(e), error: true);
                                     }
                                   },
@@ -417,7 +422,7 @@ class _DentalPageState extends State<DentalPage> {
         // 4. Treatment History Log Card
         DentalTreatmentLogCard(
           records: treatmentRecords,
-          onReset: () => _resetTreatments(store),
+          onReset: _resetTreatments,
           onRecordTap: (rec) {
             setState(() => _selectedTooth = rec.tooth);
             _toothDialog(context, store, rec.tooth);
@@ -433,6 +438,21 @@ class _DentalPageState extends State<DentalPage> {
       builder: (_) => _ToothDialog(patientId: _patient!.id, tooth: tooth),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _findingDialogOnSurface(
+      BuildContext context, int tooth, String surface) async {
+    final patientId = _patient?.id;
+    if (patientId == null) return;
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FindingFormDialog(
+        patientId: patientId,
+        tooth: tooth,
+        initialSurface: surface,
+      ),
+    );
+    if (created == true && mounted) setState(() {});
   }
 
   Future<void> _addProcedure(BuildContext context, ClinicStore store) async {
@@ -458,6 +478,7 @@ class _DentalPageState extends State<DentalPage> {
         tooth: p.tooth,
         procedureName: p.procedureName,
         priceMinor: p.priceMinor,
+        procedureId: p.id,
       );
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -508,16 +529,18 @@ class _DentalPageState extends State<DentalPage> {
         final tool = _procedureToTool(p.procedureName);
         list.add(DentalTreatmentRecord(
           id: p.id,
-          date: p.plannedAt.toIso8601String().substring(0, 10),
+          date: (p.completedAt ?? p.plannedAt).toIso8601String().substring(0, 10),
           tool: tool,
           tooth: p.tooth,
+          status: p.status,
+          originalName: p.procedureName,
         ));
       }
     }
     return list;
   }
 
-  DentalChartTool _procedureToTool(String name) {
+  DentalChartTool? _procedureToTool(String name) {
     final lower = name.toLowerCase();
     if (lower.contains('حشوة') || lower.contains('filling') || lower.contains('composite')) return DentalChartTool.filling;
     if (lower.contains('تاج') || lower.contains('crown')) return DentalChartTool.crown;
@@ -525,7 +548,7 @@ class _DentalPageState extends State<DentalPage> {
     if (lower.contains('زرع') || lower.contains('implant')) return DentalChartTool.implant;
     if (lower.contains('فينير') || lower.contains('veneer')) return DentalChartTool.veneer;
     if (lower.contains('قلع') || lower.contains('extract')) return DentalChartTool.extraction;
-    return DentalChartTool.filling;
+    return null;
   }
 
   void _handleDemoAction(int tooth, DentalChartTool tool) {
@@ -568,105 +591,38 @@ class _DentalPageState extends State<DentalPage> {
       return;
     }
 
-    final now = DateTime.now().toIso8601String().substring(0, 10);
     if (tool == DentalChartTool.erase) {
-      try {
-        store.clearToothFindings(patientId: _patient!.id, tooth: tooth);
-        store.clearToothProcedures(patientId: _patient!.id, tooth: tooth);
+      setState(() {
         _sessionTreatments.remove(tooth);
-        _sessionRecords.insert(
-          0,
-          DentalTreatmentRecord(
-            id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
-            date: now,
-            tool: tool,
-            tooth: tooth,
-            isRemoval: true,
-          ),
-        );
-        setState(() {});
-        showSnack(context, 'تمت إزالة المعالجات من السن $tooth والتراجع عنها');
-      } catch (e) {
-        showSnack(context, describeError(e), error: true);
-      }
+        _sessionRecords.removeWhere((record) => record.tooth == tooth);
+        _selectedTooth = null;
+      });
+      showSnack(context, 'تم مسح التحديد المؤقت للسن $tooth؛ السجلات المحفوظة لم تتغير');
       return;
     }
 
     try {
-      store.addFinding(
-        patientId: _patient!.id,
-        tooth: tooth,
-        surface: 'whole',
-        condition: tool.conditionCode,
-      );
-      final priceMinor = _defaultPriceForTool(tool);
       store.addProcedure(
         patientId: _patient!.id,
         tooth: tooth,
         surface: 'whole',
         procedureName: tool.label,
-        priceMinor: priceMinor,
-      );
-      if (store.can('billing', 'create') && priceMinor > 0) {
-        try {
-          store.billDentalProcedure(
-            patientId: _patient!.id,
-            tooth: tooth,
-            procedureName: tool.label,
-            priceMinor: priceMinor,
-          );
-        } catch (_) {}
-      }
-      _sessionTreatments.putIfAbsent(tooth, () => <String>{}).add(tool.conditionCode);
-      _sessionRecords.insert(
-        0,
-        DentalTreatmentRecord(
-          id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
-          date: now,
-          tool: tool,
-          tooth: tooth,
-        ),
+        priceMinor: 0,
       );
       setState(() {});
-      showSnack(context, 'تم تطبيق ${tool.label} على السن $tooth وترحيل التكلفة (${priceMinor ~/ 100} ${store.currency}) بنجاح');
+      showSnack(context, 'حُفظت خطة ${tool.label} للسن $tooth؛ التنفيذ والفوترة يتطلبان اعتماداً منفصلاً');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
     }
   }
 
-  int _defaultPriceForTool(DentalChartTool tool) {
-    switch (tool) {
-      case DentalChartTool.filling:
-        return 5000;
-      case DentalChartTool.crown:
-        return 15000;
-      case DentalChartTool.endo:
-        return 12000;
-      case DentalChartTool.implant:
-        return 45000;
-      case DentalChartTool.veneer:
-        return 20000;
-      case DentalChartTool.extraction:
-        return 4000;
-      default:
-        return 5000;
-    }
-  }
-
-  void _resetTreatments(ClinicStore store) {
-    if (_patient != null) {
-      for (final tooth in DentalRules.permanent) {
-        try {
-          store.clearToothFindings(patientId: _patient!.id, tooth: tooth);
-        } catch (_) {}
-      }
-    }
+  void _resetTreatments() {
     setState(() {
       _sessionTreatments.clear();
       _sessionRecords.clear();
       _selectedTooth = null;
     });
-    showSnack(context, 'تمت إعادة تعيين المخطط السني بنجاح');
+    showSnack(context, 'تمت إعادة تعيين التحديد المؤقت؛ السجلات الطبية محفوظة');
   }
 }
 
@@ -1330,9 +1286,9 @@ class _ToothDialogState extends State<_ToothDialog> {
               Text('سجل المعالجات والكشوف الحالية (${findings.length + procedures.length}):', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               if ((findings.isNotEmpty || procedures.isNotEmpty) && store.can('dental', 'edit'))
                 TextButton.icon(
-                  onPressed: () => _clearAllToothRecords(store),
+                  onPressed: _clearAllToothRecords,
                   icon: const Icon(Icons.restart_alt, size: 14, color: Colors.red),
-                  label: const Text('إعادة السن لسليم (مسح شامل)', style: TextStyle(color: Colors.red, fontSize: 11)),
+                  label: const Text('إعادة تعيين الإدخال', style: TextStyle(color: Colors.red, fontSize: 11)),
                 ),
             ],
           ),
@@ -1973,15 +1929,12 @@ class _ToothDialogState extends State<_ToothDialog> {
     });
 
     try {
-      store.addFinding(
-        patientId: widget.patientId,
-        tooth: widget.tooth,
-        surface: _surface,
-        condition: _activeTool.conditionCode,
-        notes: _notes.text.trim(),
-      );
-
-      store.addProcedure(
+      final billNote = [
+        if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
+        if (addonName.isNotEmpty && addonPriceMinor > 0)
+          'إضافة: $addonName (+${MoneyRules.format(addonPriceMinor, currency: store.currency)})',
+      ].join(' | ');
+      store.recordDentalTreatment(
         patientId: widget.patientId,
         tooth: widget.tooth,
         surface: _surface,
@@ -1989,26 +1942,9 @@ class _ToothDialogState extends State<_ToothDialog> {
         priceMinor: totalPriceMinor,
         addonName: addonName,
         addonPriceMinor: addonPriceMinor,
-        notes: _notes.text.trim(),
+        notes: billNote,
+        invoiceRequested: _syncBilling,
       );
-
-      if (_syncBilling && totalPriceMinor > 0 && store.can('billing', 'create')) {
-        try {
-          final billNote = [
-            if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
-            if (addonName.isNotEmpty && addonPriceMinor > 0)
-              'إضافة: $addonName (+${MoneyRules.format(addonPriceMinor, currency: store.currency)})',
-          ].join(' | ');
-
-          store.billDentalProcedure(
-            patientId: widget.patientId,
-            tooth: widget.tooth,
-            procedureName: _activeTool.label,
-            priceMinor: totalPriceMinor,
-            notes: billNote,
-          );
-        } catch (_) {}
-      }
 
       setState(() {
         _saving = false;
@@ -2099,50 +2035,54 @@ class _ToothDialogState extends State<_ToothDialog> {
     }
   }
 
-  void _deleteFinding(ClinicStore store, String id) {
+  Future<void> _deleteFinding(ClinicStore store, String id) async {
+    final reason = await askReason(context, title: 'تصحيح كشف محفوظ', label: 'سبب التصحيح', confirmLabel: 'تصحيح الكشف');
+    if (reason == null || !mounted) return;
     try {
-      store.deleteFinding(id);
+      store.deleteFinding(id, reason: reason);
       setState(() {});
-      showSnack(context, 'تم حذف الكشف والتراجع بنجاح');
+      showSnack(context, 'تم توثيق تصحيح الكشف وسببه');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
     }
   }
 
-  void _deleteProcedure(ClinicStore store, String id) {
+  Future<void> _deleteProcedure(ClinicStore store, String id) async {
+    final reason = await askReason(context, title: 'تصحيح إجراء محفوظ', label: 'سبب الإلغاء', confirmLabel: 'إلغاء الإجراء');
+    if (reason == null || !mounted) return;
     try {
-      store.deleteProcedure(id);
+      store.deleteProcedure(id, reason: reason);
       setState(() {});
-      showSnack(context, 'تم حذف الإجراء والتراجع بنجاح');
+      showSnack(context, 'تم توثيق إلغاء الإجراء وسببه');
     } catch (e) {
       showSnack(context, describeError(e), error: true);
     }
   }
 
-  void _clearAllToothRecords(ClinicStore store) {
-    try {
-      store.clearToothFindings(patientId: widget.patientId, tooth: widget.tooth);
-      store.clearToothProcedures(patientId: widget.patientId, tooth: widget.tooth);
-      setState(() {});
-      showSnack(context, 'تمت استعادة السن ${widget.tooth} للحالة السليمة ومسح كافة المعالجات السابقة');
-    } catch (e) {
-      showSnack(context, describeError(e), error: true);
-    }
+  void _clearAllToothRecords() {
+    setState(() {
+      _surface = 'whole';
+      _notes.clear();
+      _error = null;
+    });
+    showSnack(context, 'تمت إعادة تعيين حقول الإدخال؛ سجلات السن ${widget.tooth} محفوظة');
   }
 }
 
 class _FindingFormDialog extends StatefulWidget {
-  const _FindingFormDialog({required this.patientId, required this.tooth});
+  const _FindingFormDialog({required this.patientId, required this.tooth,
+    this.initialSurface = 'whole'});
 
   final String patientId;
   final int tooth;
+  final String initialSurface;
 
   @override
   State<_FindingFormDialog> createState() => _FindingFormDialogState();
 }
 
 class _FindingFormDialogState extends State<_FindingFormDialog> {
-  String _surface = 'whole';
+  late String _surface = widget.initialSurface;
   String _condition = 'caries';
   final _notes = TextEditingController();
   String? _error;

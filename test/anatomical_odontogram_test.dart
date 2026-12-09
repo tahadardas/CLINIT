@@ -9,19 +9,22 @@ void main() {
     required void Function(int tooth, DentalChartTool tool) onToothAction,
     int? selectedTooth,
     void Function(int tooth)? onToothSelect,
+    void Function(int tooth, String surface)? onSurfaceSelect,
     VoidCallback? onReset,
+    TextDirection direction = TextDirection.rtl,
   }) {
     return MaterialApp(
       theme: ClinicTheme.light(),
       home: Scaffold(
         body: SingleChildScrollView(
           child: Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: direction,
             child: AnatomicalOdontogramView(
               treatments: treatments,
               onToothAction: onToothAction,
               selectedTooth: selectedTooth,
               onToothSelect: onToothSelect,
+              onSurfaceSelect: onSurfaceSelect,
               onReset: onReset,
             ),
           ),
@@ -127,7 +130,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('سجل المعالجات'), findsOneWidget);
-      expect(find.text('ابدأ من جديد'), findsOneWidget);
+      expect(find.text('إعادة تعيين العرض'), findsOneWidget);
       expect(find.text('حشوة'), findsOneWidget);
       expect(find.text('معالجة لبية'), findsOneWidget);
       expect(find.text('أُزيل · فينير'), findsOneWidget);
@@ -136,11 +139,11 @@ void main() {
       expect(find.text('21'), findsOneWidget);
 
       // Tap 'ابدأ من جديد' and confirm
-      await tester.tap(find.text('ابدأ من جديد'));
+      await tester.tap(find.text('إعادة تعيين العرض'));
       await tester.pumpAndSettle();
 
       expect(find.text('إعادة تعيين المخطط'), findsOneWidget);
-      await tester.tap(find.text('مسح وبدء من جديد'));
+      await tester.tap(find.text('إعادة تعيين العرض').last);
       await tester.pumpAndSettle();
 
       expect(resetTriggered, isTrue);
@@ -169,7 +172,7 @@ void main() {
       expect(find.text('#8'), findsNWidgets(4));
 
       // Switch to Palmer notation (1-8)
-      await tester.tap(find.text('بالمر (1-8)'));
+      await tester.tap(find.text('بالمر (1-8/A-E)'));
       await tester.pumpAndSettle();
 
       expect(find.text('(11)'), findsOneWidget);
@@ -177,10 +180,104 @@ void main() {
       expect(find.text('(48)'), findsOneWidget);
 
       // Switch to Universal American notation (1-32)
-      await tester.tap(find.text('أمريكي (1-32)'));
+      await tester.tap(find.text('أمريكي (1-32/A-T)'));
       await tester.pumpAndSettle();
 
       expect(find.text('(18)'), findsOneWidget);
+    });
+
+    testWidgets('الأسنان اللبنية والمختلطة تحافظ على FDI والاتجاه عند تبديل RTL', (tester) async {
+      int? selected;
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        onToothAction: (tooth, _) => selected = tooth,
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('لبنية (20)'));
+      await tester.pumpAndSettle();
+
+      final upper = [55, 51, 61, 65].map((tooth) => tester.getCenter(find.text('$tooth'))).toList();
+      final lower = [85, 81, 71, 75].map((tooth) => tester.getCenter(find.text('$tooth'))).toList();
+      expect(upper[0].dx, lessThan(upper[1].dx));
+      expect(upper[1].dx, lessThan(upper[2].dx));
+      expect(upper[2].dx, lessThan(upper[3].dx));
+      expect(lower[0].dx, lessThan(lower[1].dx));
+      expect(lower[1].dx, lessThan(lower[2].dx));
+      expect(lower[2].dx, lessThan(lower[3].dx));
+      expect(upper[0].dy, greaterThan(upper[1].dy));
+      expect(lower[0].dy, lessThan(lower[1].dy));
+
+      await tester.tap(find.text('55'));
+      expect(selected, 55);
+      await tester.tap(find.text('بالمر (1-8/A-E)'));
+      await tester.pumpAndSettle();
+      expect(find.text('E'), findsWidgets);
+      await tester.tap(find.text('أمريكي (1-32/A-T)'));
+      await tester.pumpAndSettle();
+      expect(find.text('A'), findsOneWidget);
+      expect(find.text('T'), findsOneWidget);
+
+      await tester.tap(find.text('مختلطة'));
+      await tester.tap(find.text('FDI'));
+      await tester.pumpAndSettle();
+      expect(find.text('18'), findsOneWidget);
+      expect(find.text('55'), findsOneWidget);
+      expect(find.text('مواضع الأسنان الدائمة'), findsNWidgets(2));
+      expect(find.text('مواضع الأسنان اللبنية'), findsNWidgets(2));
+      expect(find.text('مواضع محتملة للأسنان الدائمة واللبنية؛ تحقق من بزوغ كل سن قبل التسجيل.'), findsOneWidget);
+
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        onToothAction: (tooth, _) => selected = tooth,
+        direction: TextDirection.ltr,
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(find.text('55')).dx, lessThan(tester.getCenter(find.text('65')).dx));
+    });
+
+    testWidgets('المخطط المختلط يبقى قابلاً للتمرير بعرض هاتف 320', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        selectedTooth: 55,
+        onToothAction: (_, _) {},
+        onSurfaceSelect: (_, _) {},
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مختلطة'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('55'), findsOneWidget);
+      expect(find.text('18'), findsOneWidget);
+      final horizontalArches = find.byWidgetPredicate(
+        (widget) => widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      );
+      expect(horizontalArches, findsNWidgets(4));
+      await tester.drag(horizontalArches.first, const Offset(-250, 0));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('اختيار سطح السن من الرسم يرسل السن والسطح فقط', (tester) async {
+      (int, String)? selection;
+      await tester.pumpWidget(buildHarness(
+        treatments: const {},
+        selectedTooth: 16,
+        onToothAction: (_, _) {},
+        onSurfaceSelect: (tooth, surface) => selection = (tooth, surface),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('أسطح السن 16 — اختر من الرسم'), findsOneWidget);
+      await tester.ensureVisible(find.text('M'));
+      await tester.tap(find.text('M'));
+      expect(selection, (16, 'M'));
+      await tester.ensureVisible(find.text('O'));
+      await tester.tap(find.text('O'));
+      expect(selection, (16, 'O'));
     });
   });
 }

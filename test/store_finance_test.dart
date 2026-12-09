@@ -48,6 +48,26 @@ void main() {
     expect(store.discountApprovals(invoice.id).single['approved_minor'], 7810);
   });
 
+  test('expense cancellation keeps the historical amount and excludes it from profit', () {
+    final expense = store.addExpense(category: 'اختبار', amountMinor: 2500);
+    expect(store.profitReport().expenses, 2500);
+    expect(() => store.deleteExpense(expense.id, reason: ' '), throwsArgumentError);
+    store.deleteExpense(expense.id, reason: 'إدخال مكرر');
+    expect(store.expenses(), isEmpty);
+    final visibleHistory = store.expenses(includeVoided: true).single;
+    expect(visibleHistory.amountMinor, 2500);
+    expect(visibleHistory.voidedAt, isNotNull);
+    expect(visibleHistory.voidReason, 'إدخال مكرر');
+    expect(store.profitReport().expenses, 0);
+    final saved = store.database.query(
+      'SELECT amount_minor,voided_at,void_reason FROM expenses WHERE id=?', [expense.id],
+    ).single;
+    expect(saved['amount_minor'], 2500);
+    expect(saved['voided_at'], isNotNull);
+    expect(saved['void_reason'], 'إدخال مكرر');
+    expect(() => store.deleteExpense(expense.id, reason: 'ثانية'), throwsStateError);
+  });
+
   test('a line-level discount is also recorded as an approval', () {
     final invoice = makeInvoice();
     expect(invoice.discountMinor, 2000);
@@ -83,6 +103,31 @@ void main() {
       () => store.collectPayment(invoiceId: invoice.id, amountMinor: 500, method: 'cash', idempotencyKey: 'key-1'),
       throwsStateError,
     );
+  });
+
+  test('collection permission matches UI and storage for each role', () async {
+    final invoice = makeInvoice();
+    final doctor = await store.createUser(name: 'طبيب قبض وهمي', role: 'doctor', password: TestEnv.password);
+    final receptionist = await store.createUser(name: 'استقبال قبض وهمي', role: 'receptionist', password: TestEnv.password);
+    final accountant = await store.createUser(name: 'محاسب قبض وهمي', role: 'accountant', password: TestEnv.password);
+    expect(store.can('billing', 'collect'), isTrue);
+    expect(store.can('billing', 'collect', userId: doctor.id), isTrue);
+    expect(store.can('billing', 'collect', userId: receptionist.id), isFalse);
+    expect(store.can('billing', 'collect', userId: accountant.id), isFalse);
+    store.logout();
+    await store.login(receptionist.id, TestEnv.password);
+    expect(() => store.collectPayment(
+      invoiceId: invoice.id, amountMinor: 100, method: 'cash', idempotencyKey: 'denied-reception',
+    ), throwsStateError);
+    store.logout();
+    await store.login(store.loginCandidates.firstWhere((u) => u.role == 'owner').id, TestEnv.password);
+    store.overridePermission(receptionist.id, 'billing', 'collect', true);
+    store.logout();
+    await store.login(receptionist.id, TestEnv.password);
+    expect(store.can('billing', 'collect'), isTrue);
+    expect(store.collectPayment(
+      invoiceId: invoice.id, amountMinor: 100, method: 'cash', idempotencyKey: 'granted-reception',
+    ).amountMinor, 100);
   });
 
   test('partial then full payment settles the invoice', () {
@@ -138,9 +183,10 @@ void main() {
     expect(() => store.voidPayment(payment.id, 'إلغاء بعد الرد'), throwsStateError);
   });
 
-  test('receptionist collects but cannot read profitability', () async {
+  test('owner-granted receptionist collects but cannot read profitability', () async {
     final invoice = makeInvoice();
     final reception = await store.createUser(name: 'موظف استقبال', role: 'receptionist', password: TestEnv.password);
+    store.overridePermission(reception.id, 'billing', 'collect', true);
     await store.login(reception.id, TestEnv.password);
     store.collectPayment(invoiceId: invoice.id, amountMinor: 1000, method: 'cash', idempotencyKey: 'rec-1');
     expect(store.can('billing', 'create'), true);

@@ -86,8 +86,28 @@ extension ClinicStoreAdmin on ClinicStore {
     final isChangingCurrency = currency != null && currency != currentCurrency;
 
     if (isChangingCurrency) {
-      if (conversionFactor == null || conversionFactor <= 0 || conversionFactor.isNaN || conversionFactor.isInfinite) {
-        throw ArgumentError('تغيير عملة العيادة يتطلب إدخال سعر صرف صالح أكبر من الصفر لتحويل السجلات المالية');
+      // The currency setting is the denomination of every existing minor-unit
+      // amount. Without per-transaction currency, changing it after the first
+      // financial record would silently relabel or round historical money.
+      const financialTables = [
+        'invoices', 'payments', 'refunds', 'expenses', 'dental_lab_orders',
+        'procedure_consumables', 'treatment_plans', 'orthopedic_procedures',
+        'orthopedic_consumables', 'cash_shifts', 'shifts', 'service_price_history',
+      ];
+      for (final table in financialTables) {
+        if (database.query(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table],
+        ).isEmpty) {
+          continue;
+        }
+        if (database.query('SELECT 1 FROM $table LIMIT 1').isNotEmpty) {
+          throw StateError('لا يمكن تغيير عملة دفتر العيادة بعد تسجيل معاملات مالية؛ احتفظ بالعملة الأصلية واستخدم تقرير تحويل مستقل');
+        }
+      }
+      if (database.query(
+        'SELECT 1 FROM service_catalog WHERE default_price_minor<>0 LIMIT 1',
+      ).isNotEmpty) {
+        throw StateError('لا يمكن تغيير عملة دفتر العيادة مع وجود أسعار خدمات؛ اضبط العملة قبل تعريف الأسعار');
       }
     }
 
@@ -97,58 +117,14 @@ extension ClinicStoreAdmin on ClinicStore {
       }
 
       if (isChangingCurrency) {
-        final factor = conversionFactor!;
-        final explanation = exchangeRateExplanation ?? 'معامل التحويل: $factor';
-
-        void convertTableColumn(String table, String column) {
-          try {
-            final rows = database.query('SELECT id, $column FROM $table');
-            for (final r in rows) {
-              final id = r['id'] as String;
-              final val = r[column];
-              if (val is int) {
-                final newVal = (val * factor).round();
-                database.execute('UPDATE $table SET $column=? WHERE id=?', [newVal, id]);
-              }
-            }
-          } catch (_) {
-            // Table or column not present in current schema version
-          }
-        }
-
-        // Convert all financial records across all clinic tables
-        convertTableColumn('invoices', 'total_minor');
-        convertTableColumn('invoices', 'paid_minor');
-        convertTableColumn('invoice_lines', 'price_minor');
-        convertTableColumn('invoice_lines', 'discount_minor');
-        convertTableColumn('payments', 'amount_minor');
-        convertTableColumn('refunds', 'amount_minor');
-        convertTableColumn('expenses', 'amount_minor');
-        convertTableColumn('service_catalog', 'default_price_minor');
-        convertTableColumn('service_price_history', 'old_price_minor');
-        convertTableColumn('service_price_history', 'new_price_minor');
-        convertTableColumn('discount_approvals', 'requested_minor');
-        convertTableColumn('discount_approvals', 'approved_minor');
-        convertTableColumn('cash_shifts', 'opening_minor');
-        convertTableColumn('cash_shifts', 'expected_minor');
-        convertTableColumn('cash_shifts', 'counted_minor');
-        convertTableColumn('shifts', 'cash_counted_minor');
-        convertTableColumn('shifts', 'expected_cash_minor');
-        convertTableColumn('shifts', 'difference_minor');
-        convertTableColumn('dental_lab_orders', 'cost_minor');
-        convertTableColumn('procedure_consumables', 'cost_minor');
-        convertTableColumn('treatment_plans', 'price_minor');
-        convertTableColumn('orthopedic_procedures', 'cost_minor');
-        convertTableColumn('orthopedic_consumables', 'cost_minor');
-
-        try {
-          database.execute('UPDATE service_price_history SET currency=?', [currency]);
-        } catch (_) {}
-
-        audit(
-          'currency.converted',
-          clinicId,
-          details: 'من $currentCurrency إلى $currency عبر $explanation (المعامل: $factor)',
+        audit('currency.changed.empty_ledger', clinicId,
+          details: 'من $currentCurrency إلى $currency');
+        database.execute(
+          "INSERT INTO settings(k,v) VALUES('reporting_currency',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+          [currency],
+        );
+        database.execute(
+          "INSERT INTO settings(k,v) VALUES('reporting_rate','1') ON CONFLICT(k) DO UPDATE SET v='1'",
         );
       }
 
@@ -173,6 +149,30 @@ extension ClinicStoreAdmin on ClinicStore {
 
   String get clinicPhone => getSetting('clinic_phone') ?? '';
   String get clinicAddress => getSetting('clinic_address') ?? '';
+
+  void setReportingCurrency({required String currencyCode, required String rate}) {
+    require('settings', 'edit');
+    if (!MoneyRules.currencies.containsKey(currencyCode)) {
+      throw ArgumentError('عملة التقرير غير مدعومة');
+    }
+    if (currencyCode == currency && rate != '1') {
+      throw ArgumentError('سعر صرف عملة دفتر العيادة يجب أن يساوي 1');
+    }
+    MoneyRules.convertForDisplay(100, rate);
+    database.transaction(() {
+      database.execute(
+        "INSERT INTO settings(k,v) VALUES('reporting_currency',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        [currencyCode],
+      );
+      database.execute(
+        "INSERT INTO settings(k,v) VALUES('reporting_rate',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        [rate],
+      );
+      audit('currency.reporting', clinicId,
+        details: 'ledger=$currency report=$currencyCode rate=$rate');
+    });
+    updated();
+  }
 
   // ------------------------------------------------------------------ users
 
@@ -473,8 +473,14 @@ extension ClinicStoreAdmin on ClinicStore {
   // ------------------------------------------------------------------ licensing
 
   static const _embeddedIssuerKey = String.fromEnvironment('CLINIT_LICENSE_PUBKEY');
+  static const _productionIssuerRequired = bool.fromEnvironment(
+    'CLINIT_REQUIRE_PRODUCTION_ISSUER', defaultValue: kReleaseMode,
+  );
 
   String? get licensePublicKey {
+    if (_productionIssuerRequired) {
+      return _embeddedIssuerKey.isEmpty ? null : _embeddedIssuerKey;
+    }
     final local = getSetting('license_public_key');
     if (local != null && local.isNotEmpty) return local;
     return _embeddedIssuerKey.isEmpty ? null : _embeddedIssuerKey;
@@ -482,6 +488,12 @@ extension ClinicStoreAdmin on ClinicStore {
 
   void setLicensePublicKey(String base64Key) {
     require('licensing', 'edit');
+    if (_productionIssuerRequired && _embeddedIssuerKey.isEmpty) {
+      throw StateError('إصدار الإنتاج يفتقد مفتاح جهة إصدار موثوقاً مضمنًا');
+    }
+    if (_productionIssuerRequired && base64Key != _embeddedIssuerKey) {
+      throw StateError('مفتاح جهة الإصدار في الإنتاج يثبت أثناء البناء فقط؛ استخدم تدويراً موقعاً');
+    }
     if (base64Decode(base64Key).length != 32) throw ArgumentError('مفتاح إصدار غير صالح');
     final currentKey = licensePublicKey;
     if (currentKey != null && currentKey.isNotEmpty && currentKey != base64Key) {
@@ -498,9 +510,15 @@ extension ClinicStoreAdmin on ClinicStore {
     required String rolloverProofSignatureBase64,
   }) async {
     require('licensing', 'edit');
+    if (_productionIssuerRequired) {
+      throw StateError('تدوير مفتاح جهة الإصدار في الإنتاج يتطلب سلسلة تحقق من جذر البناء؛ لم يُفعّل بعد');
+    }
     if (base64Decode(newPublicKeyBase64).length != 32) throw ArgumentError('مفتاح إصدار جديد غير صالح');
     final currentKey = licensePublicKey;
     if (currentKey == null) {
+      if (_productionIssuerRequired) {
+        throw StateError('لا يمكن تدوير مفتاح جهة إصدار مفقود في بناء الإنتاج');
+      }
       setLicensePublicKey(newPublicKeyBase64);
       return;
     }
@@ -521,6 +539,38 @@ extension ClinicStoreAdmin on ClinicStore {
   Map<String, Object?>? get activeLicenseRow {
     final rows = database.query('SELECT * FROM license_certificates WHERE active=1 ORDER BY revision DESC LIMIT 1');
     return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<bool> verifyInstalledLicense() async {
+    _verifiedLicenseId = '';
+    _verifiedLicensePayload = '';
+    _verifiedLicenseSignature = '';
+    _verifiedLicenseIssuerKey = '';
+    final row = activeLicenseRow;
+    final key = licensePublicKey;
+    if (row == null || key == null) return false;
+    try {
+      final payload = row['payload'] as String;
+      final signature = row['signature'] as String;
+      final claims = LicenseClaims.fromJson(jsonDecode(payload) as Map<String, dynamic>);
+      if (claims.clinicId != clinicId || row['clinic_id'] != clinicId ||
+          payload != claims.canonicalPayload()) {
+        return false;
+      }
+      final valid = await DeviceIdentity.verify(
+        publicKeyBase64: key,
+        bytes: utf8.encode(payload),
+        signatureBase64: signature,
+      );
+      if (!valid) return false;
+      _verifiedLicenseId = row['id'] as String;
+      _verifiedLicensePayload = payload;
+      _verifiedLicenseSignature = signature;
+      _verifiedLicenseIssuerKey = key;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   bool get isCommercialLicensed => licenseEvaluation?.isValid ?? false;
@@ -545,9 +595,11 @@ extension ClinicStoreAdmin on ClinicStore {
       final activeDevices = database.query("SELECT COUNT(*) AS c FROM devices WHERE status='active'").first['c'] as int;
       final doctors = database.query("SELECT COUNT(*) AS c FROM users WHERE active=1 AND role IN ('owner','doctor')").first['c'] as int;
       final installed = (database.query('SELECT COALESCE(MAX(revision),0) AS r FROM license_certificates').first['r'] as int);
-      // Signature check is synchronous-safe here because Ed25519 verify is async;
-      // the stored flag is refreshed by importLicense/refreshLicenseVerification.
-      final signatureValid = row['signature_valid'] == null ? true : row['signature_valid'] == 1;
+      final signatureValid = row['signature_valid'] == 1 &&
+          _verifiedLicenseId == row['id'] &&
+          _verifiedLicensePayload == row['payload'] &&
+          _verifiedLicenseSignature == row['signature'] &&
+          _verifiedLicenseIssuerKey == pubKey;
       return LicenseRules.evaluate(
         claims: claims,
         signatureValid: signatureValid,
@@ -616,6 +668,7 @@ extension ClinicStoreAdmin on ClinicStore {
       );
       audit('license.install', claims.licenseId, details: 'revision=${claims.revision}');
     });
+    await verifyInstalledLicense();
     updated();
     return evaluation;
   }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:clinit/domain/audit.dart';
 import 'package:clinit/services/backup_service.dart';
 import 'package:clinit/storage/clinic_store.dart';
 import 'package:clinit/storage/database.dart';
@@ -109,7 +110,10 @@ void main() {
     await target.store.configureClinic(
       clinicName: 'عيادة أخرى', ownerName: 'طبيب آخر', password: TestEnv.password,
     );
-    target.store.addPatient(name: 'مريض سيتم استبداله', sex: 'male');
+    final previousPatient = target.store.addPatient(name: 'مريض سيتم استبداله', sex: 'male');
+    await target.store.addAttachmentBytes(
+      patientId: previousPatient.id, filename: 'previous.txt', bytes: utf8.encode('synthetic previous attachment'),
+    );
     final targetBackup = BackupService(target.store);
     final livePath = target.store.database.path;
 
@@ -117,6 +121,12 @@ void main() {
     expect(restored.attachmentCount, 0);
     expect(restored.databasePath, livePath);
     expect(await File(restored.safetyCopyPath).exists(), true);
+    expect(await File(restored.safetyArchivePath).exists(), true);
+    expect(await File('${target.directory.path}${Platform.pathSeparator}clinit_restore_pending').exists(), isFalse);
+    expect(await target.gateway.readSecret(DatabaseKeys.restorePreviousKey), '');
+    final safetyManifest = await backup.verifyArchive(restored.safetyArchivePath, passphrase);
+    expect(safetyManifest.clinicId, isNot(originalClinicId));
+    expect(safetyManifest.attachmentCount, 1);
     final safetyBytes = await File(restored.safetyCopyPath).readAsBytes();
     expect(ascii.decode(safetyBytes.take(15).toList(), allowInvalid: true), isNot('SQLite format 3'));
 
@@ -129,6 +139,13 @@ void main() {
       expect(db.query('SELECT * FROM invoices').length, 1);
       expect(db.query('SELECT paid_minor FROM invoices').first['paid_minor'], 1500);
       expect(db.integrityProblems(), isEmpty);
+      final audit = db.query("SELECT * FROM audit_events WHERE event='backup.restore' ORDER BY rowid DESC LIMIT 1").single;
+      expect(audit['hash'], AuditChain.compute(
+        prevHash: audit['prev_hash'] as String, id: audit['id'] as String,
+        actorId: audit['actor_id'] as String, deviceId: audit['device_id'] as String,
+        event: audit['event'] as String, targetId: audit['target_id'] as String,
+        createdAt: audit['created_at'] as String, details: audit['details'] as String,
+      ));
     } finally {
       db.close();
     }
@@ -159,6 +176,96 @@ void main() {
     final bytes = await reopened.readAttachment(attachment['id'] as String);
     expect(utf8.decode(bytes), 'synthetic-note');
   }, timeout: const Timeout(Duration(seconds: 90)));
+
+  test('mid-restore key failure rolls back database, key and attachments', () async {
+    final sourcePatient = await seedData();
+    final newAttachment = await store.addAttachmentBytes(
+      patientId: sourcePatient, filename: 'new.txt', bytes: utf8.encode('new synthetic content'),
+    );
+    final archive = await backup.createArchive(passphrase);
+
+    final target = await TestEnv.create(deviceName: 'جهاز التراجع', seed: 33);
+    addTearDown(target.dispose);
+    await target.configure();
+    final originalPatient = target.store.addPatient(name: 'مريض أصلي وهمي', sex: 'male');
+    final oldAttachment = await target.store.addAttachmentBytes(
+      patientId: originalPatient.id, filename: 'old.txt', bytes: utf8.encode('old synthetic content'),
+    );
+    final oldKey = target.store.database.keyHex;
+    await target.gateway.writeSecret(DatabaseKeys.dbKey, oldKey);
+    final dir = await target.store.attachmentDirectory();
+    final oldFile = File('$dir${Platform.pathSeparator}${oldAttachment['sha256']}.enc');
+    final oldCiphertext = await oldFile.readAsBytes();
+    final gateway = _FailAfterKeyWriteGateway(target.gateway, oldKey);
+
+    await expectLater(
+      BackupService(target.store).restoreArchive(
+        archive.path, passphrase, gateway: gateway, allowDifferentClinic: true,
+      ),
+      throwsStateError,
+    );
+
+    expect(gateway.failedAfterKeyWrite, isTrue);
+    expect(await File('${target.directory.path}${Platform.pathSeparator}clinit_restore_pending').exists(), isFalse);
+    expect(await target.gateway.readSecret(DatabaseKeys.dbKey), oldKey);
+    final restoredOld = ClinicDatabase.openAt(target.store.database.path, oldKey);
+    try {
+      expect(restoredOld.query('SELECT id FROM patients WHERE id=?', [originalPatient.id]), hasLength(1));
+      expect(restoredOld.query('SELECT id FROM patients WHERE id=?', [sourcePatient]), isEmpty);
+      expect(restoredOld.integrityProblems(), isEmpty);
+    } finally {
+      restoredOld.close();
+    }
+    expect(await oldFile.readAsBytes(), oldCiphertext);
+    expect(await File('$dir${Platform.pathSeparator}${newAttachment['sha256']}.enc').exists(), isFalse);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('startup rolls back interrupted database, key and attachment swap', () async {
+    final sourcePatient = await seedData();
+    final sourceKey = store.database.keyHex;
+    final target = await TestEnv.create(deviceName: 'جهاز انقطاع الكهرباء', seed: 35);
+    addTearDown(target.dispose);
+    await target.configure();
+    final oldPatient = target.store.addPatient(name: 'مريض قبل الانقطاع', sex: 'male');
+    final oldAttachment = await target.store.addAttachmentBytes(
+      patientId: oldPatient.id, filename: 'old.txt', bytes: utf8.encode('old attachment'),
+    );
+    final oldKey = target.store.database.keyHex;
+    final root = target.directory.path;
+    final liveDb = File('$root${Platform.pathSeparator}clinit.db');
+    final liveAttachments = Directory('$root${Platform.pathSeparator}attachments');
+    final oldFile = File('${liveAttachments.path}${Platform.pathSeparator}${oldAttachment['sha256']}.enc');
+    final originalCiphertext = await oldFile.readAsBytes();
+    final stage = await target.directory.createTemp('clinit_stage_');
+    target.store.database.snapshotTo('${stage.path}${Platform.pathSeparator}safety.db');
+    store.database.snapshotTo('${stage.path}${Platform.pathSeparator}incoming.db');
+    await target.gateway.writeSecret(DatabaseKeys.restorePreviousKey, oldKey);
+    await target.gateway.writeSecret(DatabaseKeys.dbKey, sourceKey);
+    await File('$root${Platform.pathSeparator}clinit_restore_pending').writeAsString(
+      stage.uri.pathSegments.where((s) => s.isNotEmpty).last, flush: true,
+    );
+    target.store.database.close();
+    await liveDb.rename('${stage.path}${Platform.pathSeparator}clinit_previous.db');
+    for (final suffix in ['-wal', '-shm']) {
+      final sidecar = File('${liveDb.path}$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+    await File('${stage.path}${Platform.pathSeparator}incoming.db').rename(liveDb.path);
+    await liveAttachments.rename('${stage.path}${Platform.pathSeparator}attachments_old');
+    await liveAttachments.create();
+
+    final reopened = await ClinicDatabase.open(target.gateway);
+    try {
+      expect(reopened.query('SELECT id FROM patients WHERE id=?', [oldPatient.id]), hasLength(1));
+      expect(reopened.query('SELECT id FROM patients WHERE id=?', [sourcePatient]), isEmpty);
+      expect(reopened.integrityProblems(), isEmpty);
+    } finally {
+      reopened.close();
+    }
+    expect(await target.gateway.readSecret(DatabaseKeys.dbKey), oldKey);
+    expect(await oldFile.readAsBytes(), originalCiphertext);
+    expect(await File('$root${Platform.pathSeparator}clinit_restore_pending').exists(), isFalse);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 
   test('backup ledger records failures instead of hiding them', () async {
     await expectLater(backup.createArchive('short'), throwsArgumentError);
@@ -196,4 +303,28 @@ void main() {
       throwsA(isA<StateError>().having((e) => e.message, 'message', contains('مفقود على القرص'))),
     );
   });
+}
+
+class _FailAfterKeyWriteGateway implements DatabaseGateway {
+  _FailAfterKeyWriteGateway(this.delegate, this.oldKey);
+
+  final DatabaseGateway delegate;
+  final String oldKey;
+  bool _failed = false;
+  bool get failedAfterKeyWrite => _failed;
+
+  @override
+  Future<String> supportDirectory() => delegate.supportDirectory();
+
+  @override
+  Future<String?> readSecret(String key) => delegate.readSecret(key);
+
+  @override
+  Future<void> writeSecret(String key, String value) async {
+    await delegate.writeSecret(key, value);
+    if (!_failed && key == DatabaseKeys.dbKey && value != oldKey) {
+      _failed = true;
+      throw StateError('injected failure after key write');
+    }
+  }
 }

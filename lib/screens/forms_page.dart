@@ -787,22 +787,36 @@ class _PatientFormsTabState extends State<PatientFormsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'النماذج والتقارير الطبية (${responses.length})',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (store.can('encounters', 'create'))
-              FilledButton.icon(
-                onPressed: () => _fillForm(context),
-                icon: const Icon(Icons.note_add_outlined),
-                label: const Text('تعبئة نموذج طبي'),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final title = Text(
+              'النماذج والتقارير الطبية (${responses.length})',
+              style: Theme.of(context).textTheme.titleMedium,
+            );
+            final button = FilledButton.icon(
+              onPressed: () => _fillForm(context),
+              icon: const Icon(Icons.note_add_outlined),
+              label: const Text('تعبئة نموذج طبي'),
+            );
+            if (constraints.maxWidth < 480) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  title,
+                  if (store.can('encounters', 'create')) ...[
+                    const SizedBox(height: 8),
+                    button,
+                  ],
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: title),
+                if (store.can('encounters', 'create')) button,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 12),
         if (responses.isEmpty)

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../domain/rules.dart';
 import '../ui/theme.dart';
+import 'dental_arch_geometry.dart';
+import 'dental_surface_diagram.dart';
 
 /// Available interactive dental tools modeled after clinical chart standards.
 enum DentalChartTool {
@@ -30,22 +32,36 @@ class DentalTreatmentRecord {
     required this.tool,
     required this.tooth,
     this.isRemoval = false,
+    this.status = '',
+    this.originalName = '',
   });
 
   final String id;
   final String date;
-  final DentalChartTool tool;
+  final DentalChartTool? tool;
   final int tooth;
   final bool isRemoval;
+  final String status;
+  final String originalName;
 
-  String get displayName => isRemoval ? 'أُزيل · ${tool.label}' : tool.label;
+  String get displayName {
+    final label = tool?.label ?? 'إجراء غير مصنف: $originalName';
+    final state = switch (status) {
+      'planned' => 'مخطط',
+      'in_progress' => 'قيد التنفيذ',
+      'completed' => 'منفذ',
+      '' => '',
+      _ => status,
+    };
+    return isRemoval ? 'أُزيل · $label' : state.isEmpty ? label : '$state · $label';
+  }
 }
 
 /// Dental numbering systems supported in the interactive odontogram.
 enum DentalNumberingSystem {
-  fdi('نظام FDI الدولي (11-48)', 'FDI (11-48)'),
-  palmer('ترقيم بالمر الطبي (1-8)', 'بالمر (1-8)'),
-  universal('الترقيم العام الأمريكي (1-32)', 'أمريكي (1-32)');
+  fdi('نظام FDI الدولي للأسنان الدائمة واللبنية', 'FDI'),
+  palmer('ترقيم بالمر الطبي (1-8 / A-E)', 'بالمر (1-8/A-E)'),
+  universal('الترقيم العام الأمريكي (1-32 / A-T)', 'أمريكي (1-32/A-T)');
 
   const DentalNumberingSystem(this.label, this.shortCode);
   final String label;
@@ -61,6 +77,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
     required this.onToothAction,
     this.selectedTooth,
     this.onToothSelect,
+    this.onSurfaceSelect,
     this.onReset,
     this.canEdit = true,
     this.labPendingTeeth = const <int>{},
@@ -72,6 +89,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
   final void Function(int tooth, DentalChartTool tool) onToothAction;
   final int? selectedTooth;
   final void Function(int tooth)? onToothSelect;
+  final void Function(int tooth, String surface)? onSurfaceSelect;
   final VoidCallback? onReset;
   final bool canEdit;
   final Set<int> labPendingTeeth;
@@ -84,6 +102,7 @@ class AnatomicalOdontogramView extends StatefulWidget {
 class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   DentalChartTool _activeTool = DentalChartTool.inspect;
   late DentalNumberingSystem _numberingSystem = widget.initialNumberingSystem;
+  DentalDentition _dentition = DentalDentition.permanent;
   String? _smartAdviceMessage;
   Timer? _adviceTimer;
 
@@ -150,10 +169,18 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                 children: [
                   // Numbering system switcher and anatomical orientation header
                   _buildNumberingHeader(t),
+                  if (_dentition == DentalDentition.mixed)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'مواضع محتملة للأسنان الدائمة واللبنية؛ تحقق من بزوغ كل سن قبل التسجيل.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFF92400E), fontSize: 12),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   // Upper Arch (18..28)
                   _buildArch(
-                    teeth: DentalRules.upperPermanent,
                     isUpper: true,
                     selectedTooth: widget.selectedTooth,
                   ),
@@ -162,11 +189,15 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                   Row(
                     children: [
                       Expanded(child: Divider(color: t.border.withValues(alpha: 0.4), height: 1)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'خط الإطباق والتماثل',
-                          style: TextStyle(fontSize: 11, color: t.inkMuted, fontWeight: FontWeight.w500),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'خط الإطباق والتماثل',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, color: t.inkMuted, fontWeight: FontWeight.w500),
+                          ),
                         ),
                       ),
                       Expanded(child: Divider(color: t.border.withValues(alpha: 0.4), height: 1)),
@@ -175,7 +206,6 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                   const SizedBox(height: 16),
                   // Lower Arch (48..38)
                   _buildArch(
-                    teeth: DentalRules.lowerPermanent,
                     isUpper: false,
                     selectedTooth: widget.selectedTooth,
                   ),
@@ -223,6 +253,17 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
               ),
           ],
         ),
+        if (widget.selectedTooth != null && widget.onSurfaceSelect != null) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: DentalSurfaceDiagram(
+              tooth: widget.selectedTooth!,
+              onSurfaceSelected: widget.canEdit
+                  ? (surface) => widget.onSurfaceSelect!(widget.selectedTooth!, surface)
+                  : null,
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
 
         // 3. Legend bar below chart
@@ -280,12 +321,15 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
                       ),
                     ),
                   const SizedBox(width: 8),
-                  Text(
-                    tool.label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected ? tool.color : t.ink,
+                  Flexible(
+                    child: Text(
+                      tool.label,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected ? tool.color : t.ink,
+                      ),
                     ),
                   ),
                 ],
@@ -306,6 +350,19 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: const [
+              (DentalDentition.permanent, 'دائمة (32)'),
+              (DentalDentition.primary, 'لبنية (20)'),
+              (DentalDentition.mixed, 'مختلطة'),
+            ].map((choice) => ChoiceChip(
+              label: Text(choice.$2),
+              selected: _dentition == choice.$1,
+              onSelected: (_) => setState(() => _dentition = choice.$1),
+            )).toList(),
+          ),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -378,41 +435,59 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
   }
 
   Widget _buildArch({
-    required List<int> teeth,
     required bool isUpper,
     required int? selectedTooth,
   }) {
-    // 16 teeth per arch with a clear midline break in the middle (8 on right, 8 on left)
-    // Patient right (quadrant 1 or 4) on screen left, patient left (quadrant 2 or 3) on screen right.
-    // Explicit LTR directionality guarantees anatomical left-to-right continuity matching clinical standards and Tabsem.
-    final rightQuadrant = teeth.sublist(0, 8);
-    final leftQuadrant = teeth.sublist(8);
+    final showPermanent = _dentition != DentalDentition.primary;
+    final showPrimary = _dentition != DentalDentition.permanent;
+    return Column(
+      children: [
+        if (showPermanent) ...[
+          if (_dentition == DentalDentition.mixed)
+            const Text('مواضع الأسنان الدائمة', style: TextStyle(fontWeight: FontWeight.w600)),
+          _buildArchLayer(isUpper: isUpper, primary: false, selectedTooth: selectedTooth),
+        ],
+        if (showPrimary) ...[
+          if (_dentition == DentalDentition.mixed)
+            const Text('مواضع الأسنان اللبنية', style: TextStyle(fontWeight: FontWeight.w600)),
+          _buildArchLayer(isUpper: isUpper, primary: true, selectedTooth: selectedTooth),
+        ],
+      ],
+    );
+  }
 
+  Widget _buildArchLayer({
+    required bool isUpper,
+    required bool primary,
+    required int? selectedTooth,
+  }) {
+    final positions = DentalArchGeometry.positions(upper: isUpper, primary: primary);
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ...rightQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
-              // Central midline spacing
-              Container(
-                width: 12,
-                alignment: Alignment.center,
-                child: Container(
-                  width: 1.5,
-                  height: 48,
-                  color: Colors.grey.withValues(alpha: 0.25),
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = math.max(DentalArchGeometry.minWidth, constraints.maxWidth);
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: width,
+              height: DentalArchGeometry.height,
+              child: Stack(
+                children: [
+                  for (final position in positions)
+                    Positioned(
+                      left: width * position.xFraction - 22,
+                      top: position.top,
+                      width: 44,
+                      child: _buildToothItem(
+                        position.tooth, isUpper, selectedTooth == position.tooth,
+                      ),
+                    ),
+                ],
               ),
-              ...leftQuadrant.map((tooth) => _buildToothItem(tooth, isUpper, selectedTooth == tooth)),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -421,7 +496,7 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
     final conditions = widget.treatments[tooth] ?? const <String>{};
 
     return Tooltip(
-      message: 'السن ${DentalRules.palmerNumber(tooth)} (FDI: $tooth) — ${DentalRules.description(tooth)}',
+      message: 'السن ${DentalRules.palmerLabel(tooth)} (FDI: $tooth) — ${DentalRules.description(tooth)}',
       waitDuration: const Duration(milliseconds: 300),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2.5),
@@ -484,14 +559,14 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
     switch (_numberingSystem) {
       case DentalNumberingSystem.fdi:
         primaryNum = '$tooth';
-        secondaryNum = '${DentalRules.palmerNumber(tooth)}';
+        secondaryNum = DentalRules.palmerLabel(tooth);
         break;
       case DentalNumberingSystem.palmer:
-        primaryNum = '${DentalRules.palmerNumber(tooth)}';
+        primaryNum = DentalRules.palmerLabel(tooth);
         secondaryNum = '$tooth';
         break;
       case DentalNumberingSystem.universal:
-        primaryNum = '${DentalRules.universalNumber(tooth)}';
+        primaryNum = DentalRules.universalLabel(tooth);
         secondaryNum = '$tooth';
         break;
     }
@@ -499,22 +574,25 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
     final label = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              primaryNum,
-              style: TextStyle(
-                fontSize: isSelected ? 10 : 11,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? Colors.white : const Color(0xFF475569),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                primaryNum,
+                style: TextStyle(
+                  fontSize: isSelected ? 10 : 11,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  color: isSelected ? Colors.white : const Color(0xFF475569),
+                ),
               ),
-            ),
-            if (hasLab) ...[
-              const SizedBox(width: 2),
-              Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+              if (hasLab) ...[
+                const SizedBox(width: 2),
+                Text('🔬', style: TextStyle(fontSize: isSelected ? 8 : 9)),
+              ],
             ],
-          ],
+          ),
         ),
         Text(
           _numberingSystem == DentalNumberingSystem.fdi ? '#$secondaryNum' : '($secondaryNum)',
@@ -600,6 +678,7 @@ class _AnatomicalOdontogramViewState extends State<AnatomicalOdontogramView> {
 
   double _toothWidth(int tooth) {
     final pos = tooth % 10;
+    if (DentalRules.isPrimary(tooth) && pos >= 4) return 36;
     if (pos == 6 || pos == 7 || pos == 8) return 36; // Molars
     if (pos == 4 || pos == 5) return 28; // Premolars
     if (pos == 3) return 26; // Canines
@@ -622,6 +701,8 @@ class AnatomicalToothPainter extends CustomPainter {
   final Set<String> conditions;
   final bool isSelected;
 
+  bool get _isMolar => DentalRules.isPrimary(tooth) ? tooth % 10 >= 4 : tooth % 10 >= 6;
+
   @override
   void paint(Canvas canvas, Size size) {
     final isExtracted = conditions.contains('extraction') || conditions.contains('missing');
@@ -630,8 +711,8 @@ class AnatomicalToothPainter extends CustomPainter {
     final hasImplant = conditions.contains('implant');
     final hasFilling = conditions.contains('restoration_composite') ||
         conditions.contains('restoration_amalgam') ||
-        conditions.contains('filling') ||
-        conditions.contains('caries');
+        conditions.contains('filling');
+    final hasCaries = conditions.contains('caries');
     final hasVeneer = conditions.contains('veneer');
 
     final pos = tooth % 10;
@@ -665,6 +746,16 @@ class AnatomicalToothPainter extends CustomPainter {
     if (hasFilling && !hasCrown) {
       _paintFilling(canvas, size, pos);
     }
+    if (hasCaries) {
+      final marker = Paint()
+        ..color = const Color(0xFFB42318)
+        ..strokeWidth = 2.2
+        ..style = PaintingStyle.stroke;
+      final center = Offset(size.width * 0.5, size.height * 0.5);
+      canvas.drawCircle(center, size.width * 0.16, marker);
+      canvas.drawLine(center.translate(-4, -4), center.translate(4, 4), marker);
+      canvas.drawLine(center.translate(-4, 4), center.translate(4, -4), marker);
+    }
 
     // 6. VENEER OVERLAY (Translucent gradient coating on facial surface of anterior teeth)
     if (hasVeneer && !hasCrown) {
@@ -694,7 +785,7 @@ class AnatomicalToothPainter extends CustomPainter {
 
     final path = Path();
 
-    if (pos >= 6) {
+    if (_isMolar) {
       // Molars: Multi-rooted
       if (isUpper) {
         // Upper molar: 3 roots (mesiobuccal, distobuccal, and palatal)
@@ -795,7 +886,7 @@ class AnatomicalToothPainter extends CustomPainter {
     if (isUpper) {
       // Upper crown points down
       path.moveTo(w * 0.15, h * 0.50);
-      if (pos >= 6) {
+      if (_isMolar) {
         // Multi-cusp molar crown
         path.quadraticBezierTo(w * 0.05, h * 0.75, w * 0.20, h * 0.95);
         path.quadraticBezierTo(w * 0.50, h * 0.98, w * 0.80, h * 0.95);
@@ -814,7 +905,7 @@ class AnatomicalToothPainter extends CustomPainter {
     } else {
       // Lower crown points up
       path.moveTo(w * 0.15, h * 0.50);
-      if (pos >= 6) {
+      if (_isMolar) {
         path.quadraticBezierTo(w * 0.05, h * 0.25, w * 0.20, h * 0.05);
         path.quadraticBezierTo(w * 0.50, h * 0.02, w * 0.80, h * 0.05);
         path.quadraticBezierTo(w * 0.95, h * 0.25, w * 0.85, h * 0.50);
@@ -848,7 +939,7 @@ class AnatomicalToothPainter extends CustomPainter {
     // Pulp chamber in the crown center
     canvas.drawCircle(Offset(w * 0.50, h * 0.50), 3.0, chamberPaint);
 
-    if (pos >= 6) {
+    if (_isMolar) {
       // Molar with multiple canals
       if (isUpper) {
         canvas.drawLine(Offset(w * 0.50, h * 0.48), Offset(w * 0.20, h * 0.08), endoPaint);
@@ -1077,7 +1168,7 @@ class DentalTreatmentLogCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: () => _confirmReset(context),
                 icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('ابدأ من جديد'),
+                label: const Text('إعادة تعيين العرض'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: t.ink,
                   side: BorderSide(color: t.border),
@@ -1142,7 +1233,7 @@ class DentalTreatmentLogCard extends StatelessWidget {
                           width: 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: r.tool.color,
+                            color: r.tool?.color ?? t.inkMuted,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -1183,13 +1274,13 @@ class DentalTreatmentLogCard extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إعادة تعيين المخطط'),
-        content: const Text('هل أنت متأكد من مسح جميع المعالجات والبدء من جديد؟'),
+        content: const Text('سيُمسح التحديد المؤقت فقط. السجلات الطبية المحفوظة لن تتغير.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('مسح وبدء من جديد'),
+            child: const Text('إعادة تعيين العرض'),
           ),
         ],
       ),

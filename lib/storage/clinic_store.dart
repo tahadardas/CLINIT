@@ -36,6 +36,10 @@ class ClinicStore extends ChangeNotifier {
   String get clinicName => getSetting('clinic_name') ?? '';
   String get ownerName => getSetting('owner_name') ?? '';
   String get currency => getSetting('currency') ?? 'USD';
+  String get reportingCurrency => getSetting('reporting_currency') ?? currency;
+  String get reportingRate => getSetting('reporting_rate') ?? '1';
+  int reportMinor(int ledgerMinor) =>
+      MoneyRules.convertForDisplay(ledgerMinor, reportingRate);
   String get timezone => getSetting('timezone') ?? 'local';
   String get clinicSpecialty => getSetting('specialty') ?? 'all';
   String get activeSpecialty =>
@@ -51,6 +55,10 @@ class ClinicStore extends ChangeNotifier {
       int.tryParse(getSetting('coordinator_epoch') ?? '1') ?? 1;
 
   String _currentUserId = '';
+  String _verifiedLicenseId = '';
+  String _verifiedLicensePayload = '';
+  String _verifiedLicenseSignature = '';
+  String _verifiedLicenseIssuerKey = '';
   User? _currentUser;
   User? get currentUser => _currentUser;
   String get currentUserId => _currentUserId;
@@ -79,6 +87,7 @@ class ClinicStore extends ChangeNotifier {
             : 'جهاز العيادة');
     final identity = await DeviceIdentity.load(gateway, name: name);
     final store = ClinicStore(database: database, identity: identity);
+    await store.verifyInstalledLicense();
     if (store.configured) store.registerSelfDevice();
     return store;
   }
@@ -215,7 +224,7 @@ class ClinicStore extends ChangeNotifier {
     }
   }
 
-  bool get seesClinical => AccessRules.seesClinical(currentRole);
+  bool get seesClinical => can('encounters', 'view');
 
   // ------------------------------------------------------------------ audit
 
@@ -391,14 +400,12 @@ class ClinicStore extends ChangeNotifier {
       'invoices',
       'payments',
       'refunds',
+      'patients',
     ]) {
-      total +=
-          (database
-                  .query(
-                    "SELECT COUNT(*) AS c FROM $table WHERE commit_state='pending'",
-                  )
-                  .first['c']
-              as int);
+      final column = table == 'patients' ? 'registration_state' : 'commit_state';
+      total += database.query(
+        "SELECT COUNT(*) AS c FROM $table WHERE $column='pending'",
+      ).first['c'] as int;
     }
     return total;
   }
@@ -416,6 +423,17 @@ class ClinicStore extends ChangeNotifier {
   }
 
   void markEntityCommitted(String entity, String entityId) {
+    if (entity == 'patient') {
+      final existing = database.query('SELECT registration_state FROM patients WHERE id=?', [entityId]);
+      if (existing.isEmpty) throw StateError('المريض غير موجود لتأكيد التسجيل');
+      if (existing.single['registration_state'] == 'committed') return;
+      if (!isCommercialLicensed &&
+          totalPatientsCount >= ClinicStoreClinical.freeTierMaxPatients) {
+        throw StateError('لا يمكن تأكيد تسجيل مريض فوق حد النسخة المجانية');
+      }
+      database.execute("UPDATE patients SET registration_state='committed' WHERE id=?", [entityId]);
+      return;
+    }
     final table = switch (entity) {
       'appointment' => 'appointments',
       'invoice' => 'invoices',
@@ -521,8 +539,22 @@ class ClinicStore extends ChangeNotifier {
     required String filename,
     required List<int> bytes,
     String? mime,
+    String category = 'clinical',
   }) async {
-    require('patients', 'edit');
+    if (!const {'clinical', 'administrative'}.contains(category)) {
+      throw ArgumentError('تصنيف مرفق غير صالح');
+    }
+    final normalizedMime = (mime ?? _mimeFor(filename)).toLowerCase();
+    if (category == 'administrative' &&
+        (normalizedMime == 'application/dicom' ||
+            filename.toLowerCase().endsWith('.dcm'))) {
+      throw StateError('ملفات DICOM سريرية ولا يمكن تصنيفها إدارياً');
+    }
+    final createResource = _attachmentResource(category);
+    if (!can(createResource, 'create')) {
+      audit('attachment.add.denied', patientId);
+      require(createResource, 'create');
+    }
     if (bytes.isEmpty) throw StateError('الملف فارغ');
     if (bytes.length > maxAttachmentBytes) {
       throw StateError('حجم المرفق يتجاوز 25MB');
@@ -550,7 +582,7 @@ class ClinicStore extends ChangeNotifier {
     final id = newId;
     database.transaction(() {
       database.execute(
-        'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO attachments(id,patient_id,filename,mime,sha256,size_bytes,storage_ref,created_by,created_at,category) VALUES(?,?,?,?,?,?,?,?,?,?)',
         [
           id,
           patientId,
@@ -561,6 +593,7 @@ class ClinicStore extends ChangeNotifier {
           ref,
           _currentUserId,
           now,
+          category,
         ],
       );
       audit(
@@ -591,25 +624,44 @@ class ClinicStore extends ChangeNotifier {
   }
 
   List<Map<String, Object?>> attachmentsFor(String patientId) {
-    require('patients', 'view');
+    final clinical = can('attachments_clinical', 'view');
+    final administrative = can('attachments_administrative', 'view');
+    if (!clinical && !administrative) {
+      audit('attachment.list.denied', patientId);
+      throw StateError('ليس لديك صلاحية عرض المرفقات');
+    }
     return database.query(
-      'SELECT * FROM attachments WHERE patient_id=? ORDER BY created_at DESC',
+      'SELECT * FROM attachments WHERE patient_id=? AND category IN (${clinical ? "'clinical'" : "''"},${administrative ? "'administrative'" : "''"}) ORDER BY created_at DESC',
       [patientId],
     );
   }
 
   Future<List<int>> readAttachment(String id) async {
-    require('patients', 'view');
+    return readAttachmentBytes(id);
+  }
+
+  Future<List<int>> readAttachmentForExport(String id) async {
+    final rows = database.query('SELECT category FROM attachments WHERE id=?', [id]);
+    if (rows.isEmpty) throw StateError('المرفق غير موجود');
+    final resource = _attachmentResource(rows.single['category'] as String);
+    if (!can(resource, 'export')) {
+      audit('attachment.export.denied', id);
+      require(resource, 'export');
+    }
     final bytes = await readAttachmentBytes(id);
-    audit('attachment.read', id);
+    audit('attachment.export.read', id);
     return bytes;
   }
 
-  /// Decrypts and verifies an attachment without a user session. Callers must have
-  /// already authorized the device (LAN transport, backup); never expose to the UI.
+  /// Decrypts and verifies an attachment for a clinically authorized user.
   Future<List<int>> readAttachmentBytes(String id) async {
     final rows = database.query('SELECT * FROM attachments WHERE id=?', [id]);
     if (rows.isEmpty) throw StateError('المرفق غير موجود');
+    final resource = _attachmentResource(rows.first['category'] as String);
+    if (!can(resource, 'view')) {
+      audit('attachment.read.denied', id);
+      require(resource, 'view');
+    }
     final dir = await attachmentDirectory();
     final file = File(
       '$dir${Platform.pathSeparator}${rows.first['storage_ref']}',
@@ -630,17 +682,30 @@ class ClinicStore extends ChangeNotifier {
     if (hexEncode(digest.bytes) != rows.first['sha256']) {
       throw StateError('بصمة المرفق غير مطابقة؛ الملف تالف');
     }
+    audit('attachment.read', id);
     return bytes;
   }
 
   void deleteAttachment(String id) {
-    require('patients', 'edit');
+    final rows = database.query('SELECT category FROM attachments WHERE id=?', [id]);
+    if (rows.isEmpty) return;
+    final resource = _attachmentResource(rows.first['category'] as String);
+    if (!can(resource, 'delete')) {
+      audit('attachment.delete.denied', id);
+      require(resource, 'delete');
+    }
     database.transaction(() {
       database.execute('DELETE FROM attachments WHERE id=?', [id]);
       audit('attachment.delete', id);
     });
     updated();
   }
+
+  String _attachmentResource(String category) => switch (category) {
+    'clinical' => 'attachments_clinical',
+    'administrative' => 'attachments_administrative',
+    _ => throw StateError('تصنيف مرفق غير معروف'),
+  };
 
   String _mimeFor(String name) {
     final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';

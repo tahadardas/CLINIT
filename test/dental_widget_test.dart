@@ -38,6 +38,88 @@ void main() {
   }
 
   group('مخطط الأسنان', () {
+    testWidgets('أداة المعالجة تحفظ خطة فقط دون كشف منفذ أو فاتورة', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض أداة وهمي', sex: 'male');
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      await tester.tap(find.text('حشوة').first);
+      await settle(tester);
+      await tester.tap(find.text('16'));
+      await settle(tester);
+      expect(env.store.procedures(patient.id).single.status, 'planned');
+      expect(env.store.findings(patient.id), isEmpty);
+      expect(env.store.invoices(patientId: patient.id), isEmpty);
+    });
+
+    testWidgets('الخطة غير منفذة والإجراء المجهول لا يظهر حشوة', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض خطة وهمي', sex: 'male');
+      env.store.addProcedure(
+        patientId: patient.id, tooth: 26, surface: 'O',
+        procedureName: 'إجراء غير مفهرس', status: 'planned',
+      );
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      final label = find.text('مخطط · إجراء غير مصنف: إجراء غير مفهرس');
+      await tester.scrollUntilVisible(
+        label, 400, scrollable: find.descendant(of: find.byType(DentalPage), matching: find.byType(Scrollable)).first,
+      );
+      expect(label, findsOneWidget);
+      expect(env.store.database.query('SELECT status FROM dental_procedures').single['status'], 'planned');
+      expect(env.store.database.query('SELECT id FROM invoices'), isEmpty);
+    });
+
+    test('تصحيح سجل سن محفوظ يتطلب سبباً ويبقي الأصل للتدقيق', () {
+      final patient = env.store.addPatient(name: 'مريض تصحيح وهمي', sex: 'male');
+      env.store.addFinding(patientId: patient.id, tooth: 26, surface: 'O', condition: 'caries');
+      final finding = env.store.findings(patient.id).single;
+      expect(() => env.store.deleteFinding(finding.id, reason: ''), throwsArgumentError);
+      env.store.deleteFinding(finding.id, reason: 'إدخال على سن غير صحيح');
+      final row = env.store.database.query('SELECT * FROM dental_findings WHERE id=?', [finding.id]).single;
+      expect(row['status'], 'deleted');
+      expect(row['condition'], 'caries');
+      expect(env.store.database.query(
+        "SELECT details FROM audit_events WHERE event='dental.finding.delete' AND target_id=?",
+        [finding.id],
+      ).single['details'], contains('إدخال على سن غير صحيح'));
+    });
+
+    testWidgets('إعادة تعيين العرض لا تغيّر كشفاً أو إجراءً محفوظاً', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض إعادة تعيين وهمي', sex: 'male');
+      env.store.addFinding(patientId: patient.id, tooth: 16, surface: 'M', condition: 'caries');
+      env.store.addProcedure(
+        patientId: patient.id, tooth: 16, surface: 'M',
+        procedureName: 'حشوة مخططة', priceMinor: 5000,
+      );
+      final findingId = env.store.findings(patient.id).single.id;
+      final procedureId = env.store.procedures(patient.id).single.id;
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), patient.name);
+      await settle(tester);
+      await tester.tap(find.text(patient.name).last);
+      await settle(tester);
+      final reset = find.text('إعادة تعيين العرض');
+      await tester.scrollUntilVisible(
+        reset, 400, scrollable: find.descendant(of: find.byType(DentalPage), matching: find.byType(Scrollable)).first,
+      );
+      await tester.tap(reset.first);
+      await settle(tester);
+      await tester.tap(find.text('إعادة تعيين العرض').last);
+      await settle(tester);
+      expect(env.store.database.query('SELECT status FROM dental_findings WHERE id=?', [findingId]).single['status'],
+        isNot('deleted'));
+      expect(env.store.database.query('SELECT status FROM dental_procedures WHERE id=?', [procedureId]).single['status'],
+        'planned');
+    });
+
     testWidgets('اختيار مريض يعرض المخطط السني وخطة العلاج', (tester) async {
       final patient = env.store.addPatient(name: 'مريض الأسنان', sex: 'male', phone: '0977777777');
       env.store.addFinding(patientId: patient.id, tooth: 11, surface: 'M', condition: 'caries');
@@ -73,7 +155,13 @@ void main() {
       // Tap tooth 36 in the lower permanent arch.
       await tester.tap(find.text('36'));
       await settle(tester);
-      expect(find.textContaining('السن 36'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('السن 36'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.widgetWithText(FilledButton, 'تسجيل كشف'));
       await settle(tester);
@@ -88,6 +176,36 @@ void main() {
       expect(findings.length, 1);
       expect(findings.first.tooth, 36);
       expect(findings.first.condition, 'caries');
+    });
+
+    testWidgets('اختيار سطح من الرسم يفتح كشفاً على السطح نفسه دون حفظ مسبق', (tester) async {
+      final patient = env.store.addPatient(name: 'مريض سطح وهمي', sex: 'male');
+      await boot(tester);
+      await openRoute(tester, '/dental');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'بحث عن مريض لفتح المخطط'), 'مريض سطح وهمي',
+      );
+      await tester.pump();
+      await settle(tester);
+      await tester.tap(find.text('مريض سطح وهمي').last);
+      await settle(tester);
+
+      await tester.tap(find.text('16'));
+      await settle(tester);
+      await tester.tap(find.text('إغلاق'));
+      await settle(tester);
+      expect(env.store.findings(patient.id), isEmpty);
+      await tester.ensureVisible(find.text('M'));
+      await tester.tap(find.text('M'));
+      await settle(tester);
+      expect(find.text('كشف جديد — السن 16'), findsOneWidget);
+      expect(env.store.findings(patient.id), isEmpty);
+
+      final save = find.widgetWithText(FilledButton, 'حفظ الكشف');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await settle(tester);
+      expect(env.store.findings(patient.id).single.surface, 'M');
     });
 
     testWidgets('تخطيط إجراء علاجي متعدد الأسنان مع ربط الزيارة السريرية', (tester) async {
@@ -106,7 +224,14 @@ void main() {
       await tester.tap(find.text('مريض الإجراءات المتعددة').last);
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'إضافة'));
+      final addProcedure = find.widgetWithText(TextButton, 'إضافة');
+      await tester.ensureVisible(addProcedure);
+      await tester.drag(
+        find.descendant(of: find.byType(DentalPage), matching: find.byType(ListView)).first,
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addProcedure);
       await settle(tester);
       expect(find.text('إجراء علاجي جديد'), findsOneWidget);
 

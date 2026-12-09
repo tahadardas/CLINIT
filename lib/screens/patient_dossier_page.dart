@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import '../clinical/dicom_parser.dart';
 import 'attachment_add_dialog.dart';
 import 'billing_page.dart';
@@ -6,6 +6,7 @@ import 'dicom_viewer_page.dart';
 import 'forms_page.dart';
 import 'prescriptions_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../domain/models.dart';
@@ -167,6 +168,12 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     _tabs?.index = i;
   }
 
+  void _moveSection(int offset) {
+    final tabs = _tabsFor(AppScope.read(context).store);
+    final next = (_tab + offset).clamp(0, tabs.length - 1);
+    if (next != _tab) _goToTab(tabs[next]);
+  }
+
   bool _dentalEnabled(ClinicStore store) {
     final active = store.activeSpecialty;
     return store.can('dental', 'view') && (active == 'all' || active == 'multi' || active == 'dental');
@@ -210,9 +217,7 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
     final tabs = _tabsFor(store);
     final t = context.tokens;
     final current = tabs[_tab.clamp(0, tabs.length - 1)];
-    return PatientContextScope(
-      context: _patientContext,
-      child: Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
         title: Text(p.name, overflow: TextOverflow.ellipsis),
         actions: [
@@ -290,32 +295,101 @@ class _PatientWorkspaceState extends State<PatientWorkspace> with SingleTickerPr
           ),
           ),
           ),
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            controller: _tabs,
-            tabs: tabs.map((label) => Tab(text: label)).toList(),
-          ),
           Expanded(
-            child: ColoredBox(
-              color: t.canvas,
-              // The dental chart scrolls itself (it is a ListView); every other tab is
-              // a plain column inside a shared scroll view.
-              child: current == 'مخطط الأسنان'
-                  ? DentalPage(patient: p, embedded: true)
-                  : current == 'مخطط العظام'
-                      ? OrthopedicsPage(patient: p, embedded: true)
-                      : current == 'الوصفات والإحالات'
-                          ? PrescriptionsPage(patient: p, embedded: true)
-                          : ListView(
-                              padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16, isCompact(context) ? 12 : 20, 24),
-                              children: [_tabBody(store, p, current)],
-                            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final content = ColoredBox(
+                  color: t.canvas,
+                  child: _workspaceContent(store, p, current),
+                );
+                if (constraints.maxWidth >= 1000) {
+                  return Row(
+                    children: [
+                      SizedBox(
+                        key: const Key('patient-workspace-side-navigation'),
+                        width: 220,
+                        child: Material(
+                          color: t.card,
+                          child: ListView(
+                            children: [
+                              for (final label in tabs)
+                                ListTile(
+                                  title: Text(label),
+                                  selected: current == label,
+                                  onTap: () => _goToTab(label),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: content),
+                    ],
+                  );
+                }
+                return Column(
+                  children: [
+                    if (constraints.maxWidth < 600)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: DropdownButton<String>(
+                          key: const Key('patient-workspace-section-selector'),
+                          isExpanded: true,
+                          value: current,
+                          items: [
+                            for (final label in tabs)
+                              DropdownMenuItem(value: label, child: Text(label)),
+                          ],
+                          onChanged: (label) {
+                            if (label != null) _goToTab(label);
+                          },
+                        ),
+                      )
+                    else
+                      TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        controller: _tabs,
+                        tabs: tabs.map((label) => Tab(text: label)).toList(),
+                      ),
+                    Expanded(child: content),
+                  ],
+                );
+              },
             ),
           ),
         ],
       ),
+    );
+    return PatientContextScope(
+      context: _patientContext,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.pageDown, control: true): () => _moveSection(1),
+          const SingleActivator(LogicalKeyboardKey.pageUp, control: true): () => _moveSection(-1),
+        },
+        child: Focus(
+          autofocus: true,
+          child: page,
+        ),
       ),
+    );
+  }
+
+  Widget _workspaceContent(ClinicStore store, Patient patient, String current) {
+    if (current == 'مخطط الأسنان') {
+      return DentalPage(patient: patient, embedded: true);
+    }
+    if (current == 'مخطط العظام') {
+      return OrthopedicsPage(patient: patient, embedded: true);
+    }
+    if (current == 'الوصفات والإحالات') {
+      return PrescriptionsPage(patient: patient, embedded: true);
+    }
+    return ListView(
+      padding: EdgeInsets.fromLTRB(isCompact(context) ? 12 : 20, 16,
+          isCompact(context) ? 12 : 20, 24),
+      children: [_tabBody(store, patient, current)],
     );
   }
 
@@ -448,6 +522,8 @@ class _HistoryTabState extends State<_HistoryTab> {
     final allergies = store.allergiesFor(widget.patient.id);
     final conditions = store.conditionsFor(widget.patient.id);
     final medications = store.medicationsFor(widget.patient.id);
+    final historyRecords = store.historyRecordsFor(widget.patient.id);
+    final mergedSummaries = store.mergedClinicalSummariesFor(widget.patient.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -600,6 +676,43 @@ class _HistoryTabState extends State<_HistoryTab> {
             ],
           ),
         ),
+        if (historyRecords.any((r) => r['patient_id'] != widget.patient.id)) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'سجلات التاريخ المرضي الموروثة',
+            subtitle: 'محفوظة بمصدرها الأصلي بعد دمج ملفات المرضى، للقراءة والتدقيق',
+            child: Column(
+              children: historyRecords.map((record) => ListTile(
+                title: Text('ملف المصدر: ${record['source_mrn']} · ${record['updated_at']}'),
+                subtitle: Text([
+                  if ('${record['risk_note']}'.isNotEmpty) 'المخاطر: ${record['risk_note']}',
+                  if ('${record['surgical_history']}'.isNotEmpty) 'العمليات: ${record['surgical_history']}',
+                  if ('${record['family_history']}'.isNotEmpty) 'العائلة: ${record['family_history']}',
+                  if ('${record['social_history']}'.isNotEmpty) 'الاجتماعي: ${record['social_history']}',
+                  'المسجّل: ${record['recorded_by']}',
+                ].join(' · ')),
+              )).toList(),
+            ),
+          ),
+        ],
+        if (mergedSummaries.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SectionCard(
+            title: 'معلومات الملفات المدمجة',
+            subtitle: 'البيانات الأصلية المحفوظة من الملفات المؤرشفة',
+            child: Column(
+              children: mergedSummaries.map((source) => ListTile(
+                title: Text('ملف المصدر: ${source['mrn']}'),
+                subtitle: Text([
+                  if ('${source['blood_type']}'.isNotEmpty) 'فصيلة الدم: ${source['blood_type']}',
+                  if ('${source['allergies']}'.isNotEmpty) 'الحساسية: ${source['allergies']}',
+                  if ('${source['history']}'.isNotEmpty) 'التاريخ: ${source['history']}',
+                  if ('${source['notes']}'.isNotEmpty) 'الملاحظات: ${source['notes']}',
+                ].join(' · ')),
+              )).toList(),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -756,6 +869,8 @@ class _AppointmentsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final rows = store.appointments(patientId: patient.id);
+    final compact = MediaQuery.sizeOf(context).width < 600 ||
+        MediaQuery.textScalerOf(context).scale(1) >= 1.4;
     return SectionCard(
       title: 'المواعيد',
       subtitle: '${rows.length} موعد',
@@ -772,8 +887,32 @@ class _AppointmentsTab extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.event_outlined),
                         title: Text('${DateFmt.smart(a.start)} — كرسي ${a.chair}'),
-                        subtitle: Text(a.doctorName),
-                        trailing: Row(
+                        subtitle: compact
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(a.doctorName),
+                                  const SizedBox(height: 4),
+                                  Wrap(
+                                    spacing: 4,
+                                    runSpacing: 4,
+                                    children: [
+                                      StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),
+                                      StatusChip.commit(a.commitState),
+                                    ],
+                                  ),
+                                ],
+                              )
+                            : Text(a.doctorName),
+                        trailing: compact
+                            ? (store.can('appointments', 'edit')
+                                ? IconButton(
+                                    icon: const Icon(Icons.more_vert, size: 18),
+                                    tooltip: 'إجراءات الموعد',
+                                    onPressed: () => _showActions(context, store, a),
+                                  )
+                                : null)
+                            : Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             StatusChip(a.statusLabel, tone: a.status == 'cancelled' || a.status == 'no_show' ? StatusTone.neutral : StatusTone.info, compact: true),
@@ -1029,6 +1168,28 @@ class _AttachmentsTab extends StatefulWidget {
 class _AttachmentsTabState extends State<_AttachmentsTab> {
   bool _busy = false;
 
+  Future<void> _exportAttachment(BuildContext context, String id,
+      String filename, String mime) async {
+    final store = AppScope.of(context).store;
+    setState(() => _busy = true);
+    try {
+      final bytes = await store.readAttachmentForExport(id);
+      final saved = await FilePicker.saveFile(
+        fileName: filename,
+        bytes: Uint8List.fromList(bytes),
+        mimeType: mime.isEmpty ? 'application/octet-stream' : mime,
+      );
+      if (saved != null) {
+        store.audit('attachment.export.saved', id);
+        if (context.mounted) showSnack(context, 'تم حفظ نسخة من المرفق');
+      }
+    } catch (e) {
+      if (context.mounted) showSnack(context, describeError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _openDicom(BuildContext context, String attachmentId, String filename) async {
     final store = AppScope.of(context).store;
     setState(() => _busy = true);
@@ -1108,7 +1269,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(child: Text('المرفقات وصور الأشعة (${rows.length})', style: Theme.of(context).textTheme.titleMedium)),
-            if (store.can('patients', 'edit'))
+            if (store.can('attachments_clinical', 'create') ||
+                store.can('attachments_administrative', 'create'))
               FilledButton.icon(
                 onPressed: _busy ? null : () => _addAttachmentDialog(context),
                 icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -1127,7 +1289,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                   const SizedBox(height: 8),
                   Text('لا توجد ملفات أو صور أشعة مرفقة لهذا المريض', style: TextStyle(color: t.inkMuted)),
                   const SizedBox(height: 12),
-                  if (store.can('patients', 'edit'))
+                  if (store.can('attachments_clinical', 'create') ||
+                      store.can('attachments_administrative', 'create'))
                     OutlinedButton.icon(
                       onPressed: () => _addAttachmentDialog(context),
                       icon: const Icon(Icons.file_upload_outlined),
@@ -1144,6 +1307,8 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
             final mime = r['mime'] as String? ?? '';
             final size = r['size_bytes'] as int? ?? 0;
             final date = r['created_at'] as String? ?? '';
+            final resource = r['category'] == 'administrative'
+                ? 'attachments_administrative' : 'attachments_clinical';
             final isDicom = mime == 'application/dicom' || filename.toLowerCase().endsWith('.dcm');
             final isImage = mime.startsWith('image/') ||
                 filename.toLowerCase().endsWith('.png') ||
@@ -1184,9 +1349,41 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                 subtitle: Text(
                   '${(size / 1024).toStringAsFixed(1)} KB · ${mime.isEmpty ? 'ملف طبي' : mime} · ${date.length >= 10 ? date.substring(0, 10) : date}',
                 ),
-                trailing: Row(
+                trailing: isCompact(context)
+                    ? PopupMenuButton<String>(
+                        tooltip: 'إجراءات المرفق',
+                        onSelected: (action) {
+                          if (action == 'view') {
+                            if (isDicom) {
+                              _openDicom(context, id, filename);
+                            } else if (isImage) {
+                              _openImage(context, id, filename);
+                            }
+                          } else if (action == 'export') {
+                            _exportAttachment(context, id, filename, mime);
+                          } else if (action == 'delete') {
+                            _deleteAttachment(context, id, filename);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (isDicom || isImage)
+                            const PopupMenuItem(value: 'view', child: Text('عرض المرفق')),
+                          if (store.can(resource, 'export'))
+                            const PopupMenuItem(value: 'export', child: Text('تصدير المرفق')),
+                          if (store.can(resource, 'delete'))
+                            const PopupMenuItem(value: 'delete', child: Text('حذف المرفق')),
+                        ],
+                      )
+                    : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (store.can(resource, 'export'))
+                      IconButton(
+                        icon: const Icon(Icons.download_outlined),
+                        tooltip: 'تصدير المرفق',
+                        onPressed: _busy ? null : () =>
+                            _exportAttachment(context, id, filename, mime),
+                      ),
                     if (isDicom)
                       ElevatedButton.icon(
                         onPressed: _busy ? null : () => _openDicom(context, id, filename),
@@ -1203,7 +1400,7 @@ class _AttachmentsTabState extends State<_AttachmentsTab> {
                           foregroundColor: Colors.white,
                         ),
                       ),
-                    if (store.can('patients', 'edit')) ...[
+                    if (store.can(resource, 'delete')) ...[
                       const SizedBox(width: 8),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
