@@ -1,6 +1,6 @@
 {
   "baseline_version": "1.0.0",
-  "updated_at": "2026-12-06",
+  "updated_at": "2026-12-09",
   "requirements": [
     {
       "id": "REQ-PLAT-001",
@@ -1342,7 +1342,7 @@
     },
     {
       "id": "REQ-BKP-005",
-      "status": "Implemented",
+      "status": "InProgress",
       "implementation_files": [
         "lib/services/drive_backup_provider.dart"
       ],
@@ -1350,9 +1350,9 @@
         "test/drive_backup_provider_test.dart"
       ],
       "assigned_phase": "P4",
-      "notes": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target.",
+      "notes": "Google Drive OAuth code exchange and resumable upload are implemented in the provider and tested with a fake transport. Real OAuth consent, upload, download, and restore on Windows and Android have not been accepted.",
       "commit": "e15a72f",
-      "reason": "Google Drive OAuth (drive.file, resumable upload) not implemented: requires an OAuth client and a consent flow that must not run on the developer account. Local encrypted backup is complete; Drive is an additive target."
+      "reason": "Physical-device Google Drive backup and restore with authorized clinic credentials remain unverified; developer-account credentials must not be used."
     },
     {
       "id": "REQ-BKP-006",
